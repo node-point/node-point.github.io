@@ -598,15 +598,28 @@
       color: #1a202c;
     }
 
+    /* 2026-12-11: 플로팅은 '위로' 하나만. 화면 맨 위에서는 숨겨 본문·뱃지를 가리지 않는다 */
     #floating-quick-nav {
       position: fixed;
-      bottom: 114px;
-      right: 14px;
+      bottom: calc(var(--dock-h, 102px) + 10px);
+      right: 10px;
       display: flex;
       flex-direction: column;
+      align-items: flex-end;
       gap: 6px;
       z-index: 1800;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.18s ease, visibility 0.18s ease;
     }
+    #floating-quick-nav.is-on {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+    /* 2026-12-11: 하단 바 + '위로' 버튼 높이만큼 페이지 끝 여유를 둬 푸터 글자를 가리지 않게 */
+    body { padding-bottom: calc(var(--dock-h, 102px) + 58px); }
     .quick-pill {
       background: rgba(19, 23, 32, 0.94);
       backdrop-filter: blur(8px);
@@ -822,9 +835,17 @@
     .dock-top-status, .dock-top { flex-wrap: wrap; gap: 2px 8px; }
     .dock-label { flex: 1 1 auto; min-width: 0; max-width: 100%; white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all; }
     .dock-price-wrap, .dock-price-box { flex-wrap: wrap; row-gap: 0; }
-    .dock-btn-row, .dock-row { flex-wrap: wrap; }
+    .dock-btn-row, .dock-row { flex-wrap: nowrap; }
     .btn-direct-order, .btn-coupang-order, .btn-coupang, .btn-direct, .btn-coupang-off, .btn-return-main-bottom {
       min-width: 0; word-break: keep-all; overflow-wrap: break-word;
+    }
+    /* 2026-12-11: 하단 독 두 버튼은 320px·큰 글씨에서도 한 줄 유지 */
+    .dock-btn-row > *, .dock-row > * {
+      white-space: nowrap;
+      font-size: clamp(12px, 3.4vw, 15px);
+      letter-spacing: -0.4px;
+      padding-left: 8px;
+      padding-right: 8px;
     }
 
     /* 주문 모달 요약·계좌 */
@@ -854,7 +875,7 @@
   </div>
 
   <div class="container">
-    <a href="https://node-point.github.io/" class="nav-back-btn">‹ 🏠 노드포인트 공식 메인몰로 가기</a>
+    <a href="https://node-point.github.io/" class="nav-back-btn">‹ 🏠 메인몰로 가기</a>
 
     <div class="breadcrumb-bar">
       <a href="https://node-point.github.io/">메인몰</a>
@@ -1091,10 +1112,10 @@
     </div>
     <div class="dock-btn-row">
       <button class="btn-direct-order" onclick="openOrderSheet()">
-        ⚡ 바로구매 (계좌직거래)
+        ⚡ 계좌직거래
       </button>
       <a href="https://www.coupang.com/vp/products/9834969358" id="coupang-link" rel="noopener noreferrer" referrerpolicy="no-referrer" class="btn-coupang-order">
-        쿠팡으로 결제 ➔
+        쿠팡 결제 ➔
       </a>
     </div>
   </aside>
@@ -1222,15 +1243,33 @@ function getSelectedOption() {
     }
     </script>
 
-  <!-- Floating Quick Nav (메인으로 & 위로) -->
+  <!-- Floating Quick Nav (위로) -->
   <div id="floating-quick-nav">
-    <a href="https://node-point.github.io/" class="quick-pill" title="메인몰 홈으로 가기">
-      🏠 메인
-    </a>
     <button onclick="window.scrollTo({top: 0, behavior: 'smooth'})" class="quick-pill" title="맨 위로 가기">
       ⬆ 위로
     </button>
   </div>
+  <script>
+    /* '위로' 버튼: 하단 바 높이(큰 글씨·안전영역 포함)에 맞춰 바로 위에 붙이고,
+       화면 맨 위(240px 이내)에서는 숨겨 본문·뱃지를 가리지 않는다 */
+    (function () {
+      var dock = document.getElementById('bottom-dock');
+      var nav = document.getElementById('floating-quick-nav');
+      if (!dock || !nav) return;
+      function placeQuickNav() {
+        document.documentElement.style.setProperty('--dock-h', dock.getBoundingClientRect().height + 'px');
+      }
+      function toggleQuickNav() {
+        nav.classList.toggle('is-on', (window.scrollY || document.documentElement.scrollTop || 0) > 240);
+      }
+      placeQuickNav();
+      toggleQuickNav();
+      window.addEventListener('resize', placeQuickNav);
+      window.addEventListener('orientationchange', placeQuickNav);
+      window.addEventListener('scroll', toggleQuickNav, { passive: true });
+      if (window.ResizeObserver) new ResizeObserver(placeQuickNav).observe(dock);
+    })();
+  </script>
 
 </body>
 </html>

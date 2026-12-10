@@ -358,9 +358,17 @@
     .dock-top-status, .dock-top { flex-wrap: wrap; gap: 2px 8px; }
     .dock-label { flex: 1 1 auto; min-width: 0; max-width: 100%; white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all; }
     .dock-price-wrap, .dock-price-box { flex-wrap: wrap; row-gap: 0; }
-    .dock-btn-row, .dock-row { flex-wrap: wrap; }
+    .dock-btn-row, .dock-row { flex-wrap: nowrap; }
     .btn-direct-order, .btn-coupang-order, .btn-coupang, .btn-direct, .btn-coupang-off, .btn-return-main-bottom {
       min-width: 0; word-break: keep-all; overflow-wrap: break-word;
+    }
+    /* 2026-12-11: 하단 독 두 버튼은 320px·큰 글씨에서도 한 줄 유지 */
+    .dock-btn-row > *, .dock-row > * {
+      white-space: nowrap;
+      font-size: clamp(12px, 3.4vw, 15px);
+      letter-spacing: -0.4px;
+      padding-left: 8px;
+      padding-right: 8px;
     }
 
     /* 주문 모달 요약·계좌 */
@@ -389,7 +397,7 @@
 <div class="top-brand-bar">🐚 노드포인트 새꼬막 직거래몰</div>
 
 <div class="container">
-  <a href="https://node-point.github.io/" class="nav-back-btn">‹ 🏠 노드포인트 공식 메인몰로 가기</a>
+  <a href="https://node-point.github.io/" class="nav-back-btn">‹ 🏠 메인몰로 가기</a>
 
   <nav class="breadcrumb-bar" aria-label="현재 위치">
     <a href="https://node-point.github.io/">메인몰</a>
@@ -609,8 +617,8 @@
     </span>
   </div>
   <div class="dock-row">
-    <button type="button" class="btn-direct" id="open-order">⚡ 바로구매 (계좌직거래)</button>
-    <button type="button" class="btn-coupang-off" disabled aria-disabled="true">쿠팡 오픈 준비 중</button>
+    <button type="button" class="btn-direct" id="open-order">⚡ 계좌직거래</button>
+    <button type="button" class="btn-coupang-off" disabled aria-disabled="true">쿠팡 준비 중</button>
   </div>
 </aside>
 
