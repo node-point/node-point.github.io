@@ -24,7 +24,11 @@
     var hall = NP.hall(p.hall) || { title: '진열장', id: 'gift' };
     document.title = p.name + ' — 노드포인트 초대 전용';
 
-    var startOpt = Math.max(0, Math.min(p.options.length - 1, parseInt(NP.param('opt'), 10) || 0));
+    /* 첫 진입은 진열장 카드와 같은 최저가 옵션으로 연다. ?opt=N 이 있으면 그 옵션을 따른다. */
+    var optParam = parseInt(NP.param('opt'), 10);
+    var startOpt = isNaN(optParam)
+      ? NP.cheapestIndex(p)
+      : Math.max(0, Math.min(p.options.length - 1, optParam));
     var qty = Math.max(1, Math.min(10, parseInt(NP.param('qty'), 10) || 1));
 
     /* ── 갤러리 ── */

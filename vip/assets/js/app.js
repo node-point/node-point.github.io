@@ -317,6 +317,12 @@
       return null;
     },
     loggedIn: function () { return !!readAccess(); },
+    /* 진열장 카드에 보이는 최저가와 같은 옵션의 번호 — 상세·주문서 첫 진입 기본값 */
+    cheapestIndex: function (p) {
+      var prices = p.options.map(function (o) { return o.price; });
+      var i = prices.indexOf(Math.min.apply(null, prices));
+      return i < 0 ? 0 : i;
+    },
     fmt: fmt,
     esc: esc,
     param: param,

@@ -15,7 +15,11 @@
     var p = NP.getProduct(NP.param('id'));
     if (!p) { location.replace('index.html'); return; }
 
-    var optIndex = Math.max(0, Math.min(p.options.length - 1, parseInt(NP.param('opt'), 10) || 0));
+    /* 첫 진입은 진열장 카드와 같은 최저가 옵션으로 맞춘다. ?opt=N 이 있으면 그 옵션을 따른다. */
+    var optParam = parseInt(NP.param('opt'), 10);
+    var optIndex = isNaN(optParam)
+      ? NP.cheapestIndex(p)
+      : Math.max(0, Math.min(p.options.length - 1, optParam));
     var qty = Math.max(1, Math.min(10, parseInt(NP.param('qty'), 10) || 1));
     var opt = p.options[optIndex];
     var total = opt.price * qty;
