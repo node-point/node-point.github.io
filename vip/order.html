@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#11141a">
+<title>주문서 — 노드포인트 초대 전용</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body class="theme-charcoal">
+
+<a class="skip-link" href="#main">본문 바로가기</a>
+
+<header class="site-header">
+  <div class="wrap site-header__inner">
+    <div class="brand">
+      <strong translate="no">NODE POINT</strong>
+      <span>초대 전용 · 캄므커머스</span>
+    </div>
+    <div class="header-actions">
+      <a class="header-link" href="index.html">진열장</a>
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">밝게 보기</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="wrap">
+    <nav class="crumb" id="crumb" aria-label="위치"></nav>
+    <h1 style="font-size:clamp(22px,5.6vw,28px);margin-bottom:20px">주문서</h1>
+
+    <div class="order">
+      <form id="order-form" novalidate autocomplete="on">
+
+        <section class="form-block" aria-labelledby="h-sender">
+          <div class="form-block__head">
+            <h2 id="h-sender">보내는 분</h2>
+            <span class="form-block__hint">입금자와 같으면 그대로 적어 주세요</span>
+          </div>
+          <div class="field-row field-row--2">
+            <div class="field">
+              <label class="field__label" for="sender-name">이름<em>*</em></label>
+              <input class="input" id="sender-name" name="senderName" type="text" autocomplete="name" placeholder="보내는 분 성함">
+              <p class="form-error" id="err-sender-name"></p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="sender-phone">휴대폰<em>*</em></label>
+              <input class="input" id="sender-phone" name="senderPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000">
+              <p class="form-error" id="err-sender-phone"></p>
+            </div>
+          </div>
+          <div class="field" style="margin-top:16px">
+            <label class="field__label" for="depositor">입금자명 (선택)</label>
+            <input class="input" id="depositor" name="depositor" type="text" autocomplete="off" placeholder="입금자명이 다를 때만 적어 주세요">
+          </div>
+        </section>
+
+        <section class="form-block" aria-labelledby="h-recv">
+          <div class="form-block__head">
+            <h2 id="h-recv">받는 분</h2>
+            <span class="form-block__hint">선물이면 받으실 분 정보를 적어 주세요</span>
+          </div>
+          <label class="check">
+            <input type="checkbox" id="same-as-sender" checked>
+            <span>보내는 분과 같습니다</span>
+          </label>
+
+          <div class="field-row field-row--2" style="margin-top:8px">
+            <div class="field">
+              <label class="field__label" for="recv-name">이름<em>*</em></label>
+              <input class="input" id="recv-name" name="receiverName" type="text" autocomplete="name" placeholder="받으시는 분 성함">
+              <p class="form-error" id="err-recv-name"></p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="recv-phone">휴대폰<em>*</em></label>
+              <input class="input" id="recv-phone" name="receiverPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000">
+              <p class="form-error" id="err-recv-phone"></p>
+            </div>
+          </div>
+
+          <div class="field" style="margin-top:16px">
+            <label class="field__label" for="postcode">우편번호<em>*</em></label>
+            <input class="input" id="postcode" name="postcode" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5" placeholder="5자리 (예: 12345)" style="max-width:200px">
+            <p class="field__hint">제주·도서산간은 배송하지 않습니다.</p>
+            <p class="form-error" id="err-postcode"></p>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="address1">주소<em>*</em></label>
+            <input class="input" id="address1" name="address1" type="text" autocomplete="address-line1" placeholder="도로명 주소">
+            <p class="form-error" id="err-address1"></p>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="address2">상세 주소</label>
+            <input class="input" id="address2" name="address2" type="text" autocomplete="address-line2" placeholder="동·호수">
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="memo">배송 메모</label>
+            <textarea class="input" id="memo" name="deliveryMemo" rows="3" placeholder="없으면 비워 두세요"></textarea>
+          </div>
+        </section>
+
+        <section class="form-block" aria-labelledby="h-pay">
+          <div class="form-block__head">
+            <h2 id="h-pay">결제</h2>
+            <span class="form-block__hint">계좌이체</span>
+          </div>
+          <p style="font-size:14px;color:var(--text-muted)" id="pay-guide">
+            주문을 보낸 뒤 아래 계좌로 입금해 주세요. 평일 오전 9시까지 입금이 확인되면 그날 발주합니다.
+          </p>
+          <div class="bank" id="bank-box">
+            <h3>입금 계좌</h3>
+            <p class="bank__num" id="bank-num">IBK기업은행 584-011519-01-014</p>
+            <p class="bank__holder">예금주 이병갑 (노드포인트)</p>
+            <div class="bank__actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="copy-account">계좌번호 복사</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="show-qr" aria-expanded="false" aria-controls="qr-holder">송금 QR 보기</button>
+            </div>
+            <div class="qr-holder" id="qr-holder">
+              <div id="qr-canvas"></div>
+              <p>휴대폰 카메라로 찍으면 계좌번호가 보입니다. 은행 앱에 붙여 넣어 주세요.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="form-block consent" aria-labelledby="h-consent">
+          <h2 id="h-consent" style="margin-bottom:12px">확인해 주세요</h2>
+          <label class="check check--boxed">
+            <input type="checkbox" id="agree-privacy">
+            <span>[필수] 개인정보 수집·이용에 동의합니다. 받는 사람 이름·연락처·주소를 주문과 배송 목적으로만 쓰고, 배송 완료 후 3개월 뒤 파기합니다.</span>
+          </label>
+          <label class="check check--boxed">
+            <input type="checkbox" id="agree-refund">
+            <span>[필수] 신선식품이라 단순변심 반품이 제한되고, 수령 당일 사진과 함께 연락해야 교환·환불이 가능함을 확인했습니다.</span>
+          </label>
+          <p class="form-error" id="err-consent"></p>
+
+          <div class="order-submit">
+            <button type="submit" class="btn btn-primary btn-block" id="submit-btn">주문 접수하기</button>
+            <p class="buy-note">입금이 확인되어야 발주가 시작됩니다. 카드 결제는 받지 않습니다.</p>
+            <p class="form-error" id="err-submit" role="alert"></p>
+          </div>
+        </section>
+      </form>
+
+      <aside class="o-summary" aria-labelledby="h-summary">
+        <div class="summary-card" id="summary-card">
+          <h2 id="h-summary" style="font-family:var(--font-sans);font-size:13px;color:var(--text-muted);letter-spacing:.04em">주문 요약</h2>
+          <div id="summary-item" style="margin-top:12px"></div>
+          <dl class="amounts" id="summary-amounts"></dl>
+        </div>
+      </aside>
+
+      <section class="done" id="done" hidden aria-live="polite" tabindex="-1"></section>
+    </div>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p><strong>상호</strong> 노드포인트 · <strong>대표자</strong> 이병갑</p>
+    <p><strong>사업자등록번호</strong> 245-43-01399 · <strong>통신판매업 신고번호</strong> 제2026-별내-0316호</p>
+    <p><strong>사업장 주소</strong> 경기도 남양주시 덕송1로55번길 10 606호(별내동, 삼성홈타워)</p>
+    <p><strong>고객센터</strong> 010-3448-9256 (문자 전용) · <strong>이메일</strong> lbg5421@gmail.com</p>
+    <p><strong>입금 계좌</strong> IBK기업은행 584-011519-01-014 (예금주 이병갑)</p>
+    <p>개인정보는 주문·배송 목적으로만 받고, 배송 완료 후 3개월 뒤 파기합니다.</p>
+    <p class="footer-copy">© 2026 노드포인트. 초대받은 분만 이용하는 폐쇄몰입니다.</p>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/js/data.js"></script>
+<script src="assets/js/qrcode.js"></script>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/order.js"></script>
+</body>
+</html>

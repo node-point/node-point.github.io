@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#11141a">
+<title>상품 — 노드포인트 초대 전용</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body class="theme-charcoal">
+
+<a class="skip-link" href="#main">본문 바로가기</a>
+
+<header class="site-header">
+  <div class="wrap site-header__inner">
+    <div class="brand">
+      <strong translate="no">NODE POINT</strong>
+      <span>초대 전용 · 캄므커머스</span>
+    </div>
+    <div class="header-actions">
+      <a class="header-link" href="index.html">진열장</a>
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">밝게 보기</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="wrap">
+    <nav class="crumb" id="crumb" aria-label="위치"></nav>
+    <div class="product" id="product" aria-busy="true"></div>
+  </div>
+</main>
+
+<div class="buy-bar" id="buy-bar" hidden>
+  <div class="buy-bar__sum">
+    <span>합계</span>
+    <strong class="price" id="bar-total">0원</strong>
+  </div>
+  <a class="btn btn-primary" id="bar-cta" href="order.html">주문서 작성</a>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p><strong>상호</strong> 노드포인트 · <strong>대표자</strong> 이병갑</p>
+    <p><strong>사업자등록번호</strong> 245-43-01399 · <strong>통신판매업 신고번호</strong> 제2026-별내-0316호</p>
+    <p><strong>고객센터</strong> 010-3448-9256 (문자 전용) · <strong>이메일</strong> lbg5421@gmail.com</p>
+    <p><strong>입금 계좌</strong> IBK기업은행 584-011519-01-014 (예금주 이병갑)</p>
+    <p class="footer-copy">© 2026 노드포인트. 초대받은 분만 이용하는 폐쇄몰입니다.</p>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/js/data.js"></script>
+<script src="assets/js/qrcode.js"></script>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/product.js"></script>
+</body>
+</html>
