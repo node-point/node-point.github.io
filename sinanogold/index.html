@@ -705,6 +705,25 @@
     if (el) el.setAttribute('aria-invalid', on ? 'true' : 'false');
   }
 
+  /* 주문내역 자동 기록(구글 시트) — 실패해도 기존 문자 주문 흐름은 막지 않는다 */
+  var NP_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbxQtxY7hAGAoT3Uzuu7Y9gJjOZd95kKRhHgwGY1XN5EguxswefAakPnADMd6ZgjmnF6/exec';
+  function npProductName() {
+    var t = document.title || '';
+    t = t.replace(/\s*[(（]\s*(명품관|직거래몰)\s*[)）]\s*$/, '');
+    return t.trim();
+  }
+  function npSendOrder(data) {
+    try {
+      fetch(NP_WEBHOOK_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        keepalive: true,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(data)
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
   document.getElementById('order-submit-btn').addEventListener('click', function () {
     var btn = this;
     var name = document.getElementById('cust-name').value.trim();
@@ -731,6 +750,20 @@
     btn.textContent = '보내는 중…';
 
     var o = currentOption();
+    try {
+      npSendOrder({
+        product: PRODUCT_NAME,
+        option: o.label + (o.sub ? ' (' + o.sub + ')' : ''),
+        qty: '1',
+        total: won(o.direct),
+        name: name,
+        phone: phone,
+        address: addr,
+        memo: '',
+        page: location.href
+      });
+    } catch (e) {}
+
     window.__orderSms = '[노드포인트 직거래 주문]\n' +
       '• 상품: ' + PRODUCT_NAME + ' / ' + o.label + (o.sub ? ' (' + o.sub + ')' : '') + '\n' +
       '• 금액: ' + won(o.direct) + '\n' +
