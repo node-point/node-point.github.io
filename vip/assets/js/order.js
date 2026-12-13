@@ -299,6 +299,10 @@
     function showDone(pl) {
       document.getElementById('order-form').hidden = true;
       document.querySelector('.o-summary').hidden = true;
+      var notice = document.querySelector('.notice-block');
+      if (notice) notice.hidden = true;
+      var crumb = document.getElementById('crumb');
+      if (crumb) crumb.hidden = true;
       var no = orderNo();
       var done = document.getElementById('done');
       var invite = NP.inviteURL();
