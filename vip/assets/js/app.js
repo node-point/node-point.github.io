@@ -13,11 +13,11 @@
   var THEME_KEY = 'npvip.theme';
 
   /* 구매후기 서버 — 구글 Apps Script 웹앱의 구매후기 탭(doGet/doPost action=review).
-     웹앱을 재배포하기 전에는 enabled=false 로 두어 서버에 아무것도 보내지 않는다.
-     (재배포 후 이 값만 true 로 바꾸면 목록·저장이 켜진다) */
+     2026-12-13 웹앱 v2 재배포로 목록·저장을 켰다(REVIEWS.enabled = true).
+     URL은 order.js의 주문 웹훅과 같은 배포 ID여야 한다. */
   var REVIEWS = {
-    enabled: false,
-    url: 'https://script.google.com/macros/s/AKfycbxQtxY7hAGAoT3Uzuu7Y9gJjOZd95kKkRhHgwGY1XN5EguxswefAakPnADMd6ZgjmnF6/exec'
+    enabled: true,
+    url: 'https://script.google.com/macros/s/AKfycbxQtxY7hAGAoT3Uzuu7Y9gJjOZd95kKRhHgwGY1XN5EguxswefAakPnADMd6ZgjmnF6/exec'
   };
 
   function norm(s) {
