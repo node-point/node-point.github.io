@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#11141a">
+<title>구매후기 — 노드포인트 초대 전용</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body class="theme-charcoal">
+
+<a class="skip-link" href="#main">본문 바로가기</a>
+
+<header class="site-header">
+  <div class="wrap site-header__inner">
+    <div class="brand">
+      <strong translate="no">NODE POINT</strong>
+      <span>초대 전용 · 캄므커머스</span>
+    </div>
+    <div class="header-actions">
+      <a class="header-link" href="index.html">진열장</a>
+      <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">밝게 보기</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <div class="wrap">
+    <nav class="crumb" id="crumb" aria-label="위치"><a href="index.html">← 진열장</a></nav>
+    <h1 class="review-title" id="review-title">구매후기</h1>
+    <p class="review-sub" id="review-sub">이 몰에서 구매하신 분이 남긴 후기입니다.</p>
+
+    <!-- 후기 운영정책 — 전자상거래법 제21조의4 / 시행령 제27조의3 공개 항목 -->
+    <section class="policy" aria-labelledby="policy-h">
+      <h2 id="policy-h">후기 운영정책</h2>
+      <dl class="policy__list">
+        <div>
+          <dt>작성 권한</dt>
+          <dd>이 몰에서 실제로 구매한 분만 쓸 수 있습니다. 주문번호와 주문자 성함이 주문 기록과 같아야 게시됩니다.</dd>
+        </div>
+        <div>
+          <dt>게시 기간</dt>
+          <dd>작성일부터 2년간 게시하며, 기간이 지나면 목록에서 내립니다.</dd>
+        </div>
+        <div>
+          <dt>등급 평가 기준</dt>
+          <dd>별점 1점(아쉬움) ~ 5점(만족)의 5단계이며, 상품별 평균 별점과 후기 건수를 상품 화면에 표시합니다.</dd>
+        </div>
+        <div>
+          <dt>삭제 기준</dt>
+          <dd>욕설·비방, 개인정보 노출, 허위·광고성 내용, 상품과 무관한 내용은 게시하지 않거나 내립니다.</dd>
+        </div>
+        <div>
+          <dt>삭제 시 이의제기</dt>
+          <dd>후기가 내려졌다고 안내받으셨다면 문자(010-3448-9256)로 알려주세요. 3일 안에 다시 확인하여 결과를 알려드립니다.</dd>
+        </div>
+        <div>
+          <dt>경제적 대가 표시</dt>
+          <dd>할인·쿠폰·사은품을 받고 쓴 후기에는 그 사실을 후기 옆에 표시합니다.</dd>
+        </div>
+      </dl>
+    </section>
+
+    <div class="review-grid">
+      <section class="review-list-wrap" aria-labelledby="list-h">
+        <div class="review-head">
+          <h2 id="list-h">등록된 후기</h2>
+          <p class="review-sum" id="review-sum" aria-live="polite"></p>
+        </div>
+        <div class="review-list" id="review-list" aria-busy="true"></div>
+      </section>
+
+      <section class="review-form-wrap" aria-labelledby="write-h">
+        <h2 id="write-h">후기 쓰기</h2>
+        <form id="review-form" novalidate>
+          <fieldset class="star-field">
+            <legend>별점</legend>
+            <div class="stars" role="radiogroup" aria-label="별점">
+              <label><input type="radio" name="rating" value="5"><span>5</span></label>
+              <label><input type="radio" name="rating" value="4"><span>4</span></label>
+              <label><input type="radio" name="rating" value="3"><span>3</span></label>
+              <label><input type="radio" name="rating" value="2"><span>2</span></label>
+              <label><input type="radio" name="rating" value="1"><span>1</span></label>
+            </div>
+            <p class="form-error" id="err-rating"></p>
+          </fieldset>
+
+          <div class="field">
+            <label class="field__label" for="review-text">후기<em>*</em></label>
+            <textarea class="input" id="review-text" name="text" rows="5" maxlength="1000" placeholder="상품 상태·맛·포장에 대해 적어 주세요. (최대 1,000자)"></textarea>
+            <p class="field__hint">개인정보(연락처·주소)는 쓰지 마세요. 확인 후 내릴 수 있습니다.</p>
+            <p class="form-error" id="err-review-text"></p>
+          </div>
+
+          <div class="field-row field-row--2">
+            <div class="field">
+              <label class="field__label" for="review-name">성함<em>*</em></label>
+              <input class="input" id="review-name" name="name" type="text" autocomplete="name" placeholder="주문하실 때 성함">
+              <p class="form-error" id="err-review-name"></p>
+            </div>
+            <div class="field">
+              <label class="field__label" for="review-order">주문번호<em>*</em></label>
+              <input class="input" id="review-order" name="orderNo" type="text" autocomplete="off" placeholder="예: VIP-261213-101500">
+              <p class="form-error" id="err-review-order"></p>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="review-phone">주문하실 때 휴대폰 뒤 4자리<em>*</em></label>
+            <input class="input" id="review-phone" name="phone4" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000" style="max-width:160px">
+            <p class="form-error" id="err-review-phone"></p>
+          </div>
+
+          <label class="check check--boxed">
+            <input type="checkbox" id="agree-review">
+            <span>[필수] 후기 게시와 본인 확인을 위한 개인정보 수집·이용에 동의합니다. (성함·연락처 뒤 4자리·주문번호, 게시 기간 2년)</span>
+          </label>
+          <p class="form-error" id="err-review-consent"></p>
+
+          <div class="order-submit">
+            <button type="submit" class="btn btn-primary btn-block" id="review-submit">후기 남기기</button>
+            <p class="buy-note">게시 전에 주문 기록과 대조합니다. 확인되면 바로 목록에 표시됩니다.</p>
+            <p class="form-error" id="err-review-submit" role="alert"></p>
+          </div>
+        </form>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p><strong>상호</strong> 노드포인트 · <strong>대표자</strong> 이병갑</p>
+    <p><strong>사업자등록번호</strong> 245-43-01399 · <a class="footer-link" href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=2454301399" target="_blank" rel="noopener noreferrer">[사업자정보 확인]</a></p>
+    <p><strong>통신판매업 신고번호</strong> 제2026-별내-0316호</p>
+    <p><strong>사업장 주소</strong> 경기도 남양주시 덕송1로55번길 10 606호(별내동, 삼성홈타워)</p>
+    <p><strong>출고지</strong> 전북 군산시 경포천로</p>
+    <p><strong>고객센터</strong> 010-3448-9256 (문자 전용, 평일 09:00~18:00) · <strong>이메일</strong> lbg5421@gmail.com</p>
+    <p><strong>입금 계좌</strong> IBK기업은행 584-011519-01-014 (예금주 이병갑)</p>
+    <p><strong>호스팅 제공</strong> GitHub, Inc.</p>
+    <p><strong>개인정보 보호책임자</strong> 이병갑 (010-3448-9256 · lbg5421@gmail.com)</p>
+    <p class="footer-legal"><a class="footer-link" href="terms.html">이용약관</a> <span aria-hidden="true">·</span> <a class="footer-link footer-link--strong" href="privacy.html">개인정보처리방침</a></p>
+    <p class="footer-copy">© 2026 노드포인트. 초대받은 분만 이용하는 폐쇄몰입니다.</p>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="assets/js/data.js"></script>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/review.js"></script>
+</body>
+</html>

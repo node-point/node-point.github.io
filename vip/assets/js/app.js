@@ -12,6 +12,14 @@
   var STORE_DAYS = 30;
   var THEME_KEY = 'npvip.theme';
 
+  /* 구매후기 서버 — 구글 Apps Script 웹앱의 구매후기 탭(doGet/doPost action=review).
+     웹앱을 재배포하기 전에는 enabled=false 로 두어 서버에 아무것도 보내지 않는다.
+     (재배포 후 이 값만 true 로 바꾸면 목록·저장이 켜진다) */
+  var REVIEWS = {
+    enabled: false,
+    url: 'https://script.google.com/macros/s/AKfycbxQtxY7hAGAoT3Uzuu7Y9gJjOZd95kKkRhHgwGY1XN5EguxswefAakPnADMd6ZgjmnF6/exec'
+  };
+
   function norm(s) {
     return String(s || '').toUpperCase().replace(/\s+/g, '').replace(/_/g, '-');
   }
@@ -240,10 +248,71 @@
     }
   }
 
+  /* 발주 마감 카운트다운 -------------------------------------------------- */
+  /* 한국시간(KST) 기준 평일 오전 9시 = 당일 발주 마감. 서버 없이 계산만 한다. */
+  var KST = 9 * 3600 * 1000;
+  function kstParts(ts) {
+    var d = new Date(ts + KST);
+    return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), h: d.getUTCHours(), w: d.getUTCDay() };
+  }
+  function kstTime(y, m, d, h) { return Date.UTC(y, m, d, h, 0, 0) - KST; }
+  var WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+  function nextCutoff() {
+    var now = Date.now();
+    var n = kstParts(now);
+    if (n.w >= 1 && n.w <= 5 && now < kstTime(n.y, n.m, n.d, 9)) {
+      return { at: kstTime(n.y, n.m, n.d, 9), today: true, y: n.y, m: n.m, d: n.d, w: n.w };
+    }
+    for (var i = 1; i <= 7; i++) {
+      var c = new Date(Date.UTC(n.y, n.m, n.d) + i * 864e5);
+      var w = c.getUTCDay();
+      if (w >= 1 && w <= 5) {
+        return {
+          at: kstTime(c.getUTCFullYear(), c.getUTCMonth(), c.getUTCDate(), 9),
+          today: false, y: c.getUTCFullYear(), m: c.getUTCMonth(), d: c.getUTCDate(), w: w
+        };
+      }
+    }
+    return null;
+  }
+
+  function pad2(n) { return ('0' + n).slice(-2); }
+
+  function initCutoff() {
+    var label = document.getElementById('cutoff-label');
+    var timer = document.getElementById('cutoff-timer');
+    var note = document.getElementById('cutoff-note');
+    if (!timer) return;
+
+    function tick() {
+      var c = nextCutoff();
+      if (!c) return;
+      var left = c.at - Date.now();
+      if (left < 0) left = 0;
+      var days = Math.floor(left / 864e5);
+      var hours = Math.floor((left % 864e5) / 3600e3);
+      var mins = Math.floor((left % 3600e3) / 60e3);
+      var secs = Math.floor((left % 60e3) / 1000);
+      timer.textContent = (days ? days + '일 ' : '') + pad2(hours) + ':' + pad2(mins) + ':' + pad2(secs);
+      if (label) {
+        label.textContent = c.today
+          ? '오늘 발주 마감까지'
+          : (c.m + 1) + '/' + c.d + '(' + WD[c.w] + ') 발주 마감까지';
+      }
+      if (note) note.textContent = (c.m + 1) + '/' + c.d + '(' + WD[c.w] + ') 09:00까지 입금 확인 시 그날 발주';
+    }
+    tick();
+    setInterval(tick, 1000);
+  }
+
   /* 초대 링크 QR -------------------------------------------------------- */
   function inviteURL() {
     if (location.protocol === 'file:') return '';
-    return location.origin + location.pathname + '?code=' + encodeURIComponent(MASTER);
+    /* 하위 페이지(order·product…)에서도 항상 진열장(index)으로 들어오는 링크를 만든다 */
+    var path = location.pathname.replace(/(index|product|order|terms|privacy|review)\.html$/i, '');
+    if (path.slice(-1) !== '/') path += '/';
+    return location.origin + path + '?code=' + encodeURIComponent(MASTER);
   }
 
   function drawQR(host, text, size) {
@@ -328,7 +397,35 @@
     param: param,
     toast: toast,
     drawQR: drawQR,
+    inviteURL: inviteURL,
+    reviews: REVIEWS,
     common: function () { return (window.NP_CATALOG || {}).common || {}; }
+  };
+
+  /* 후기 도우미 — 목록·마스킹·별점 */
+  NP.reviews.maskName = function (name) {
+    var s = String(name || '').trim();
+    if (!s) return '구매자';
+    if (s.length <= 2) return s.charAt(0) + '*';
+    if (s.length === 3) return s.charAt(0) + '*' + s.charAt(2);
+    return s.charAt(0) + '*' + s.charAt(s.length - 1);
+  };
+  NP.reviews.stars = function (n) {
+    var k = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
+    var out = '';
+    for (var i = 0; i < 5; i++) out += (i < k ? '★' : '☆');
+    return out;
+  };
+  NP.reviews.load = function (productId) {
+    if (!REVIEWS.enabled) return Promise.reject(new Error('reviews_disabled'));
+    var u = REVIEWS.url + '?action=reviews&id=' + encodeURIComponent(productId || '');
+    return fetch(u, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('reviews_http_' + r.status);
+      return r.json();
+    }).then(function (data) {
+      if (!data || data.ok !== true || !Array.isArray(data.reviews)) throw new Error('reviews_bad_payload');
+      return data.reviews;
+    });
   };
 
   document.addEventListener('DOMContentLoaded', function () {
@@ -337,5 +434,6 @@
     renderHalls();
     setupHero();
     initInvite();
+    initCutoff();
   });
 })();

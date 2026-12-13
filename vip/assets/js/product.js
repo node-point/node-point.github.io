@@ -31,6 +31,14 @@
       : Math.max(0, Math.min(p.options.length - 1, optParam));
     var qty = Math.max(1, Math.min(10, parseInt(NP.param('qty'), 10) || 1));
 
+    /* 100g당 가격 — 표시 중량이 있는 옵션만. 중량이 ‘내외’인 상품은 ‘약’을 붙인다. */
+    function per100(p, i) {
+      var g = p.grams && p.grams[i];
+      if (!g) return '';
+      var v = Math.round(p.options[i].price / g * 100 / 10) * 10;
+      return (p.gramsApprox ? '100g당 약 ' : '100g당 ') + NP.fmt(v) + '원';
+    }
+
     /* ── 갤러리 ── */
     var thumbs = p.photos.map(function (alt, i) {
       return '<button type="button" class="p-thumb" data-i="' + i + '" aria-pressed="' + (i === 0) + '" ' +
@@ -56,6 +64,7 @@
       '<h1 class="p-title">' + NP.esc(p.name) + '</h1>' +
       '<p class="p-short">' + NP.esc(p.short) + '</p>' +
       '<p class="p-price price" id="unit-price">' + NP.fmt(p.options[startOpt].price) + '원</p>' +
+      '<p class="p-price-note" id="unit-100">' + per100(p, startOpt) + '</p>' +
       '<p class="p-price-note">배송비 포함 · 제주·도서산간은 배송하지 않습니다</p>' +
       '<fieldset class="opt-group">' +
         '<legend>옵션 (' + p.options.length + '가지)</legend>' +
@@ -95,9 +104,15 @@
       notesHTML +
       '<section aria-labelledby="trust-h"><h2 id="trust-h">교환·환불과 문의</h2>' +
         '<div class="trust" style="margin-top:12px">' +
-          '<div class="trust__box"><h3>교환·환불</h3><p>신선식품은 단순변심 반품이 제한됩니다. 수령 당일 상품 사진과 함께 문자(010-3448-9256)로 알려주시면 확인 후 교환·환불해 드립니다.</p></div>' +
-          '<div class="trust__box"><h3>문의</h3><p>문자 전용 010-3448-9256 · lbg5421@gmail.com<br>평일 09:00~18:00 (토·일·공휴일 휴무)</p></div>' +
+          '<div class="trust__box"><h3>교환·환불</h3><p>받으신 날부터 7일 이내 청약철회할 수 있습니다. 신선식품은 수령 후 단순변심 반품이 제한되며, 수령 당일 상품 사진과 함께 문자(010-3448-9256)로 알려주시면 확인 후 교환·환불해 드립니다.</p><p>표시와 다른 상품·오배송은 받은 날부터 3개월, 안 날부터 30일 이내 교환·환불(배송비 저희 부담). 반품비는 단순변심이면 고객 부담이며, 환불은 반환받은 날부터 3영업일 이내에 드립니다.</p></div>' +
+          '<div class="trust__box"><h3>문의</h3><p>문자 전용 010-3448-9256 · lbg5421@gmail.com<br>평일 09:00~18:00 (토·일·공휴일 휴무)</p><p><a class="inline-link" href="terms.html">이용약관</a> · <a class="inline-link" href="privacy.html">개인정보처리방침</a></p></div>' +
         '</div>' +
+      '</section>' +
+      '<section aria-labelledby="review-h">' +
+        '<div class="review-head"><h2 id="review-h">구매후기</h2>' +
+          '<a class="text-btn" href="review.html?id=' + encodeURIComponent(p.id) + '">후기 쓰기·전체 보기</a></div>' +
+        '<p class="review-sum" id="review-sum"></p>' +
+        '<div class="review-list" id="review-list" aria-busy="true"></div>' +
       '</section>';
 
     host.innerHTML =
@@ -112,6 +127,7 @@
     var state = { opt: startOpt, qty: qty };
     var totalEl = document.getElementById('total');
     var unitEl = document.getElementById('unit-price');
+    var unit100El = document.getElementById('unit-100');
     var qtyView = document.getElementById('qty-view');
     var mainImg = document.getElementById('main-img');
     var cta = document.getElementById('cta');
@@ -125,6 +141,7 @@
       totalEl.textContent = NP.fmt(t) + '원';
       barTotal.textContent = NP.fmt(t) + '원';
       unitEl.textContent = NP.fmt(p.options[state.opt].price) + '원';
+      if (unit100El) unit100El.textContent = per100(p, state.opt);
       qtyView.textContent = state.qty;
       var href = 'order.html?id=' + encodeURIComponent(p.id) + '&opt=' + state.opt + '&qty=' + state.qty;
       cta.setAttribute('href', href);
@@ -161,6 +178,46 @@
     bar.hidden = false;
     document.body.classList.add('has-buy-bar');
     sync();
+
+    /* ── 구매후기 ── */
+    function renderReviews(items) {
+      var list = document.getElementById('review-list');
+      var sum = document.getElementById('review-sum');
+      if (!list) return;
+      list.setAttribute('aria-busy', 'false');
+      if (!items.length) {
+        list.innerHTML = '<p class="review-empty">아직 등록된 후기가 없습니다. 받으신 뒤 첫 후기를 남겨 주세요.</p>';
+        if (sum) sum.textContent = '후기 0건';
+        return;
+      }
+      var avg = items.reduce(function (n, r) { return n + (Number(r.rating) || 0); }, 0) / items.length;
+      if (sum) sum.textContent = '평균 ' + avg.toFixed(1) + '점 · 후기 ' + items.length + '건';
+      list.innerHTML = items.slice(0, 5).map(function (r) {
+        return '<article class="review-item">' +
+            '<div class="review-item__head">' +
+              '<span class="stars-view" aria-label="별점 ' + Number(r.rating) + '점">' + NP.reviews.stars(r.rating) + '</span>' +
+              '<span class="review-item__who">' + NP.esc(NP.reviews.maskName(r.name)) + '</span>' +
+              '<time class="review-item__date">' + NP.esc(String(r.date || '').slice(0, 10)) + '</time>' +
+            '</div>' +
+            '<p class="review-item__text">' + NP.esc(r.text || '') + '</p>' +
+            (r.paid ? '<p class="review-item__paid">할인 혜택을 받고 작성한 후기입니다.</p>' : '') +
+          '</article>';
+      }).join('');
+    }
+
+    var rlist = document.getElementById('review-list');
+    if (rlist) {
+      if (!NP.reviews.enabled) {
+        rlist.setAttribute('aria-busy', 'false');
+        rlist.innerHTML = '<p class="review-empty">후기를 받으신 분부터 차례로 이 자리에 올립니다. ' +
+          '후기 운영정책과 작성 방법은 <a class="inline-link" href="review.html?id=' + encodeURIComponent(p.id) + '">구매후기</a>에서 보실 수 있습니다.</p>';
+      } else {
+        NP.reviews.load(p.id).then(renderReviews, function () {
+          rlist.setAttribute('aria-busy', 'false');
+          rlist.innerHTML = '<p class="review-empty">후기 목록을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.</p>';
+        });
+      }
+    }
   }
 
   document.addEventListener('DOMContentLoaded', boot);

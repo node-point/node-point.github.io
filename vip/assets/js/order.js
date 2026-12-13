@@ -110,9 +110,29 @@
       if (el) { el.textContent = ''; el.classList.remove('is-on'); }
       if (input) input.removeAttribute('aria-invalid');
     }
-    ['sender-name', 'sender-phone', 'recv-name', 'recv-phone', 'postcode', 'address1'].forEach(function (id) {
+    ['sender-name', 'sender-phone', 'recv-name', 'recv-phone', 'postcode', 'address1', 'cash-number'].forEach(function (id) {
       var el = document.getElementById(id);
       el.addEventListener('input', function () { clearError(id); });
+    });
+
+    /* ── 현금영수증 ── */
+    var cashType = 'none';
+    var cashField = document.getElementById('cash-field');
+    var cashNumber = document.getElementById('cash-number');
+    var cashLabel = document.getElementById('cash-number-label');
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="cash"]'), function (r) {
+      r.addEventListener('change', function () {
+        cashType = r.value;
+        if (cashType === 'none') {
+          cashField.hidden = true;
+          cashNumber.value = '';
+        } else {
+          cashField.hidden = false;
+          cashLabel.textContent = cashType === 'income' ? '휴대폰번호' : '사업자등록번호';
+          cashNumber.placeholder = cashType === 'income' ? '숫자만 (예: 01012345678)' : '숫자만 10자리';
+          cashNumber.setAttribute('inputmode', 'numeric');
+        }
+      });
     });
 
     /* ── 전송 ── */
@@ -122,6 +142,7 @@
     var sending = false;
     var lastKey = '';
     var lastAt = 0;
+    var cashText = '미발행';   /* smsHref 와 완료 화면이 같이 쓰므로 바깥에 둔다 */
 
     function orderNo() {
       var d = new Date();
@@ -159,6 +180,16 @@
       else if (postcode.indexOf('63') === 0) bad('postcode', '제주 지역은 배송하지 않습니다. 다른 주소로 받으실 수 있는지 문자(010-3448-9256)로 문의해 주세요.');
       if (!addr1) bad('address1', '주소를 입력해 주세요. 우편번호와 함께 적어 주시면 정확합니다.');
 
+      var cashNo = onlyDigits(cashNumber.value);
+      if (cashType === 'income' && (cashNo.length < 10 || cashNo.length > 11)) {
+        bad('cash-number', '현금영수증 소득공제용 휴대폰번호를 숫자만 입력해 주세요.');
+      }
+      if (cashType === 'expense' && cashNo.length !== 10) {
+        bad('cash-number', '현금영수증 지출증빙용 사업자등록번호 10자리를 숫자만 입력해 주세요.');
+      }
+      cashText = cashType === 'none' ? '미발행'
+        : (cashType === 'income' ? '소득공제용 휴대폰 ' + cashNo : '지출증빙용 사업자 ' + cashNo);
+
       if (!agreeP || !agreeR) {
         document.getElementById('err-consent').textContent =
           (!agreeP ? '개인정보 수집·이용 동의' : '') + (!agreeP && !agreeR ? '와 ' : '') +
@@ -187,7 +218,11 @@
         memo: '보내는 분 ' + sName + ' (' + sPhone + ')' +
               (depositor ? ' / 입금자명 ' + depositor : '') +
               (memo ? ' / 배송메모 ' + memo : '') +
-              ' / 선물 ' + (sameBox.checked ? 'N' : 'Y'),
+              ' / 선물 ' + (sameBox.checked ? 'N' : 'Y') +
+              ' / 현금영수증 ' + cashText,
+        cashReceipt: cashText,
+        cashReceiptType: cashType,
+        cashReceiptNo: cashType === 'none' ? '' : cashNo,
         page: location.href,
         senderName: sName,
         senderPhone: sPhone,
@@ -256,7 +291,8 @@
         '· 받는 분: ' + pl.receiverName + ' (' + pl.receiverPhone + ')\n' +
         '· 주소: ' + pl.address + '\n' +
         (pl.deliveryMemo ? '· 배송메모: ' + pl.deliveryMemo + '\n' : '') +
-        '· 입금계좌: 기업은행 584-011519-01-014 이병갑';
+        '· 입금계좌: 기업은행 584-011519-01-014 이병갑' +
+        '\n· 현금영수증: ' + cashText;
       return 'sms:' + CS + delim + 'body=' + encodeURIComponent(text);
     }
 
@@ -265,30 +301,67 @@
       document.querySelector('.o-summary').hidden = true;
       var no = orderNo();
       var done = document.getElementById('done');
+      var invite = NP.inviteURL();
       done.innerHTML =
         '<h2>주문을 보냈습니다</h2>' +
         '<p class="order-no">주문번호 ' + no + '</p>' +
-        '<p>아래 계좌로 <strong>' + NP.fmt(total) + '원</strong>을 입금해 주세요. 평일 오전 9시까지 입금이 확인되면 그날 발주합니다.</p>' +
+        '<p>아래 계좌로 <strong>' + NP.fmt(total) + '원</strong>을 입금해 주세요. <b>평일 오전 9시까지 입금 확인 시 당일 발주 · 토·일·공휴일 휴무 · 산지 사정 시 1~3일 지연 가능</b></p>' +
         '<div class="bank">' +
           '<h3>입금 계좌</h3>' +
           '<p class="bank__num">' + BANK + '</p>' +
           '<p class="bank__holder">' + HOLDER + '</p>' +
           '<div class="bank__actions">' +
-            '<button type="button" class="btn btn-secondary btn-sm" id="done-copy">계좌번호 복사</button>' +
+            '<button type="button" class="btn btn-primary btn-sm" id="done-copy">계좌번호 복사</button>' +
             '<a class="btn btn-secondary btn-sm" href="' + smsHref(pl) + '">문자로 주문 내용 보관</a>' +
           '</div>' +
           '<div class="qr-holder is-on" id="done-qr"><div id="done-qr-canvas"></div>' +
-            '<p>휴대폰 카메라로 찍으면 계좌번호가 보입니다.</p></div>' +
+            '<p>이 QR은 <b>계좌번호를 화면에 보여 주는 용도</b>입니다. 은행 앱에 붙여 넣어 주세요.</p></div>' +
         '</div>' +
-        '<p style="font-size:13px;color:var(--text-muted)">입금자명이 보내는 분과 다르면 문자(010-3448-9256)로 알려주세요. 제주·도서산간은 배송하지 않습니다.</p>' +
+        '<p style="font-size:13px;color:var(--text-muted)">입금자명이 보내는 분과 다르면 문자(010-3448-9256)로 알려주세요. 현금영수증: ' + NP.esc(pl.cashReceipt || '미발행') + ' (입금 확인 후 발급) · 제주·도서산간은 배송하지 않습니다.</p>' +
+        '<section class="done__invite" aria-labelledby="done-invite-h">' +
+          '<h3 id="done-invite-h">이 몰을 다른 분께 전하시려면</h3>' +
+          '<div class="done__invite-row">' +
+            '<div class="invite__qr" id="done-invite-qr" aria-hidden="true"></div>' +
+            '<div class="done__invite-text">' +
+              '<p>이 QR을 찍으면 코드 입력 없이 이 몰로 들어옵니다.</p>' +
+              '<p class="invite__url">' + NP.esc(invite) + '</p>' +
+              '<button type="button" class="btn btn-secondary btn-sm" id="done-invite-copy">초대 링크 복사</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="home-add">' +
+            '<h4>홈 화면에 추가하면 다음부터 한 번에 열립니다</h4>' +
+            '<ol class="steps">' +
+              '<li><b>아이폰 · 사파리</b> 공유 버튼 → ‘홈 화면에 추가’</li>' +
+              '<li><b>안드로이드 · 크롬</b> 오른쪽 위 ⋮ → ‘홈 화면에 추가’</li>' +
+              '<li><b>삼성 인터넷</b> 아래 ≡ → ‘페이지 추가’ → ‘홈 화면’</li>' +
+            '</ol>' +
+            '<p class="home-add__tip">카카오톡 안에서 열었다면 오른쪽 위 <b>…</b> → <b>다른 브라우저로 열기</b>를 먼저 눌러 주세요.</p>' +
+          '</div>' +
+        '</section>' +
         '<div class="done__actions">' +
           '<a class="btn btn-primary" href="index.html">진열장으로</a>' +
         '</div>';
       done.hidden = false;
       NP.drawQR(document.getElementById('done-qr-canvas'), BANK + ' 예금주 이병갑', 128);
+      if (invite) {
+        NP.drawQR(document.getElementById('done-invite-qr'), invite, 120);
+        var invCopy = document.getElementById('done-invite-copy');
+        invCopy.addEventListener('click', function () {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(invite).then(function () { NP.toast('초대 링크를 복사했습니다.'); },
+              function () { window.prompt('초대 링크를 복사해 주세요.', invite); });
+          } else {
+            window.prompt('초대 링크를 복사해 주세요.', invite);
+          }
+        });
+      } else {
+        var invWrap = document.getElementById('done-invite-qr');
+        if (invWrap) invWrap.parentNode.parentNode.hidden = true;
+      }
       document.getElementById('done-copy').addEventListener('click', function () {
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(BANK).then(function () { NP.toast('계좌번호를 복사했습니다.'); });
+          navigator.clipboard.writeText(BANK).then(function () { NP.toast('계좌번호를 복사했습니다.'); },
+            function () { window.prompt('계좌번호를 복사해 주세요.', BANK); });
         } else {
           window.prompt('계좌번호를 복사해 주세요.', BANK);
         }

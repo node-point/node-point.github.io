@@ -32,7 +32,22 @@
 <main id="main" tabindex="-1">
   <div class="wrap">
     <nav class="crumb" id="crumb" aria-label="위치"></nav>
-    <h1 style="font-size:clamp(22px,5.6vw,28px);margin-bottom:20px">주문서</h1>
+    <h1 style="font-size:clamp(22px,5.6vw,28px);margin-bottom:16px">주문서</h1>
+
+    <section class="notice-block" aria-labelledby="notice-h">
+      <h2 id="notice-h">주문 전에 확인해 주세요</h2>
+      <ul>
+        <li><b>입금</b> 평일 오전 9시까지 입금이 확인되면 그날 발주합니다. 토·일·공휴일은 발주하지 않습니다.</li>
+        <li><b>배송</b> 발주 후 1~3일 내 출고되며, 산지 사정 시 1~3일 지연될 수 있습니다.</li>
+        <li><b>취소</b> 발주 전(평일 오전 9시 이전)에는 취소할 수 있습니다.</li>
+        <li><b>청약철회</b> 상품을 받으신 날부터 7일 이내에 청약철회할 수 있습니다.</li>
+        <li><b>하자·오배송</b> 표시·광고 내용과 다르면 받으신 날부터 3개월, 안 날부터 30일 이내 교환·환불해 드립니다(배송비 저희 부담).</li>
+        <li><b>단순변심</b> 신선식품은 수령 후 재판매가 어려워 단순변심 반품이 제한됩니다. 수령 당일 사진과 함께 문자로 알려주세요.</li>
+        <li><b>환불</b> 반환받은 날부터 3영업일 이내에 환급합니다.</li>
+        <li><b>반품비</b> 단순변심은 고객 부담, 하자는 저희 부담입니다.</li>
+        <li><b>현금영수증</b> 아래에서 신청하시면 입금 확인 후 발급합니다.</li>
+      </ul>
+    </section>
 
     <div class="order">
       <form id="order-form" novalidate autocomplete="on">
@@ -113,7 +128,7 @@
             <span class="form-block__hint">계좌이체</span>
           </div>
           <p style="font-size:14px;color:var(--text-muted)" id="pay-guide">
-            주문을 보낸 뒤 아래 계좌로 입금해 주세요. 평일 오전 9시까지 입금이 확인되면 그날 발주합니다.
+            주문을 보낸 뒤 아래 계좌로 입금해 주세요. <b>평일 오전 9시까지 입금 확인 시 당일 발주 · 토·일·공휴일 휴무 · 산지 사정 시 1~3일 지연 가능</b>
           </p>
           <div class="bank" id="bank-box">
             <h3>입금 계좌</h3>
@@ -125,8 +140,26 @@
             </div>
             <div class="qr-holder" id="qr-holder">
               <div id="qr-canvas"></div>
-              <p>휴대폰 카메라로 찍으면 계좌번호가 보입니다. 은행 앱에 붙여 넣어 주세요.</p>
+              <p>이 QR은 <b>계좌번호를 화면에 보여 주는 용도</b>입니다. 휴대폰 카메라로 찍어 나온 계좌번호를 은행 앱에 붙여 넣어 주세요.</p>
             </div>
+          </div>
+        </section>
+
+        <section class="form-block" aria-labelledby="h-cash">
+          <div class="form-block__head">
+            <h2 id="h-cash">현금영수증</h2>
+            <span class="form-block__hint">선택</span>
+          </div>
+          <div class="choice-list" role="radiogroup" aria-labelledby="h-cash">
+            <label class="choice"><input type="radio" name="cash" value="none" checked><span>발행하지 않음</span></label>
+            <label class="choice"><input type="radio" name="cash" value="income"><span>소득공제용 · 휴대폰번호</span></label>
+            <label class="choice"><input type="radio" name="cash" value="expense"><span>지출증빙용 · 사업자등록번호</span></label>
+          </div>
+          <div class="field" id="cash-field" hidden>
+            <label class="field__label" for="cash-number" id="cash-number-label">휴대폰번호</label>
+            <input class="input" id="cash-number" name="cashNumber" type="tel" inputmode="numeric" autocomplete="off" placeholder="숫자만 입력">
+            <p class="field__hint">입금이 확인되면 국세청에 발급합니다.</p>
+            <p class="form-error" id="err-cash-number"></p>
           </div>
         </section>
 
@@ -134,11 +167,16 @@
           <h2 id="h-consent" style="margin-bottom:12px">확인해 주세요</h2>
           <label class="check check--boxed">
             <input type="checkbox" id="agree-privacy">
-            <span>[필수] 개인정보 수집·이용에 동의합니다. 받는 사람 이름·연락처·주소를 주문과 배송 목적으로만 쓰고, 배송 완료 후 3개월 뒤 파기합니다.</span>
+            <span>[필수] 개인정보 수집·이용에 동의합니다.
+              <br>· 수집 항목: 보내는 분·받는 분 이름·연락처·주소, 입금자명, 현금영수증 신청 정보
+              <br>· 이용 목적: 주문 확인, 발주·배송, 환불·문의 응대
+              <br>· 보유 기간: 목적 달성 후 3개월 내 파기. 단 전자상거래법에 따라 계약·대금결제 기록은 5년, 불만·분쟁 기록은 3년 보관
+              <br>· 처리 위탁: 캄므커머스(주)(발주·배송), Google LLC(주문 기록 저장, 미국)
+              <br>· 동의를 거부할 수 있으나, 거부 시 주문이 어렵습니다. 자세한 내용은 <a class="inline-link" href="privacy.html">개인정보처리방침</a></span>
           </label>
           <label class="check check--boxed">
             <input type="checkbox" id="agree-refund">
-            <span>[필수] 신선식품이라 단순변심 반품이 제한되고, 수령 당일 사진과 함께 연락해야 교환·환불이 가능함을 확인했습니다.</span>
+            <span>[필수] 위 ‘주문 전에 확인해 주세요’의 청약철회·환불 조건을 확인했습니다. 신선식품은 수령 후 단순변심 반품이 제한되고, 하자·오배송은 받은 날부터 3개월·안 날부터 30일 이내 교환·환불된다는 점을 확인했습니다.</span>
           </label>
           <p class="form-error" id="err-consent"></p>
 
@@ -166,11 +204,15 @@
 <footer class="site-footer">
   <div class="wrap">
     <p><strong>상호</strong> 노드포인트 · <strong>대표자</strong> 이병갑</p>
-    <p><strong>사업자등록번호</strong> 245-43-01399 · <strong>통신판매업 신고번호</strong> 제2026-별내-0316호</p>
+    <p><strong>사업자등록번호</strong> 245-43-01399 · <a class="footer-link" href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=2454301399" target="_blank" rel="noopener noreferrer">[사업자정보 확인]</a></p>
+    <p><strong>통신판매업 신고번호</strong> 제2026-별내-0316호</p>
     <p><strong>사업장 주소</strong> 경기도 남양주시 덕송1로55번길 10 606호(별내동, 삼성홈타워)</p>
-    <p><strong>고객센터</strong> 010-3448-9256 (문자 전용) · <strong>이메일</strong> lbg5421@gmail.com</p>
+    <p><strong>출고지</strong> 전북 군산시 경포천로</p>
+    <p><strong>고객센터</strong> 010-3448-9256 (문자 전용, 평일 09:00~18:00) · <strong>이메일</strong> lbg5421@gmail.com</p>
     <p><strong>입금 계좌</strong> IBK기업은행 584-011519-01-014 (예금주 이병갑)</p>
-    <p>개인정보는 주문·배송 목적으로만 받고, 배송 완료 후 3개월 뒤 파기합니다.</p>
+    <p><strong>호스팅 제공</strong> GitHub, Inc.</p>
+    <p><strong>개인정보 보호책임자</strong> 이병갑 (010-3448-9256 · lbg5421@gmail.com)</p>
+    <p class="footer-legal"><a class="footer-link" href="terms.html">이용약관</a> <span aria-hidden="true">·</span> <a class="footer-link footer-link--strong" href="privacy.html">개인정보처리방침</a></p>
     <p class="footer-copy">© 2026 노드포인트. 초대받은 분만 이용하는 폐쇄몰입니다.</p>
   </div>
 </footer>
