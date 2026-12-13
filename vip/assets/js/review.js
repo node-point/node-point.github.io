@@ -42,7 +42,7 @@
     function renderNone() {
       listEl.setAttribute('aria-busy', 'false');
       listEl.innerHTML = '<p class="review-empty">아직 등록된 후기가 없습니다. 받으신 뒤 첫 후기를 남겨 주세요.<br>' +
-        '후기는 문자(<a class="inline-link" href="sms:01034489256">010-3448-9256</a>)로 보내셔도 됩니다. 확인 후 게시해 드립니다.</p>';
+        '후기는 문자(<a class="inline-link" href="sms:01034489256">010-3448-9256</a>)로 보내셔도 됩니다. 확인·승인 후 게시해 드립니다.</p>';
       sumEl.textContent = '';
     }
 
@@ -156,7 +156,7 @@
         var body = '[노드포인트 후기]\n· 상품: ' + p.name + '\n· 주문번호: ' + orderNo + '\n· 성함: ' + name +
           '\n· 별점: ' + payload.rating + '점\n· 후기: ' + text;
         errSubmit.innerHTML = '지금은 후기를 바로 저장할 수 없습니다. 아래 <strong>문자로 후기 보내기</strong>를 누르시면 ' +
-          '확인 후 게시해 드립니다. 보내실 곳: 010-3448-9256<br>' +
+          '확인·승인 후 게시해 드립니다. 보내실 곳: 010-3448-9256<br>' +
           '<a class="text-btn" href="sms:01034489256' + (/(iPad|iPhone|iPod)/.test(navigator.userAgent) ? '&' : '?') +
           'body=' + encodeURIComponent(body) + '">문자로 후기 보내기</a>';
         errSubmit.classList.add('is-on');
@@ -170,7 +170,7 @@
         submitBtn.disabled = false;
         submitBtn.textContent = '후기 남기기';
         if (ok) {
-          NP.toast('후기를 보냈습니다. 확인 후 게시됩니다.');
+          NP.toast('후기를 보냈습니다. 확인·승인 후 게시됩니다.');
           form.reset();
           if (p) NP.reviews.load(p.id).then(renderReviews, function () {});
         } else {
