@@ -41,8 +41,8 @@
     /* ── 목록 ─────────────────────────────────────────────── */
     function renderNone() {
       listEl.setAttribute('aria-busy', 'false');
-      listEl.innerHTML = '<p class="review-empty">후기 목록을 불러오지 못했습니다. ' +
-        '남기신 후기는 문자(<a class="inline-link" href="sms:01034489256">010-3448-9256</a>)로 보내 주시면 확인 후 게시해 드립니다.</p>';
+      listEl.innerHTML = '<p class="review-empty">아직 등록된 후기가 없습니다. 받으신 뒤 첫 후기를 남겨 주세요.<br>' +
+        '후기는 문자(<a class="inline-link" href="sms:01034489256">010-3448-9256</a>)로 보내셔도 됩니다. 확인 후 게시해 드립니다.</p>';
       sumEl.textContent = '';
     }
 
@@ -96,6 +96,14 @@
     ['review-text', 'review-name', 'review-order', 'review-phone'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.addEventListener('input', function () { clearError(id); });
+    });
+    form.addEventListener('change', function (e) {
+      if (e.target && e.target.name === 'rating') clearError('rating');
+      if (e.target && e.target.id === 'agree-review') {
+        var ce = document.getElementById('err-review-consent');
+        ce.textContent = '';
+        ce.classList.remove('is-on');
+      }
     });
 
     form.addEventListener('submit', function (e) {
