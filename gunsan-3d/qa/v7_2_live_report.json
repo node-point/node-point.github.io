@@ -1,0 +1,123 @@
+{
+ "url": "https://node-point.github.io/gunsan-3d/",
+ "started_at": "2026-12-14 19:54:13",
+ "checks": [
+  {
+   "name": "HTTP 200 index.html",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "HTTP 200 js/app.js",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "HTTP 200 data/v5_bridge_masks.geojson",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "HTTP 200 data/v4_roads.geojson",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "HTTP 200 data/gunsan_infra.geojson",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "배포본 동백대교 마스크가 실제 다리 자리",
+   "ok": true,
+   "detail": "3개 피처 · 경도 126.70460~126.70939 · 위도 35.99328~36.00692"
+  },
+  {
+   "name": "배포본 금강 하굿둑 마스크가 실제 다리 자리",
+   "ok": true,
+   "detail": "10개 피처 · 경도 126.73778~126.75864 · 위도 36.01139~36.02113"
+  },
+  {
+   "name": "동백대교 구간 도로 era 2018",
+   "ok": true,
+   "detail": "2018"
+  },
+  {
+   "name": "금강갑문 도로 era 1990",
+   "ok": true,
+   "detail": "1990"
+  },
+  {
+   "name": "동백대교 1930 z14.2 띠 밝기",
+   "ok": true,
+   "detail": "{'median': 111.0, 'p99': 118.0666666666666, 'max': 146.33333333333334, 'n': 7181}"
+  },
+  {
+   "name": "동백대교 1930 z14.5 띠 밝기",
+   "ok": true,
+   "detail": "{'median': 111.0, 'p99': 116.33333333333333, 'max': 127.66666666666667, 'n': 8852}"
+  },
+  {
+   "name": "동백대교 1975 z14.5 띠 밝기",
+   "ok": true,
+   "detail": "{'median': 111.0, 'p99': 116.66666666666667, 'max': 131.66666666666666, 'n': 8852}"
+  },
+  {
+   "name": "동백대교 2026 z14.2 띠 밝기",
+   "ok": true,
+   "detail": "{'median': 120.66666666666667, 'p99': 195.73333333333326, 'max': 241.66666666666666, 'n': 7181}"
+  },
+  {
+   "name": "2026 화면 동백대교 마스크 꺼짐",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "금강 하굿둑 1930 z14.2 띠 밝기",
+   "ok": true,
+   "detail": "{'median': 114.66666666666667, 'p99': 121.33333333333333, 'max': 129.33333333333334, 'n': 8626}"
+  },
+  {
+   "name": "금강 하굿둑 1930 z14.5 띠 밝기",
+   "ok": true,
+   "detail": "{'median': 114.66666666666667, 'p99': 121.33333333333333, 'max': 148.0, 'n': 10596}"
+  },
+  {
+   "name": "금강 하굿둑 1975 z14.5 띠 밝기",
+   "ok": true,
+   "detail": "{'median': 114.66666666666667, 'p99': 121.33333333333333, 'max': 148.0, 'n': 10596}"
+  },
+  {
+   "name": "금강 하굿둑 2026 z14.2 띠 밝기",
+   "ok": true,
+   "detail": "{'median': 121.0, 'p99': 211.16666666666669, 'max': 246.0, 'n': 8626}"
+  },
+  {
+   "name": "2026 화면 금강 하굿둑 마스크 꺼짐",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "콘솔 에러 0",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "페이지 에러 0",
+   "ok": true,
+   "detail": "[]"
+  }
+ ],
+ "console_errors": [],
+ "page_errors": [],
+ "screenshots": [
+  "/workspace/repo-node-point/gunsan-3d/qa/v7_2_dongbaek_1930.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v7_2_dongbaek_1930_z145.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v7_2_dongbaek_1975_z145.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v7_2_dongbaek_2026.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v7_2_geumdam_1930.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v7_2_geumdam_1930_z145.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v7_2_geumdam_1975_z145.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v7_2_geumdam_2026.png"
+ ]
+}
