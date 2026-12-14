@@ -634,11 +634,8 @@ function applyWater(era, snap) {
   setP('sea-tex', 'fill-opacity', op * WATER.texOpacity);
   setP('wtr-fill', 'fill-opacity', op);
   setP('wtr-tex', 'fill-opacity', op * WATER.texOpacity);
-  // 2010년 이후(실제 위성)는 사진 자체에 해안선이 또렷하다. 합성 스트로크는 옅게 두어
-  // 위성사진이 물로 분류되지 않은 얕은 갯벌 경계에 흰 선이 그어지는 것을 막는다.
-  const photoEra = op < 0.3;
-  const glowOp = photoEra ? 0.1 : 0.2 + op * 0.3;
-  const edgeOp = photoEra ? 0.28 : Math.min(1, 0.55 + op * 0.42);
+  const glowOp = 0.2 + op * 0.3;
+  const edgeOp = Math.min(1, 0.55 + op * 0.42);
   setP('sea-glow', 'line-opacity', glowOp);
   setP('sea-edge', 'line-opacity', edgeOp);
   setP('wtr-glow', 'line-opacity', glowOp);
