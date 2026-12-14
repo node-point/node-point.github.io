@@ -1358,8 +1358,8 @@ async function addLayers() {
   }
 
   /* 매립 레이어 — 실제 바다·갯벌 사진 타일 */
-  const sea = await loadImg('img/sea_tile.png');
-  const mud = await loadImg('img/mud_tile.png');
+  const sea = await loadImg('img/v4_sea.png');
+  const mud = await loadImg('img/v4_mud.png');
   if (sea) map.addImage('tex-sea', sea, { pixelRatio: 1 });
   else map.addImage('tex-sea', makeTexture(REC_STYLE.sea.tex, 'sea'), { pixelRatio: 2 });
   if (mud) map.addImage('tex-tidal', mud, { pixelRatio: 1 });
