@@ -141,7 +141,7 @@ const ERAS = [
     photo: PHOTO_PAINT,
     tint: { color: '#ffffff', opacity: 0 },
     road: { grid: '#ffffff', minor: '#ffffff', major: '#ffffff', width: 1, opacity: 0 },
-    water: 0.2,
+    water: 0.1,
   },
 ];
 
