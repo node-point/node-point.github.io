@@ -1,38 +1,44 @@
-# 군산 3D 타임맵 v3 · 1899—2026
+# 군산 3D 타임맵 v4 · 1899—2026
 
-군산시 실제 건물 27,548채(OpenStreetMap)와 Esri 위성영상을 3D로 겹쳐, 1899년 개항부터
-2026년까지 **바다가 땅이 되어온 127년**을 보여주는 지도입니다.
+군산시 실제 건물 27,548채(OpenStreetMap)와 **현재·과거 위성 실사**, 5년 주기로 바뀌는
+**시대별 바닥 지도**를 3D로 겹쳐, 1899년 개항부터 2026년까지 **바다가 땅이 되어온 127년**을
+보여주는 지도입니다.
 
 - 라이브: https://node-point.github.io/gunsan-3d/
-- 이전 버전(v2 시네마틱): https://node-point.github.io/gunsan-3d/v2/
+- 이전 버전(v3): https://node-point.github.io/gunsan-3d/v3/ · (v2): https://node-point.github.io/gunsan-3d/v2/
 - 단독실행 파일: `downloads/군산_3D_타임맵_단독실행.html` (더블클릭, 위성 타일만 인터넷 필요)
 
-## v3에서 새로 생긴 것
+## v4에서 새로 생긴 것
 
 | 기능 | 내용 |
 |---|---|
-| **땅·바다·간척 레이어** | `data/gunsan_reclamation.geojson` — 매립 완료 연도가 붙은 8개 구역. 그 해 이전에는 위성 위를 바다·갯벌로 덮고, 해가 지나면 1.2초에 걸쳐 서서히 걷힌다. |
-| **시대별 지도 톤** | 1899~1945 세피아·저채도 → 1946~1989 빈티지 → 1990~2009 선명 → 2010~2026 현대. 위성 레이어의 채도·대비·밝기·색조를 연도에 맞춰 보간한다. |
-| **시대 인프라 성장** | `data/gunsan_infra.geojson` — 군산선 철도(1912), 내항 부잔교(1928), 금강 하굿둑(1990), 군산외항 연결로(1995), 새만금 방조제(2010), 동백대교(2018)가 완공 연도에 빛나는 선으로 뻗어 나온다. |
-| **금빛 신축 건물** | 지금 보는 연도 기준 2년 이내 건물은 금빛으로 강조되고, 땅에서 솟아오르는 압출 애니메이션이 붙는다. |
-| **드론 챕터 카메라** | 1899 근대역사지구·내항 → 1970s 외항·공단 → 1990s 수택지 → 2000s 새만금 방조제 → 2026 전역. 챕터마다 접근 비행 뒤 살짝 돌며 자리 잡는다. |
-| **과거 연도 고정 탐색** | 하단에 빠른 연도 칩(1899·1930·1979·1995·2010·2026), ◀▶ 1년 이동, 재생/고정 배지. 슬라이더·칩·◀▶·지도 드래그·확대·회전 어느 것을 만져도 **즉시 고정**되고 그 연도 그대로 자유 탐색된다. ▶를 누르면 그 해부터 이어서 재생. |
-| **매립지 건물 정합** | 매립 구역 안 건물은 `land_year`(땅이 생긴 해)를 붙여, 땅이 드러난 뒤에만 나타난다. 바다 위에 건물이 떠 보이지 않는다. |
+| **5년 주기 시대별 바닥 지도** | 1899·1905·1910 … 2025·2026 으로 바닥이 바뀐다. 시대는 네 갈래 — 한지·고지도 톤(1899~1945) → 산업화 컬러 지형도(1946~1989) → 디지털 도시도(1990~2009) → 실제 위성+3D(2010~2026). |
+| **옛 땅의 실사 복원** | 그때 아직 시가지가 아니던 땅(건물이 선 자리 100m 격자 + OSM 토지이용 구역)을 **실제 논밭 항공사진 타일**(무늬 3종)로 덮고, 1899~1945년은 당시 시가지 핵심부만 사진으로 남긴다. 위성 위에 흑백·세피아 보정, 한지 질감, 필름 그레인, 비네트를 시대에 맞춰 얹는다. |
+| **실제 과거 위성(Wayback)** | 2014~2025년은 **Esri World Imagery Wayback** 의 실제 그해 촬영본(2014-06-11, 2015-06-24, 2017-06-14, 2019-06-05, 2021-06-09, 2023-06-13, 2025-06-26), 2026년은 최신 위성. |
+| **실사 3D 건물** | 지붕색을 **현재 위성에서 건물 자리별로 뽑아**(`rc`, 사진 72% + 자재톤 28%) 같은 색 박스가 반복되지 않는다. 적벽돌·콘크리트·슬레이트 자재 분류, 고층·아파트는 **옥탑 2단 압출**, 바닥 **그림자 레이어**, 남서 햇빛(`map.setLight`)과 **대기 원근**(`map.setFog`). |
+| **🔒 화면 고정** | 켜면 재생이 계속 돌아도 카메라가 움직이지 않고 지금 화면에서 시대만 바뀐다. 끄면 시대별 드론 비행을 따라간다. |
+| **지역 선택 자동 고정** | 상단 지역(근대역사지구·수송·나운 신시가지·군산국가산단·새만금 방조제 등 9곳)을 고르면 그 지역으로 이동한 뒤 화면 고정이 자동으로 켜져 그 지역 변화만 이어진다. |
+| **재생 유지** | 지도를 드래그·확대·회전해도 재생이 멈추지 않는다(카메라만 고정). 연도를 멈추려면 ⏸·슬라이더·연도 칩. |
+| **도로 연대** | OSM 도로에 권역 개발시기 기반 연도를 붙여, 그 해에 이미 있던 길만 그린다(근대역사지구 격자도로는 1899년부터). |
 
 ## 파일 구성
 
 ```
-index.html                     화면 골격 (상단 크롬 / HUD / 타임라인 / 안내 모달)
-css/style.css                  스타일 (모바일 390px 대응)
-js/app.js                      지도·연도·레이어·재생 로직
+index.html                     화면 골격 (상단 크롬 / HUD / 타임라인 / 안내 모달 / 필름 오버레이)
+css/style.css                  스타일 (시대별 캔버스 색보정·필름 질감, 모바일 390px 대응)
+js/app.js                      지도·시대 스냅샷·연도·화면 고정·레이어 로직
 data/stats.json                건물 통계 (by_year 는 land_year 반영)
-data/gunsan_buildings.geojson  건물 27,548채 (year·eyear·land_year 포함)
-data/gunsan_context.geojson    도로·철도·수계·공원
-data/gunsan_boundary.geojson   군산시 경계
+data/gunsan_buildings.geojson  건물 27,548채 (year·eyear·land_year·cat·rc 포함)
+data/v4_landuse.geojson        토지이용·시가지 격자 폴리곤 + dev(시가지가 된 해)·core·pv
+data/v4_roads.geojson          도로 2,863개 + era(지도에 나타나는 해)·cls(grid/minor/major)
+data/v4_roofs.geojson          고층·아파트 옥탑 626개 (2단 압출용)
+data/v4_shadows.geojson        건물 바닥 그림자 5,927개 (남서 햇빛 → 북동으로 끌린 형태)
+data/gunsan_context.geojson    도로·수계·공원 (다크 보기용)
 data/gunsan_reclamation.geojson  매립·간척 구역 8개
 data/gunsan_infra.geojson      시대 인프라 6개
-img/sea_tile.png               바다 표면 타일 (위성영상에서 뜯어낸 실제 바다 조각)
-img/mud_tile.png               갯벌 표면 타일
+img/v4_field*.png              실제 논밭 항공사진 타일 3종 (현대 시가지 덮개)
+img/v4_paper.png, v4_grain.png 한지 섬유·필름 그레인
+img/sea_tile.png, mud_tile.png 바다·갯벌 표면 타일
 vendor/                        MapLibre GL JS 4.7.1
 scripts/                       데이터·빌드 스크립트
 qa/                            검수 스크립트와 스크린샷
@@ -41,25 +47,28 @@ qa/                            검수 스크립트와 스크린샷
 ## 다시 만들기
 
 ```bash
-python3 scripts/build_v3_layers.py     # 매립·인프라 GeoJSON 생성 (손으로 잡은 구역 + 해안선 흔들기)
-python3 scripts/tag_land_year.py       # 건물에 land_year·eyear 부여, stats by_year 재계산
+python3 scripts/build_v4_layers.py     # 토지이용·도로·옥탑·그림자 GeoJSON (건물에 cat·rv 추가)
+python3 scripts/build_roof_colors.py   # 건물 자리 위성색 → rc (지붕색)
+python3 scripts/make_v4_textures.py    # 논밭·한지·그레인 타일 (Esri 위성에서 추출)
 python3 scripts/build_standalone.py    # 단독실행 HTML 빌드
 ```
 
-`scripts/refine_reclamation.py`, `scripts/coast_from_imagery.py`, `scripts/make_textures.py` 는
-위성 모자이크에서 해안선·표면 타일을 뽑는 보조 도구입니다(모자이크는 `_tmp_osm/` 에 생성).
+`scripts/build_v3_layers.py`·`tag_land_year.py` 는 v3 의 매립·인프라·연도 배정 스크립트입니다.
 
 ## 데이터 출처와 한계
 
-- **건물·도로·수계·철도**: © OpenStreetMap contributors (ODbL)
-- **위성영상**: Esri World Imagery
+- **건물·도로·수계·철도·토지이용**: © OpenStreetMap contributors (ODbL)
+- **위성영상**: Esri World Imagery (2026), Esri World Imagery **Wayback** (2014~2025 실제 촬영본)
 - **간척 연혁**: 디지털군산문화대전(한국학중앙연구원) 「토지 확장의 대역사 - 군산의 간척 사업」,
   국가산업단지 관리기본계획(군산2) 고시
 - **한계**
+  - **1899~2013년 화면은 실제 그 시절 항공사진이 아니라 복원입니다.** 2014년 이전 군산 항공사진이
+    무료로 공개된 것이 없어, 지금 위성사진에 시대 필터를 입히고 당시 없던 시가지를 논밭·갯벌·바다로
+    덮어 그 시절처럼 만든 것입니다. 2014년부터는 실제 그해 위성사진입니다.
   - 철거된 옛 건물은 없다. 지금 남은 건물을 그 시기로 되돌려 보여줄 뿐이다.
   - 개별 건물 준공연도는 공개 데이터에 거의 없다. 권역 개발시기 기반 추정값이다.
+  - 논밭 덮개는 실제 논밭 사진을 반복해 쓰므로 확대하면 같은 무늬가 반복된다.
   - 매립 구역 경계는 문헌 위치 설명과 현재 위성영상을 대조해 그린 **개략선**이며 측량 성과가 아니다.
-  - 인프라 라인은 철도·도로·교량은 OSM 실제 정렬, 새만금 방조제·금강 하굿둑은 위성영상 정렬을 따른 **개략선**이다.
   - 건물 높이는 입체감을 위해 화면에서 1.6배 과장했다.
 
 ## 연혁 근거 요약
@@ -80,15 +89,18 @@ python3 scripts/build_standalone.py    # 단독실행 HTML 빌드
 
 ```bash
 python3 -m http.server 8765            # 로컬 서버
-SECT=1,8 python3 qa/v3_check.py http://127.0.0.1:8765/ qa local
-python3 qa/v3_check.py https://node-point.github.io/gunsan-3d/ qa live
+SECT=1,2,3,4,5,6 python3 qa/v4_check.py http://127.0.0.1:8765/ qa local
+SECT=1,2,3,4,5,6,7 python3 qa/v4_check.py https://node-point.github.io/gunsan-3d/ qa live
 ```
 
-`qa/v3_check.py` 는 로드·자동재생·칩 고정·매립 레이어 변화·인프라 등장·드래그 고정·건물 팝업·
-모바일 390px 레이아웃을 확인하고 `qa/v3_<tag>_report.json` 과 스크린샷을 남깁니다.
+`qa/v4_check.py` 는 로드·5년 스냅샷 경계·시대별 바닥(1930/1975/2015/2026)·Wayback 타일·옥탑·그림자·
+햇빛 각도·🔒 화면 고정(카메라 불변+연도 진행)·지역 선택 자동 고정·재생 중 드래그·⏸ 고정·모바일 390px·
+v3 페이지를 확인하고 `qa/v4_<tag>_report.json` 과 스크린샷을 남깁니다.
 
 ## 버전
 
+- **v4** (2026-12-14) — 5년 주기 시대별 바닥 지도, 실제 과거 위성(Wayback), 실사 3D(지붕색·옥탑·그림자·대기), 🔒 화면 고정, 지역 선택 자동 고정
 - **v3** (2026-12-14) — 매립 레이어·시대 톤·인프라 성장·금빛 신축·드론 카메라·연도 고정 탐색
+  → `gunsan-3d/v3/` (대용량 GeoJSON 은 `../data/` 공유)
 - **v2** (2026-12-13) — 1899—2026 자동 시네마틱, 27,548채 3D, 위성/다크 전환
-  → `downloads/gunsan-3d-versions/v2/`, 라이브 `/gunsan-3d/v2/`
+  → `gunsan-3d/v2/`

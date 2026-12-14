@@ -1,143 +1,261 @@
 /* ============================================================
-   군산 3D 타임맵 v3 · 1899 — 2026
-   - 실제 OSM 건물 27,548채 + Esri 위성영상 + MapLibre GL 3D
-   - 땅·바다·간척 레이어: 매립 완료 연도에 맞춰 바다가 걷히고 땅이 드러남
-   - 시대별 지도 톤(세피아 → 빈티지 → 선명 → 현대) 동적 보간
-   - 완공 연도에 맞춰 빛나는 선으로 뻗는 인프라(철도·하굿둑·방조제·대교)
-   - 신축 건물 금빛 하이라이트 + 지면에서 솟아오르는 압출
-   - 챕터별 드론 비행 카메라
-   - 연도 칩 · ◀▶ 1년 이동 · 재생/고정 배지 (누르면 즉시 고정)
+   군산 3D 타임맵 v4 · 1899 — 2026
+   - 실제 OSM 건물 27,548채 + Esri 위성영상(현재·과거 Wayback) + MapLibre GL 3D
+   - 5년 주기 시대별 바닥 지도: 한지·고지도 톤 → 산업화 지형도 → 디지털 도시도 → 실제 위성
+     · 지금 시가지가 되기 전 땅은 실제 논밭 항공사진 타일로 덮어 그 시절 모습을 만든다
+     · 2014년 이후는 Esri World Imagery Wayback 의 실제 과거 위성사진을 그대로 쓴다
+   - 건물: 자재·용도별 색, 옥탑 2단 압출, 바닥 그림자, 남서 햇빛 · 대기 원근
+   - 🔒 화면 고정: 재생이 계속 돌아도 카메라는 그 자리
+   - 매립 레이어 · 시대 인프라 · 1년 단위 건물 성장
    ============================================================ */
 'use strict';
 
 const START_YEAR = 1899;
 const END_YEAR = 2026;
 const HEIGHT_SCALE = 1.6; // 입체감을 위한 높이 과장 (데이터 안내에 명시)
-const SATELLITE_TILES =
+
+/* 현재 위성 (Esri World Imagery) */
+const SAT_CUR =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+/* Esri World Imagery Wayback — 실제 과거 위성사진 (무료 공개 타일) */
+const WAYBACK = [
+  { year: 2014, id: 31144, date: '2014-06-11' },
+  { year: 2015, id: 11952, date: '2015-06-24' },
+  { year: 2017, id: 14765, date: '2017-06-14' },
+  { year: 2019, id: 12576, date: '2019-06-05' },
+  { year: 2021, id: 48376, date: '2021-06-09' },
+  { year: 2023, id: 25982, date: '2023-06-13' },
+  { year: 2025, id: 48925, date: '2025-06-26' },
+];
+const wbTiles = (id) =>
+  `https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${id}/{z}/{y}/{x}`;
 
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const linear = (t) => t;
 
-/* ---------------- 시대 챕터 (카메라 · 조명 · 자막) ---------------- */
+/* ---------------- 시대 챕터 (카메라 · 자막) ---------------- */
 const CHAPTERS = [
   {
-    from: 1899, to: 1945, pace: 165, accent: '#f3b25a',
+    from: 1899, to: 1945, pace: 165, accent: '#c9a24a',
     label: '개항 · 일제강점기', title: '개항과 근대 항구도시',
     line: '금강 하구 갯벌 위에 항구가 열리고, 격자 골목과 붉은 벽돌 창고가 들어섭니다.',
-    cam: { center: [126.7105, 35.9882], zoom: 15.05, pitch: 61, bearing: -28 },
-    sky: { 'sky-color': '#2a2230', 'horizon-color': '#8a5f46', 'fog-color': '#5e4436',
-           'fog-ground-blend': 0.16, 'horizon-fog-blend': 0.34, 'sky-horizon-blend': 0.46,
-           'atmosphere-blend': 0.26 },
-    light: { anchor: 'viewport', color: '#ffe6c4', intensity: 0.5, position: [1.15, 132, 44] },
+    cam: { center: [126.7105, 35.9882], zoom: 15.0, pitch: 60, bearing: -28 },
+    light: { anchor: 'viewport', color: '#ffe0b8', intensity: 0.66, position: [1.05, 222, 30] },
   },
   {
-    from: 1946, to: 1969, pace: 175, accent: '#a8b3c1',
+    from: 1946, to: 1969, pace: 175, accent: '#b08a5e',
     label: '전후 복구 · 간척', title: '전후 복구와 서부 갯벌 간척',
     line: '전쟁의 자국 위로 벽돌집이 다시 올라가고, 서쪽 갯벌이 농지로 바뀝니다.',
-    cam: { center: [126.6905, 35.9770], zoom: 14.55, pitch: 60, bearing: 10 },
-    sky: { 'sky-color': '#242c34', 'horizon-color': '#6c7c8c', 'fog-color': '#4e5c6a',
-           'fog-ground-blend': 0.15, 'horizon-fog-blend': 0.32, 'sky-horizon-blend': 0.44,
-           'atmosphere-blend': 0.22 },
-    light: { anchor: 'viewport', color: '#e6eef8', intensity: 0.46, position: [1.1, 120, 52] },
+    cam: { center: [126.6945, 35.9780], zoom: 14.5, pitch: 58, bearing: 8 },
+    light: { anchor: 'viewport', color: '#ffe3bd', intensity: 0.58, position: [1.15, 214, 36] },
   },
   {
-    from: 1970, to: 1989, pace: 200, accent: '#f07b3f',
+    from: 1970, to: 1989, pace: 200, accent: '#c2793c',
     label: '산업화 · 외항', title: '외항과 산업단지의 시대',
     line: '바다를 막아 외항을 쌓고, 소룡동에 공장이 들어섭니다. 나운동에 첫 아파트가 섭니다.',
-    cam: { center: [126.6500, 35.9640], zoom: 13.55, pitch: 58, bearing: -40 },
-    sky: { 'sky-color': '#2c211c', 'horizon-color': '#8d5a3c', 'fog-color': '#5f4030',
-           'fog-ground-blend': 0.16, 'horizon-fog-blend': 0.34, 'sky-horizon-blend': 0.46,
-           'atmosphere-blend': 0.26 },
-    light: { anchor: 'viewport', color: '#ffd9ae', intensity: 0.5, position: [1.2, 126, 48] },
+    cam: { center: [126.6520, 35.9645], zoom: 13.5, pitch: 57, bearing: -40 },
+    light: { anchor: 'viewport', color: '#ffdcaa', intensity: 0.6, position: [1.12, 220, 33] },
   },
   {
-    from: 1990, to: 1999, pace: 290, accent: '#2ec27e',
+    from: 1990, to: 1999, pace: 290, accent: '#5f9a86',
     label: '택지개발 · 하굿둑', title: '금강 하굿둑과 택지개발',
     line: '금강 하구가 민물호수로 바뀌고, 수송·나운에 새 택지가 열립니다.',
-    cam: { center: [126.7230, 35.9680], zoom: 14.05, pitch: 58, bearing: 18 },
-    sky: { 'sky-color': '#1e2c28', 'horizon-color': '#547a68', 'fog-color': '#3f5a4e',
-           'fog-ground-blend': 0.15, 'horizon-fog-blend': 0.32, 'sky-horizon-blend': 0.44,
-           'atmosphere-blend': 0.22 },
-    light: { anchor: 'viewport', color: '#e8f6ee', intensity: 0.46, position: [1.05, 118, 54] },
+    cam: { center: [126.7230, 35.9680], zoom: 14.05, pitch: 57, bearing: 18 },
+    light: { anchor: 'viewport', color: '#ffe6c8', intensity: 0.58, position: [1.15, 216, 34] },
   },
   {
-    from: 2000, to: 2014, pace: 300, accent: '#3d9bfd',
+    from: 2000, to: 2014, pace: 300, accent: '#6b93b8',
     label: '새만금 방조제', title: '새만금, 바다를 가두다',
     line: '33.9km 방조제가 닫히며 401㎢ 갯벌이 땅이 됩니다. 세계에서 가장 긴 방조제입니다.',
-    cam: { center: [126.5150, 35.9060], zoom: 12.20, pitch: 59, bearing: -38 },
-    sky: { 'sky-color': '#1b2a3d', 'horizon-color': '#4d7099', 'fog-color': '#3b5573',
-           'fog-ground-blend': 0.15, 'horizon-fog-blend': 0.32, 'sky-horizon-blend': 0.44,
-           'atmosphere-blend': 0.24 },
-    light: { anchor: 'viewport', color: '#dcebff', intensity: 0.48, position: [1.1, 122, 50] },
+    cam: { center: [126.5150, 35.9060], zoom: 12.2, pitch: 58, bearing: -38 },
+    light: { anchor: 'viewport', color: '#e8f0ff', intensity: 0.56, position: [1.15, 210, 32] },
   },
   {
-    from: 2015, to: 2026, pace: 380, accent: '#ff5fa2',
+    from: 2015, to: 2026, pace: 380, accent: '#8fb0c9',
     label: '신도심 · 현대', title: '신도심과 현대 군산',
     line: '수송·미장으로 도시의 무게중심이 옮겨가고, 새만금이 새 무대가 됩니다.',
-    cam: { center: [126.6900, 35.9650], zoom: 12.95, pitch: 57, bearing: 16 },
-    sky: { 'sky-color': '#2a1d2f', 'horizon-color': '#8a5478', 'fog-color': '#5c4260',
-           'fog-ground-blend': 0.16, 'horizon-fog-blend': 0.34, 'sky-horizon-blend': 0.46,
-           'atmosphere-blend': 0.26 },
-    light: { anchor: 'viewport', color: '#f6e9f3', intensity: 0.52, position: [1.18, 130, 46] },
+    cam: { center: [126.6900, 35.9650], zoom: 12.95, pitch: 56, bearing: 16 },
+    light: { anchor: 'viewport', color: '#fff2df', intensity: 0.62, position: [1.05, 220, 30] },
   },
 ];
 CHAPTERS.forEach((c, i) => { c.index = i; c.range = `${c.from} – ${c.to}`; });
 
 const FINALE = {
-  index: -1, accent: '#ff9ec7', label: '2026 군산 전역', title: '지금, 2026년의 군산',
+  index: -1, accent: '#9dbbd4', label: '2026 군산 전역', title: '지금, 2026년의 군산',
   line: '갯벌이 땅이 되고, 27,548채가 그린 군산의 시간.',
-  cam: { center: [126.7080, 35.9720], zoom: 12.55, pitch: 56, bearing: 22 },
-  sky: { 'sky-color': '#221a2c', 'horizon-color': '#7b5478', 'fog-color': '#4e3a52',
-         'fog-ground-blend': 0.18, 'horizon-fog-blend': 0.36, 'sky-horizon-blend': 0.48,
-         'atmosphere-blend': 0.28 },
-  light: { anchor: 'viewport', color: '#ffffff', intensity: 0.56, position: [1.15, 128, 48] },
+  cam: { center: [126.7080, 35.9720], zoom: 12.55, pitch: 55, bearing: 22 },
+  light: { anchor: 'viewport', color: '#ffffff', intensity: 0.58, position: [1.15, 214, 33] },
 };
 
-/* 시대별 위성 톤 — 1899~1945 세피아/저채도 → 1946~1989 빈티지 → 1990~2009 선명 → 2010~ 현대 */
-const TONES = [
-  { to: 1945, sat: 0.04, con: 0.20, bmin: 0.02, bmax: 0.62, hue: 26, tint: 0.36 },
-  { to: 1989, sat: 0.16, con: 0.10, bmin: 0.01, bmax: 0.82, hue: 9, tint: 0.17 },
-  { to: 2009, sat: 0.26, con: 0.05, bmin: 0.00, bmax: 0.94, hue: 2, tint: 0.05 },
-  { to: 2026, sat: 0.30, con: 0.03, bmin: 0.00, bmax: 1.00, hue: 0, tint: 0.0 },
+/* ---------------- 시대 바닥 지도 (5년 주기 스냅샷) ---------------- */
+/* 바닥 지도가 완전히 바뀌는 네 시대. 1899~1945 는 한지·고지도, 1946~1989 는 빛바랜 항공사진,
+   1990~2009 는 선명한 도시도, 2010~2026 은 실제 위성 + 3D */
+const ERAS = [
+  {
+    id: 'hani', from: 1899, to: 1945, name: '한지 · 고지도 톤',
+    note: '지금 위성사진을 흑백·세피아로 바랜 사진처럼 만들고, 시가지가 되기 전 땅은 실제 논밭 항공사진으로 덮었습니다.',
+    accent: '#c9a24a',
+    grade: 'grayscale(0.55) sepia(0.5) contrast(1.2) brightness(0.94)',
+    paper: 0.18, grain: 0.14, vig: 0.26,
+    photo: { sat: 0.04, con: 0.18, bmin: 0.02, bmax: 0.78, hue: 18 },
+    tint: { color: '#4a3722', opacity: 0.2 },
+    road: { grid: '#3b2f1e', minor: '#4a3c28', major: '#5a4931', width: 0.85, opacity: 0.62 },
+    water: 0.9,
+  },
+  {
+    id: 'print', from: 1946, to: 1989, name: '산업화 컬러 지형도',
+    note: '빛바랜 컬러 항공사진 위에 그 시절 도로망과 산단·신시가지 매립 이전 모습을 겹쳤습니다.',
+    accent: '#c2793c',
+    grade: 'sepia(0.18) saturate(0.86) contrast(1.08) brightness(0.97)',
+    paper: 0.13, grain: 0.14, vig: 0.2,
+    photo: { sat: 0.2, con: 0.07, bmin: 0.01, bmax: 0.94, hue: 8 },
+    tint: { color: '#c99a63', opacity: 0.1 },
+    road: { grid: '#a08a66', minor: '#9a8a6c', major: '#b39a72', width: 1, opacity: 0.62 },
+    water: 0.75,
+  },
+  {
+    id: 'digital', from: 1990, to: 2009, name: '디지털 도시도',
+    note: '2014년 위성사진에 1990~2000년대 도로망을 또렷하게 얹은 현대 도시도입니다.',
+    accent: '#5f9a86',
+    grade: 'saturate(0.98) contrast(1.04)',
+    paper: 0.04, grain: 0.07, vig: 0.1,
+    photo: { sat: 0.3, con: 0.05, bmin: 0.0, bmax: 0.96, hue: 2 },
+    tint: { color: '#9fb8c4', opacity: 0.03 },
+    road: { grid: '#e6dfd0', minor: '#cfc7b6', major: '#f2ead9', width: 1.15, opacity: 0.5 },
+    water: 0.55,
+  },
+  {
+    id: 'photo', from: 2010, to: 2026, name: '실제 위성 + 3D',
+    note: '2014년부터는 Esri Wayback 의 실제 그해 위성사진을, 2026년은 최신 위성사진을 씁니다.',
+    accent: '#8fb0c9',
+    grade: 'none',
+    paper: 0, grain: 0.035, vig: 0.07,
+    photo: { sat: 0.32, con: 0.03, bmin: 0.0, bmax: 1.0, hue: 0 },
+    tint: { color: '#ffffff', opacity: 0 },
+    road: { grid: '#ffffff', minor: '#ffffff', major: '#ffffff', width: 1, opacity: 0 },
+    water: 0,
+  },
 ];
-function toneAt(y) {
-  for (const t of TONES) if (y <= t.to) return t;
-  return TONES[TONES.length - 1];
+
+function eraAt(y) {
+  for (const e of ERAS) if (y >= e.from && y <= e.to) return e;
+  return ERAS[ERAS.length - 1];
 }
 
-const ERA_COLOR = ['step', ['get', 'eyear'], '#b9c9da',
-  1946, '#c9d5e3', 1970, '#ff9a5c', 1990, '#43d99a', 2000, '#5cb0ff', 2015, '#ff7ab5'];
-const ERA_COLOR_SAT = ['step', ['get', 'eyear'], '#aebfd2',
-  1946, '#bcc9d8', 1970, '#eda578', 1990, '#86cfa9', 2000, '#8fbae8', 2015, '#e8a3c4'];
+/* 5년 주기 스냅샷 연도: 1899, 1905, 1910, … 2025, 2026 */
+function snapYear(y) {
+  if (y >= END_YEAR) return END_YEAR;
+  if (y < 1905) return START_YEAR;
+  return 1905 + Math.floor((y - 1905) / 5) * 5;
+}
 
 /* 매립 레이어 스타일 */
 const REC_STYLE = {
-  sea:   { color: '#08202f', opacity: 0.94, edge: '#4d9ad0', tex: '#06182a' },
-  tidal: { color: '#3b3423', opacity: 0.86, edge: '#b09a62', tex: '#2b2517' },
-  lake:  { color: '#12544a', opacity: 0.44, edge: '#3fae97', tex: '#12544a' },
+  sea: { color: '#0b2a3d', opacity: 0.92, edge: '#4d9ad0', tex: '#06182a' },
+  tidal: { color: '#4a4130', opacity: 0.84, edge: '#b09a62', tex: '#2b2517' },
+  lake: { color: '#1d5a50', opacity: 0.36, edge: '#3fae97', tex: '#12544a' },
 };
 
-/* 물·갯벌 결 — 위성영상에서 뜯어낸 실제 바다·갯벌 조각 타일 */
+/* 건물 자재·용도별 색 — 실제 건축 재료 톤 (쨍한 원색 금지) */
+const CAT_COLOR = ['match', ['get', 'cat'],
+  'brick', ['case', ['<', ['get', 'rv'], 0.34], '#7d4335',
+    ['<', ['get', 'rv'], 0.68], '#8a4c39', '#6d3a2e'],
+  'house', ['case', ['<', ['get', 'rv'], 0.28], '#d6cfc2',
+    ['<', ['get', 'rv'], 0.55], '#cfc9be',
+    ['<', ['get', 'rv'], 0.8], '#b8b0a4', '#c3bcae'],
+  'apartment', ['interpolate', ['linear'], ['get', 'h'],
+    12, '#d8d4cc', 35, '#d2d5d6', 60, '#c4ccd3', 95, '#b6c2cf'],
+  'commercial', ['case', ['<', ['get', 'rv'], 0.4], '#c2baad',
+    ['<', ['get', 'rv'], 0.75], '#b0a89b', '#9aa0a6'],
+  'factory', ['case', ['<', ['get', 'rv'], 0.5], '#5b6975', '#67737d'],
+  'warehouse', '#6e7f91',
+  'public', ['case', ['<', ['get', 'rv'], 0.5], '#cfc9be', '#bdb6a8'],
+  'greenhouse', '#c3cfc7',
+  'light', '#8e9184',
+  '#c9c3b7'];
+
+const ROOF_COLOR = ['match', ['get', 'cat'],
+  'apartment', '#5a6068', 'factory', '#4f5b66', 'warehouse', '#5b6a77',
+  'commercial', '#7b7469', 'public', '#6f6a61', '#6b665d'];
+
+const INFRA_COLOR = ['match', ['get', 'kind'],
+  'rail', '#c9a86b', 'bridge', '#cfc4ad', 'dike', '#a9bfb6',
+  'road', '#c0b8a4', 'pier', '#cbb28c', '#d8cfbc'];
+
+/* 권역 (드롭다운) — 지역을 고르면 화면 고정이 자동으로 켜진다 */
+const ZONE_VIEWS = {
+  all:      { center: [126.7128, 35.9740], zoom: 12.55, pitch: 54, bearing: -20, label: '군산 전역' },
+  oldtown:  { center: [126.7095, 35.9895], zoom: 15.0,  pitch: 58, bearing: -18, label: '근대역사지구' },
+  naun:     { center: [126.6980, 35.9600], zoom: 14.7,  pitch: 58, bearing: -32, label: '나운·은파' },
+  jochon:   { center: [126.7380, 35.9700], zoom: 14.8,  pitch: 58, bearing: 12,  label: '조촌·시청' },
+  susong:   { center: [126.7245, 35.9620], zoom: 14.9,  pitch: 58, bearing: 24,  label: '수송·나운 신시가지' },
+  sanup:    { center: [126.6350, 35.9600], zoom: 13.6,  pitch: 57, bearing: -22, label: '군산국가산단' },
+  port:     { center: [126.6500, 35.9580], zoom: 12.7,  pitch: 56, bearing: -14, label: '군산항·새만금' },
+  saemangeum:{ center: [126.5200, 35.9080], zoom: 12.1, pitch: 58, bearing: -36, label: '새만금 방조제' },
+  reclaim:  { center: [126.5700, 35.9300], zoom: 12.2,  pitch: 58, bearing: -26, label: '매립·간척 지대' },
+};
+
+const LANDMARKS = [
+  { name: '근대역사지구', lnglat: [126.71196, 35.99084] },
+  { name: '군산시청', lnglat: [126.73687, 35.96768] },
+  { name: '은파호수공원', lnglat: [126.69673, 35.95024] },
+  { name: '군산항·새만금', lnglat: [126.6425, 35.9535] },
+];
+
+/* ---------------- 상태 ---------------- */
+const state = {
+  year: START_YEAR,
+  snap: START_YEAR,
+  playing: false,
+  free: false,
+  camLock: false,       // 🔒 화면 고정
+  speed: 1,
+  mode: 'sat',
+  eraId: null,
+  photo: null,
+  stats: null,
+  byYear: {},
+  cum: {},
+  buildings: null,
+  landuse: [],
+  luAlpha: {},          // index -> 0..1 (논밭으로 덮인 정도)
+  recFeatures: [],
+  recAlpha: {},
+  infraFeatures: [],
+  infraProg: {},
+  chapterIndex: 0,
+  phase: 'chapter',
+  uiHidden: false,
+  autoStarted: false,
+  pace: 220,
+  animId: null,
+  playTimer: null,
+  driftTimer: null,
+  recAnim: null,
+  infraAnim: null,
+  lastInteract: 0,
+};
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+const fmt = (n) => Number(n || 0).toLocaleString('ko-KR');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/* ---------------- 이미지 헬퍼 ---------------- */
 function imgSrc(name) {
   const emb = window.__EMBEDDED_IMG__;
   return (emb && emb[name]) || name;
 }
-function loadTex(name, key) {
+function loadImg(name) {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try { if (!map.hasImage(key)) map.addImage(key, img, { pixelRatio: 1 }); }
-      catch (e) { console.warn('texture add failed', key, e); }
-      resolve();
-    };
-    img.onerror = () => resolve();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
     img.src = imgSrc(name);
   });
 }
-
-/* 캔버스 대체 타일 (이미지 로드 실패 시) */
 function makeTexture(base, kind) {
   const S = 256;
   const c = document.createElement('canvas');
@@ -153,161 +271,80 @@ function makeTexture(base, kind) {
     d[i] += n; d[i + 1] += n; d[i + 2] += n;
   }
   g.putImageData(img, 0, 0);
-  g.lineCap = 'round';
-  for (let i = 0; i < 22; i++) {
-    const y = Math.random() * S;
-    g.strokeStyle = kind === 'tidal'
-      ? `rgba(196,176,120,${0.05 + Math.random() * 0.08})`
-      : `rgba(126,196,232,${0.05 + Math.random() * 0.09})`;
-    g.lineWidth = 0.8 + Math.random() * 1.6;
-    g.beginPath();
-    g.moveTo(-12, y);
-    g.bezierCurveTo(S * 0.3, y - 5 + Math.random() * 10, S * 0.7, y + 5 - Math.random() * 10, S + 12, y);
-    g.stroke();
-  }
   return g.getImageData(0, 0, S, S);
 }
 
-const INFRA_COLOR = ['match', ['get', 'kind'],
-  'rail', '#ffcf6b', 'bridge', '#8fd7ff', 'dike', '#9ff3d4',
-  'road', '#a7c8ff', 'pier', '#ffd9a0', '#cfe6ff'];
-
-const ZONE_VIEWS = {
-  all:      { center: [126.7128, 35.9740], zoom: 12.55, pitch: 54, bearing: -20, label: '군산 전역' },
-  oldtown:  { center: [126.7095, 35.9895], zoom: 15.1,  pitch: 58, bearing: -18, label: '원도심·근대역사지구' },
-  naun:     { center: [126.6980, 35.9600], zoom: 14.7,  pitch: 58, bearing: -32, label: '나운·은파호수공원' },
-  jochon:   { center: [126.7380, 35.9700], zoom: 14.8,  pitch: 58, bearing: 12,  label: '조촌·시청 행정타운' },
-  susong:   { center: [126.7245, 35.9620], zoom: 14.9,  pitch: 58, bearing: 24,  label: '수송·미장 신도심' },
-  port:     { center: [126.6500, 35.9580], zoom: 12.7,  pitch: 56, bearing: -14, label: '군산항·새만금' },
-  reclaim:  { center: [126.5700, 35.9300], zoom: 12.2,  pitch: 58, bearing: -26, label: '매립·간척 지대' },
-};
-
-const LANDMARKS = [
-  { name: '근대역사지구', lnglat: [126.71196, 35.99084] },
-  { name: '군산시청', lnglat: [126.73687, 35.96768] },
-  { name: '은파호수공원', lnglat: [126.69673, 35.95024] },
-  { name: '군산항·새만금', lnglat: [126.6425, 35.9535] },
-];
-
-/* ---------------- 상태 ---------------- */
-const state = {
-  year: START_YEAR,
-  shownYear: START_YEAR,
-  playing: false,
-  locked: true,          // 고정(자유 탐색) 상태 — 재생 중이 아니면 true
-  speed: 1,
-  mode: 'sat',
-  stats: null,
-  byYear: {},
-  cum: {},
-  buildings: null,
-  recFeatures: [],
-  recAlpha: {},          // id -> 현재 알파
-  infraFeatures: [],
-  infraProg: {},         // id -> 0..1 (선이 뻗은 정도)
-  chapterIndex: 0,
-  phase: 'chapter',
-  free: false,
-  uiHidden: false,
-  autoStarted: false,
-  pace: 220,
-  animId: null,
-  playTimer: null,
-  driftTimer: null,
-  toneAnim: null,
-  recAnim: null,
-  infraAnim: null,
-  lastInteract: 0,
-};
-
-const $ = (s) => document.querySelector(s);
-const $$ = (s) => Array.from(document.querySelectorAll(s));
-const fmt = (n) => Number(n || 0).toLocaleString('ko-KR');
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-
 /* ---------------- 지도 스타일 ---------------- */
+/* 단독실행 HTML 에서는 데이터를 내장 객체로 넘긴다 (MapLibre 는 window.fetch 를 거치지 않는다) */
+function dataRef(path) {
+  const db = window.__EMBEDDED_DATA__;
+  return (db && db[path]) || path;
+}
+
+function photoSources() {
+  const out = {
+    'sat-cur': { type: 'raster', tiles: [SAT_CUR], tileSize: 256, maxzoom: 19, attribution: 'Esri World Imagery' },
+  };
+  for (const w of WAYBACK) {
+    out[`sat-wb${w.year}`] = {
+      type: 'raster', tiles: [wbTiles(w.id)], tileSize: 256, maxzoom: 19,
+      attribution: `Esri Wayback ${w.date}`,
+    };
+  }
+  return out;
+}
+
 function baseStyle() {
+  const layers = [
+    { id: 'bg', type: 'background', paint: { 'background-color': '#070a0e' } },
+  ];
+  for (const id of Object.keys(photoSources())) {
+    layers.push({
+      id, type: 'raster', source: id, minzoom: 0, maxzoom: 20,
+      layout: { visibility: 'none' },
+      paint: {
+        'raster-opacity': 1, 'raster-fade-duration': 240,
+        'raster-brightness-min': 0.02, 'raster-saturation': 0.2,
+        'raster-contrast': 0.06, 'raster-hue-rotate': 0, 'raster-brightness-max': 0.94,
+      },
+    });
+  }
+  layers.push({
+    id: 'ground', type: 'fill', source: 'ground',
+    paint: { 'fill-color': '#0a1017', 'fill-opacity': 1 },
+  });
+  layers.push({
+    id: 'tone', type: 'fill', source: 'ground',
+    paint: { 'fill-color': '#c49a5e', 'fill-opacity': 0.2 },
+  });
+  // 다크(벡터) 보기 전용 — 위성 보기에서는 숨긴다
+  layers.push({
+    id: 'water', type: 'fill', source: 'ctx',
+    filter: ['==', ['get', 'layer'], 'water'],
+    layout: { visibility: 'none' },
+    paint: { 'fill-color': '#0d2b3f', 'fill-opacity': 0.96 },
+  });
+  layers.push({
+    id: 'park', type: 'fill', source: 'ctx',
+    filter: ['==', ['get', 'layer'], 'park'],
+    layout: { visibility: 'none' },
+    paint: { 'fill-color': '#12291f', 'fill-opacity': 0.9 },
+  });
   return {
     version: 8,
-    name: 'gunsan-timemap-v3',
-    sources: {
-      sat: {
-        type: 'raster',
-        tiles: [SATELLITE_TILES],
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: 'Esri World Imagery',
-      },
-      ctx: { type: 'geojson', data: 'data/gunsan_context.geojson' },
-      bnd: { type: 'geojson', data: 'data/gunsan_boundary.geojson' },
+    name: 'gunsan-timemap-v4',
+    sources: Object.assign(photoSources(), {
       ground: {
         type: 'geojson',
         data: { type: 'Feature', properties: {},
           geometry: { type: 'Polygon', coordinates: [[[126.30, 35.72], [127.10, 35.72], [127.10, 36.22], [126.30, 36.22], [126.30, 35.72]]] } },
       },
-    },
-    layers: [
-      { id: 'bg', type: 'background', paint: { 'background-color': '#04070b' } },
-      {
-        id: 'sat', type: 'raster', source: 'sat', minzoom: 0, maxzoom: 20,
-        paint: {
-          'raster-opacity': 1, 'raster-fade-duration': 220,
-          'raster-brightness-min': 0.02, 'raster-saturation': 0.12, 'raster-contrast': 0.07,
-          'raster-hue-rotate': 0, 'raster-brightness-max': 0.9,
-        },
-      },
-      // 시대 색조(세피아) — 위성 위에 얇게 깔리는 색
-      {
-        id: 'tone-tint', type: 'fill', source: 'ground',
-        paint: { 'fill-color': '#c08a4a', 'fill-opacity': 0.28 },
-      },
-      {
-        id: 'ground', type: 'fill', source: 'ground',
-        paint: { 'fill-color': '#0b141c', 'fill-opacity': 1 },
-      },
-      {
-        id: 'boundary-fill', type: 'fill', source: 'bnd',
-        paint: { 'fill-color': '#0d1924', 'fill-opacity': 1 },
-      },
-      {
-        id: 'water', type: 'fill', source: 'ctx',
-        filter: ['==', ['get', 'layer'], 'water'],
-        paint: { 'fill-color': '#103b5e', 'fill-opacity': 0.96 },
-      },
-      {
-        id: 'park', type: 'fill', source: 'ctx',
-        filter: ['==', ['get', 'layer'], 'park'],
-        paint: { 'fill-color': '#143a27', 'fill-opacity': 0.85 },
-      },
-      {
-        id: 'road-minor', type: 'line', source: 'ctx',
-        filter: ['all', ['==', ['get', 'layer'], 'road'], ['==', ['get', 'cls'], 'minor']],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#38506a', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.45, 16, 2.6] },
-      },
-      {
-        id: 'road-major', type: 'line', source: 'ctx',
-        filter: ['all', ['==', ['get', 'layer'], 'road'], ['==', ['get', 'cls'], 'major']],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#9db2c6', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.9, 16, 4.4] },
-      },
-      {
-        id: 'rail', type: 'line', source: 'ctx',
-        filter: ['==', ['get', 'layer'], 'rail'],
-        paint: { 'line-color': '#647a90', 'line-width': 1, 'line-dasharray': [4, 3] },
-      },
-      {
-        id: 'boundary-glow', type: 'line', source: 'bnd',
-        paint: { 'line-color': 'rgba(86,178,255,.30)', 'line-width': 7, 'line-blur': 8, 'line-opacity': 0.9 },
-      },
-      {
-        id: 'boundary-line', type: 'line', source: 'bnd',
-        paint: { 'line-color': 'rgba(140,214,255,.62)', 'line-width': 1.4, 'line-dasharray': [3, 2.4] },
-      },
-    ],
-    sky: CHAPTERS[0].sky,
+      bnd: { type: 'geojson', data: dataRef('data/gunsan_boundary.geojson') },
+      ctx: { type: 'geojson', data: dataRef('data/gunsan_context.geojson') },
+    }),
+    layers,
     light: CHAPTERS[0].light,
-    transition: { duration: 300, delay: 0 },
+    transition: { duration: 260, delay: 0 },
   };
 }
 
@@ -323,17 +360,18 @@ const map = new maplibregl.Map({
   maxZoom: 19,
   attributionControl: false,
   antialias: true,
-  maxTileCacheSize: 50,
+  maxTileCacheSize: 60,
   refreshExpiredTiles: false,
+  fadeDuration: 200,
 });
 
 map.addControl(new maplibregl.AttributionControl({
   compact: true,
   customAttribution:
-    '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Esri World Imagery',
+    '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Esri World Imagery · Esri Wayback',
 }), 'bottom-right');
 
-/* 거점 라벨 (가까이 볼 때만) */
+/* 거점 라벨 */
 const landmarkEls = [];
 for (const lm of LANDMARKS) {
   const el = document.createElement('div');
@@ -343,7 +381,6 @@ for (const lm of LANDMARKS) {
   new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(lm.lnglat).addTo(map);
   landmarkEls.push(el);
 }
-/* 인프라 이름표 — 완공 연도가 지나면 나타난다 */
 const infraEls = [];
 function buildInfraLabels() {
   for (const f of state.infraFeatures) {
@@ -390,61 +427,71 @@ async function loadJSONWithProgress(url, onProgress) {
   for (const c of chunks) { buf.set(c, off); off += c.length; }
   return JSON.parse(new TextDecoder('utf-8').decode(buf));
 }
+async function getJSON(url) {
+  return (await fetch(url, { cache: 'no-store' })).json();
+}
 
 function cumulative(y) { return state.cum[y] || 0; }
-
 function chapterAt(y) {
   for (const c of CHAPTERS) if (y >= c.from && y <= c.to) return c;
   return CHAPTERS[CHAPTERS.length - 1];
 }
 
-/* ---------------- 카메라 · 분위기 ---------------- */
+/* ---------------- 분위기 ---------------- */
+const FOG = {
+  hani:    { 'range': [0.7, 9.5], 'color': '#b9a888', 'horizon-blend': 0.22, 'high-color': '#7d7f74', 'space-color': '#20242a', 'star-intensity': 0 },
+  print:   { 'range': [0.7, 10.5], 'color': '#adb4ab', 'horizon-blend': 0.18, 'high-color': '#8f9aa0', 'space-color': '#232a31', 'star-intensity': 0 },
+  digital: { 'range': [0.7, 11.5], 'color': '#b6c6cf', 'horizon-blend': 0.14, 'high-color': '#9fb4c4', 'space-color': '#27313b', 'star-intensity': 0 },
+  photo:   { 'range': [0.75, 12], 'color': '#c6d8e4', 'horizon-blend': 0.12, 'high-color': '#a9c2d6', 'space-color': '#2b3542', 'star-intensity': 0 },
+};
+
 function applyMood(ch) {
-  try { if (typeof map.setSky === 'function') map.setSky(ch.sky); } catch (e) { /* 구버전 무시 */ }
   try { if (typeof map.setLight === 'function') map.setLight(ch.light); } catch (e) { /* 버전차 무시 */ }
+  try {
+    const era = eraAt(state.snap).id;
+    if (typeof map.setFog === 'function') map.setFog(FOG[era] || FOG.photo);
+  } catch (e) { /* 버전차 무시 */ }
   document.documentElement.style.setProperty('--era', ch.accent);
 }
 
 function scheduleDrift(after) {
   clearTimeout(state.driftTimer);
+  if (state.camLock) return;
   state.driftTimer = setTimeout(drift, after);
 }
-
 function drift() {
   state.driftTimer = null;
-  if (!state.playing || state.free || state.phase === 'finale') return;
+  if (!state.playing || state.camLock || state.phase === 'finale') return;
   const b = map.getBearing();
-  map.easeTo({ bearing: b + 6, duration: 7000, easing: linear, essential: true });
+  map.easeTo({ bearing: b + 5, duration: 7000, easing: linear, essential: true });
   state.driftTimer = setTimeout(drift, 7000);
 }
-
 function flyToCam(cam, duration) {
+  if (state.camLock) return;
   map.stop();
   map.flyTo({
     center: cam.center, zoom: cam.zoom, pitch: cam.pitch, bearing: cam.bearing,
     duration, curve: 1.38, easing: easeInOutCubic, essential: true,
   });
 }
-
-/* 드론 비행 — 접근 뒤 살짝 돌며 자리 잡는다 */
 function droneTo(cam, duration) {
+  if (state.camLock) return;
   if (!state.playing) { flyToCam(cam, duration); return; }
   map.stop();
   map.flyTo({
-    center: cam.center, zoom: cam.zoom + 0.12, pitch: Math.max(20, cam.pitch - 6),
-    bearing: cam.bearing - 16, duration, curve: 1.42, easing: easeInOutCubic, essential: true,
+    center: cam.center, zoom: cam.zoom + 0.1, pitch: Math.max(20, cam.pitch - 6),
+    bearing: cam.bearing - 14, duration, curve: 1.42, easing: easeInOutCubic, essential: true,
   });
   clearTimeout(state._droneTimer);
   state._droneTimer = setTimeout(() => {
-    if (!state.playing || state.free) return;
+    if (!state.playing || state.camLock) return;
     map.easeTo({
-      zoom: cam.zoom, pitch: cam.pitch, bearing: cam.bearing + 4,
+      zoom: cam.zoom, pitch: cam.pitch, bearing: cam.bearing + 3,
       duration: Math.max(1600, duration * 0.7), easing: easeInOutCubic, essential: true,
     });
     scheduleDrift(duration + 800);
   }, duration * 0.85);
 }
-
 function enterChapter(i, opts = {}) {
   const ch = CHAPTERS[i];
   if (!ch) return;
@@ -454,7 +501,7 @@ function enterChapter(i, opts = {}) {
   clearTimeout(state.driftTimer);
   const duration = opts.duration ?? 2600;
   if (opts.instant || duration === 0) {
-    map.jumpTo({ center: ch.cam.center, zoom: ch.cam.zoom, pitch: ch.cam.pitch, bearing: ch.cam.bearing });
+    if (!state.camLock) map.jumpTo({ center: ch.cam.center, zoom: ch.cam.zoom, pitch: ch.cam.pitch, bearing: ch.cam.bearing });
   } else if (state.playing && !opts.plain) {
     droneTo(ch.cam, duration);
   } else {
@@ -462,15 +509,16 @@ function enterChapter(i, opts = {}) {
   }
   updateHud(state.year);
 }
-
 function flyToFinale(instant = false) {
   state.phase = 'finale';
   clearTimeout(state.driftTimer);
   applyMood(FINALE);
-  if (instant) {
-    map.jumpTo({ center: FINALE.cam.center, zoom: FINALE.cam.zoom, pitch: FINALE.cam.pitch, bearing: FINALE.cam.bearing });
-  } else {
-    droneTo(FINALE.cam, 4200);
+  if (!state.camLock) {
+    if (instant) {
+      map.jumpTo({ center: FINALE.cam.center, zoom: FINALE.cam.zoom, pitch: FINALE.cam.pitch, bearing: FINALE.cam.bearing });
+    } else {
+      droneTo(FINALE.cam, 4200);
+    }
   }
   updateHud(state.year);
 }
@@ -480,6 +528,7 @@ let lastHudChapter = -2;
 function updateHud(y) {
   const finale = state.phase === 'finale';
   const ch = finale ? FINALE : chapterAt(y);
+  const era = eraAt(state.snap);
   $('#hudChapter').textContent = finale
     ? 'FINALE · 2026 군산 전역'
     : `CHAPTER ${String(ch.index + 1).padStart(2, '0')} · ${ch.label}`;
@@ -491,7 +540,20 @@ function updateHud(y) {
   $('#hudDelta').textContent = d > 0 ? `+${fmt(d)}` : '';
   document.documentElement.style.setProperty('--era', ch.accent);
 
-  // 이 해에 바뀐 땅 — 매립 완료/시작 안내
+  const base = $('#hudBase');
+  if (base) {
+    const until = Math.min(END_YEAR, state.snap + 4);
+    const span = state.snap >= END_YEAR ? '2026' : `${state.snap}–${until}`;
+    const photo = photoLabel(state.snap);
+    base.innerHTML = `<b>${era.name}</b><span>${span} 스냅샷</span><span>${photo}</span>`;
+    if (base.dataset.snap !== String(state.snap)) {
+      base.dataset.snap = String(state.snap);
+      base.classList.remove('is-snap');
+      void base.offsetWidth;
+      base.classList.add('is-snap');
+    }
+  }
+
   const hits = state.recFeatures.filter((f) => f.properties.year === y);
   const recEl = $('#hudRec');
   if (hits.length) {
@@ -511,50 +573,96 @@ function updateHud(y) {
   }
 }
 
-/* ---------------- 위성 톤 (시대별 보간) ---------------- */
-function setTone(y, opts = {}) {
-  if (!map.getLayer('sat')) return;
-  const target = toneAt(y);
-  cancelAnimationFrame(state.toneAnim);
-  const cur = state.tone || { sat: 0.12, con: 0.07, bmin: 0.02, bmax: 0.9, hue: 0, tint: 0.28 };
-  if (opts.instant) { applyTone(target); return; }
-  const t0 = performance.now();
-  const dur = 620;
-  const tick = (t) => {
-    const p = Math.min(1, (t - t0) / dur);
-    const e = easeInOutCubic(p);
-    applyTone(lerpTone(cur, target, e));
-    if (p < 1) state.toneAnim = requestAnimationFrame(tick);
-    else state.tone = target;
-  };
-  state.toneAnim = requestAnimationFrame(tick);
+function photoLabel(snap) {
+  const target = photoFor(snap);
+  if (target === 'sat-cur') return '최신 위성 2026';
+  const w = WAYBACK.find((x) => `sat-wb${x.year}` === target);
+  return w ? `실제 위성 ${w.date}` : '';
 }
-function lerpTone(a, b, t) {
-  const o = {};
-  for (const k of ['sat', 'con', 'bmin', 'bmax', 'hue', 'tint']) o[k] = a[k] + (b[k] - a[k]) * t;
-  return o;
+function photoFor(snap) {
+  if (snap >= END_YEAR) return 'sat-cur';
+  let best = WAYBACK[0];
+  for (const w of WAYBACK) if (w.year <= snap + 1) best = w;
+  return `sat-wb${best.year}`;
 }
-function applyTone(t) {
-  state.tone = t;
-  if (!map.getLayer('sat')) return;
-  map.setPaintProperty('sat', 'raster-saturation', clamp(t.sat, 0, 0.5));
-  map.setPaintProperty('sat', 'raster-contrast', t.con);
-  map.setPaintProperty('sat', 'raster-brightness-min', t.bmin);
-  map.setPaintProperty('sat', 'raster-brightness-max', t.bmax);
-  map.setPaintProperty('sat', 'raster-hue-rotate', t.hue);
-  if (map.getLayer('tone-tint')) {
-    const dim = state.mode === 'dark' ? 0.35 : 1;
-    map.setPaintProperty('tone-tint', 'fill-opacity', t.tint * dim);
+
+/* ---------------- 5년 스냅샷 적용 ---------------- */
+const PHOTO_LAYERS = ['sat-cur', ...WAYBACK.map((w) => `sat-wb${w.year}`)];
+
+function setPhoto(snap) {
+  const target = photoFor(snap);
+  if (!map.getLayer(target)) return;
+  if (target === state.photo) return;
+  state.photo = target;
+  for (const id of PHOTO_LAYERS) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', id === target ? 'visible' : 'none');
   }
 }
 
-/* ---------------- 매립 레이어 알파 ---------------- */
-function targetAlpha(f, y) {
+function applyPhotoPaint(era) {
+  for (const id of PHOTO_LAYERS) {
+    if (!map.getLayer(id)) continue;
+    try {
+      map.setPaintProperty(id, 'raster-saturation', era.photo.sat);
+      map.setPaintProperty(id, 'raster-contrast', era.photo.con);
+      map.setPaintProperty(id, 'raster-brightness-min', era.photo.bmin);
+      map.setPaintProperty(id, 'raster-brightness-max', era.photo.bmax);
+      map.setPaintProperty(id, 'raster-hue-rotate', era.photo.hue);
+    } catch (e) { /* 무시 */ }
+  }
+}
+
+function applyFilm(era) {
+  document.body.dataset.era = era.id;
+  document.documentElement.style.setProperty('--film-paper', String(era.paper));
+  document.documentElement.style.setProperty('--film-grain', String(era.grain));
+  document.documentElement.style.setProperty('--film-vig', String(era.vig));
+}
+
+/* 논밭 덮개 — 그 해에 아직 시가지가 아니던 땅을 실제 논밭 사진으로 덮는다 */
+function luAlphaAt(dev, snap) {
+  if (dev <= START_YEAR) return 0;
+  return clamp((dev - snap) / 8, 0, 1);
+}
+function applyLanduse(snap) {
+  const peak = 0.86;
+  const era = eraAt(snap).id;
+  // 한지·고지도 시대: 근대 시가지 핵심(당시 읍성·항구)만 사진으로 남기고 나머지는 논밭으로 덮는다
+  // 이후 시대: 그 땅이 시가지가 된 해(dev)를 지나면 서서히 걷힌다
+  const expr = era === 'hani'
+    ? ['case', ['==', ['get', 'core'], 1], 0, peak]
+    : ['case',
+      ['<=', ['get', 'dev'], snap], 0,
+      ['>=', ['get', 'dev'], snap + 8], peak,
+      ['*', peak, ['/', ['-', ['get', 'dev'], snap], 8]],
+    ];
+  // 한지 시대는 건물이 선 자리까지 촘촘히 덮고, 이후 시대는 OSM 토지이용 구역 단위로 덮는다
+  const subFilter = era === 'hani' ? null : ['!=', ['get', 'sub'], 'built'];
+  for (let v = 0; v < 3; v++) {
+    for (const id of [`lu-mask-${v}-lo`, `lu-mask-${v}-hi`]) {
+      if (!map.getLayer(id)) continue;
+      map.setPaintProperty(id, 'fill-opacity', expr);
+      map.setFilter(id, subFilter
+        ? ['all', ['==', ['get', 'kind'], 'urban'], ['==', ['get', 'pv'], v], subFilter]
+        : ['all', ['==', ['get', 'kind'], 'urban'], ['==', ['get', 'pv'], v]]);
+    }
+  }
+  if (map.getLayer('lu-shade')) {
+    map.setPaintProperty('lu-shade', 'fill-opacity', ['*', expr, era === 'hani' ? 0.12 : 0.18]);
+    map.setPaintProperty('lu-shade', 'fill-color', ['match', ['%', ['get', 'dev'], 15],
+      0, '#3f4a34', 5, '#48523b', 10, '#37432e', 15, '#414d37', '#3f4a34']);
+  }
+  if (map.getLayer('core-veil')) {
+    map.setPaintProperty('core-veil', 'fill-opacity', era === 'hani' ? 0.42 : 0);
+  }
+}
+
+/* 매립 레이어 */
+function targetRecAlpha(f, y) {
   const p = f.properties;
   if (p.mode === 'reveal') return y >= p.year ? 1 : 0;
   return y < p.year ? 1 : 0;
 }
-
 function applyRec(y, opts = {}) {
   const src = map.getSource('rec');
   if (!src) return;
@@ -562,8 +670,8 @@ function applyRec(y, opts = {}) {
   const to = {};
   for (const f of state.recFeatures) {
     const id = f.properties.id;
-    from[id] = state.recAlpha[id] ?? targetAlpha(f, state.year);
-    to[id] = targetAlpha(f, y);
+    from[id] = state.recAlpha[id] ?? targetRecAlpha(f, state.year);
+    to[id] = targetRecAlpha(f, y);
   }
   cancelAnimationFrame(state.recAnim);
   if (opts.instant) {
@@ -571,7 +679,7 @@ function applyRec(y, opts = {}) {
     return;
   }
   const t0 = performance.now();
-  const dur = 1200;
+  const dur = 900;
   const tick = (t) => {
     const p = Math.min(1, (t - t0) / dur);
     const e = easeInOutCubic(p);
@@ -585,10 +693,10 @@ function applyRec(y, opts = {}) {
   state.recAnim = requestAnimationFrame(tick);
 }
 function setRecState(id, a) {
-  try { map.setFeatureState({ source: 'rec', id }, { a }); } catch (e) { /* 소스 준비 전 무시 */ }
+  try { map.setFeatureState({ source: 'rec', id }, { a }); } catch (e) { /* 무시 */ }
 }
 
-/* 물결 — 재생 중일 때만 아주 느리게 흔들린다 */
+/* 물결 — 재생 중일 때만 */
 let shimmerTimer = null;
 function startShimmer() {
   if (shimmerTimer) return;
@@ -596,7 +704,7 @@ function startShimmer() {
   shimmerTimer = setInterval(() => {
     if (!map.getLayer('rec-edge')) return;
     t += 0.22;
-    const o = 0.42 + Math.sin(t) * 0.16;
+    const o = 0.36 + Math.sin(t) * 0.14;
     try { map.setPaintProperty('rec-edge', 'line-opacity', ['*', ['coalesce', ['feature-state', 'a'], 1], o]); } catch (e) { /* 무시 */ }
   }, 180);
 }
@@ -604,7 +712,7 @@ function stopShimmer() {
   if (shimmerTimer) { clearInterval(shimmerTimer); shimmerTimer = null; }
 }
 
-/* ---------------- 인프라 라인 (완공 연도에 뻗어 나옴) ---------------- */
+/* 인프라 라인 */
 function sliceLine(coords, frac) {
   if (frac >= 1) return coords;
   if (frac <= 0) return [];
@@ -649,7 +757,7 @@ function applyInfra(y, opts = {}) {
     return;
   }
   const growing = Object.keys(to).some((id) => from[id] < to[id] - 0.01);
-  const dur = growing ? 1500 : 500;
+  const dur = growing ? 1400 : 400;
   const t0 = performance.now();
   const tick = (t) => {
     const p = Math.min(1, (t - t0) / dur);
@@ -667,26 +775,58 @@ function pulseInfra() {
   const dur = 1400;
   const tick = (t) => {
     const p = Math.min(1, (t - t0) / dur);
-    const o = 0.42 + (1 - p) * 0.5;
+    const o = 0.36 + (1 - p) * 0.4;
     try { map.setPaintProperty('infra-glow', 'line-opacity', o); } catch (e) { return; }
     if (p < 1) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 }
 
-/* ---------------- 연도 반영 ---------------- */
-function goldExpr(y) {  // (호환용)
-  const lo = y - 2;
-  return ['case',
-    ['all', ['>=', ['get', 'eyear'], lo], ['<=', ['get', 'eyear'], y]], '#ffe6a3',
-    state.mode === 'sat' ? ERA_COLOR_SAT : ERA_COLOR,
-  ];
+/* 도로는 그 해에 이미 있던 것만 */
+function applyRoads(snap, era) {
+  if (!map.getLayer('road-minor')) return;
+  const show = era.road.opacity > 0;
+  for (const id of ['road-grid', 'road-minor', 'road-major', 'rail-old']) {
+    if (!map.getLayer(id)) continue;
+    map.setLayoutProperty(id, 'visibility', show ? 'visible' : 'none');
+  }
+  if (!show) return;
+  const eraFilter = ['<=', ['get', 'era'], snap];
+  map.setFilter('road-grid', ['all', ['==', ['get', 'cls'], 'grid'], eraFilter]);
+  map.setFilter('road-minor', ['all', ['==', ['get', 'cls'], 'minor'], eraFilter]);
+  map.setFilter('road-major', ['all', ['==', ['get', 'cls'], 'major'], eraFilter]);
+  map.setPaintProperty('road-grid', 'line-color', era.road.grid);
+  map.setPaintProperty('road-minor', 'line-color', era.road.minor);
+  map.setPaintProperty('road-major', 'line-color', era.road.major);
+  map.setPaintProperty('road-grid', 'line-opacity', era.road.opacity * 0.95);
+  map.setPaintProperty('road-minor', 'line-opacity', era.road.opacity * 0.7);
+  map.setPaintProperty('road-major', 'line-opacity', era.road.opacity);
 }
 
+function applySnapshot(snap, opts = {}) {
+  state.snap = snap;
+  const era = eraAt(snap);
+  const eraChanged = era.id !== state.eraId;
+  state.eraId = era.id;
+
+  setPhoto(snap);
+  applyPhotoPaint(era);
+  applyFilm(era);
+  applyRoads(snap, era);
+  applyLanduse(snap);
+  applyRec(snap, { instant: opts.instant });
+
+  if (map.getLayer('tone')) {
+    map.setPaintProperty('tone', 'fill-color', era.tint.color);
+    map.setPaintProperty('tone', 'fill-opacity', era.tint.opacity);
+  }
+  if (eraChanged) applyMood(state.phase === 'finale' ? FINALE : chapterAt(state.year));
+}
+
+/* ---------------- 연도 반영 ---------------- */
 function freshFilter(lo, hi) {
   return ['all', ['>=', ['get', 'eyear'], lo], ['<=', ['get', 'eyear'], hi]];
 }
-
 function setYearFilters(y) {
   cancelAnimationFrame(state.animId);
   if (!map.getLayer('bld-old')) return;
@@ -694,9 +834,9 @@ function setYearFilters(y) {
   if (map.getLayer('bld-fresh')) map.setFilter('bld-fresh', freshFilter(y - 2, y));
   map.setFilter('bld-new', ['==', ['get', 'eyear'], -1]);
   map.setPaintProperty('bld-new', 'fill-extrusion-height', ['max', 0.8, ['*', ['get', 'h'], HEIGHT_SCALE]]);
-  map.setPaintProperty('bld-old', 'fill-extrusion-color', state.mode === 'sat' ? ERA_COLOR_SAT : ERA_COLOR);
+  if (map.getLayer('shadow')) map.setFilter('shadow', ['<', ['get', 'eyear'], y - 2]);
+  if (map.getLayer('roof')) map.setFilter('roof', ['<', ['get', 'eyear'], y - 2]);
 }
-
 function animateRise(prev, y) {
   if (!map.getLayer('bld-new')) { setYearFilters(y); return; }
   const lo = prev + 1;
@@ -704,6 +844,8 @@ function animateRise(prev, y) {
   map.setFilter('bld-old', ['<', ['get', 'eyear'], prev - 2]);
   if (map.getLayer('bld-fresh')) map.setFilter('bld-fresh', freshFilter(prev - 2, prev));
   map.setFilter('bld-new', ['all', ['>=', ['get', 'eyear'], lo], ['<=', ['get', 'eyear'], y]]);
+  if (map.getLayer('shadow')) map.setFilter('shadow', ['<', ['get', 'eyear'], prev - 2]);
+  if (map.getLayer('roof')) map.setFilter('roof', ['<', ['get', 'eyear'], prev - 2]);
 
   const dur = clamp(state.pace * 0.92, 170, 420);
   const t0 = performance.now();
@@ -715,12 +857,7 @@ function animateRise(prev, y) {
     if (p < 1) {
       state.animId = requestAnimationFrame(tick);
     } else {
-      map.setFilter('bld-old', ['<', ['get', 'eyear'], y - 2]);
-      if (map.getLayer('bld-fresh')) map.setFilter('bld-fresh', freshFilter(y - 2, y));
-      map.setFilter('bld-new', ['==', ['get', 'eyear'], -1]);
-      map.setPaintProperty('bld-new', 'fill-extrusion-height',
-        ['max', 0.8, ['*', ['get', 'h'], HEIGHT_SCALE]]);
-      map.setPaintProperty('bld-old', 'fill-extrusion-color', state.mode === 'sat' ? ERA_COLOR_SAT : ERA_COLOR);
+      setYearFilters(y);
     }
   };
   state.animId = requestAnimationFrame(tick);
@@ -730,7 +867,9 @@ function applyYear(year, opts = {}) {
   const y = clamp(Math.round(year), START_YEAR, END_YEAR);
   const prev = state.year;
   state.year = y;
-  state.shownYear = y;
+
+  const snap = snapYear(y);
+  if (snap !== state.snap || opts.forceSnap) applySnapshot(snap, opts);
 
   const slider = $('#yearRange');
   if (slider && slider.value !== String(y)) slider.value = String(y);
@@ -741,14 +880,11 @@ function applyYear(year, opts = {}) {
   if (animate) animateRise(prev, y);
   else setYearFilters(y);
 
-  setTone(y, { instant: opts.instant });
-  applyRec(y, { instant: opts.instant });
   applyInfra(y, { instant: opts.instant });
   syncLabels();
 }
 
-/* ---------------- 연도 칩 · 배지 ---------------- */
-const CHIP_YEARS = [1899, 1930, 1979, 1995, 2010, 2026];
+/* ---------------- 칩 · 배지 ---------------- */
 function syncChips(y) {
   for (const b of $$('.chip')) {
     const cy = Number(b.dataset.year);
@@ -761,7 +897,34 @@ function setBadge() {
   const el = $('#stateBadge');
   if (!el) return;
   el.classList.toggle('is-playing', state.playing);
-  el.querySelector('span').textContent = state.playing ? '재생 중' : '고정';
+  const lock = state.camLock ? ' · 🔒' : '';
+  el.querySelector('span').textContent = (state.playing ? '재생 중' : '고정') + lock;
+}
+
+/* ---------------- 화면 고정 ---------------- */
+function setCamLock(on, opts = {}) {
+  state.camLock = !!on;
+  const btn = $('#btn-lock');
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(state.camLock));
+    btn.classList.toggle('is-on', state.camLock);
+    btn.setAttribute('aria-label', state.camLock ? '화면 고정 켜짐 — 카메라는 이 자리' : '화면 고정 꺼짐 — 시대별 카메라 이동');
+    btn.title = state.camLock ? '화면 고정 켜짐' : '화면 고정 꺼짐';
+    btn.querySelector('.ico-lock').style.display = state.camLock ? '' : 'none';
+    btn.querySelector('.ico-unlock').style.display = state.camLock ? 'none' : '';
+  }
+  if (state.camLock) {
+    clearTimeout(state.driftTimer);
+    clearTimeout(state._droneTimer);
+  }
+  setBadge();
+  if (opts.silent) return;
+  toast(state.camLock
+    ? '🔒 화면 고정 · 재생해도 카메라는 이 자리에 있습니다'
+    : '🔓 화면 고정 해제 · 시대별 카메라 이동을 다시 따라갑니다', 2400);
+}
+function lockFromUser() {
+  if (!state.camLock) setCamLock(true, { silent: true });
 }
 
 /* ---------------- 재생 ---------------- */
@@ -772,9 +935,7 @@ function setPlayBtn() {
   btn.setAttribute('aria-label', state.playing ? '시네마틱 일시정지' : '시네마틱 재생');
   setBadge();
 }
-
 let playGen = 0;
-
 function startPlay(opts = {}) {
   playGen += 1;
   const gen = playGen;
@@ -785,18 +946,15 @@ function startPlay(opts = {}) {
   }
   state.free = false;
   state.playing = true;
-  state.locked = false;
   setPlayBtn();
   startShimmer();
-  if (state.phase !== 'finale') enterChapter(chapterAt(state.year).index, { duration: opts.duration ?? 2600 });
+  if (state.phase !== 'finale' && !state.camLock) enterChapter(chapterAt(state.year).index, { duration: opts.duration ?? 2400 });
   clearTimeout(state.playTimer);
-  state.playTimer = setTimeout(() => stepPlay(gen), 460);
+  state.playTimer = setTimeout(() => stepPlay(gen), 420);
 }
-
 function stepPlay(gen) {
   if (!state.playing || gen !== playGen) return;
   if (state.year >= END_YEAR) { finishPlay(); return; }
-
   const next = state.year + 1;
   const ch = chapterAt(next);
   state.pace = ch.pace;
@@ -808,31 +966,26 @@ function stepPlay(gen) {
       if (!state.playing || gen !== playGen) return;
       stopPlay();
       toast('127년 재생 완료 · ↺ 또는 칩으로 다시 보기', 3400);
-    }, 3800);
+    }, 3600);
     return;
   }
-
-  if (!state.free && ch.index !== state.chapterIndex) enterChapter(ch.index);
+  if (!state.camLock && ch.index !== state.chapterIndex) enterChapter(ch.index);
   applyYear(next, { animate: true });
   state.playTimer = setTimeout(() => stepPlay(gen), ch.pace / state.speed);
 }
-
 function stopPlay() {
   playGen += 1;
   state.playing = false;
-  state.locked = true;
   clearTimeout(state.playTimer);
   clearTimeout(state.driftTimer);
   clearTimeout(state._droneTimer);
   stopShimmer();
   setPlayBtn();
 }
-
 function finishPlay() {
   stopPlay();
   if (state.phase !== 'finale') flyToFinale(false);
 }
-
 function restartPlay() {
   stopPlay();
   state.free = false;
@@ -842,29 +995,15 @@ function restartPlay() {
   applyYear(START_YEAR, { animate: false, instant: true });
   state.chapterIndex = chapterAt(START_YEAR).index;
   applyMood(CHAPTERS[0]);
-  startPlay({ duration: 3000 });
+  startPlay({ duration: 2800 });
 }
 
-/* ---------------- 1년 이동 · 고정 ---------------- */
-function freeze(reason, opts = {}) {
-  const now = performance.now();
+/* ---------------- 연도 이동 · 고정 ---------------- */
+function freeze(reason) {
   const wasPlaying = state.playing;
-  if (state.free && !wasPlaying) {
-    if (reason && now - state.lastInteract > 2600) {
-      state.lastInteract = now;
-      toast('고정 모드 · 확대·회전·건물 클릭 자유', 1800);
-    }
-    return;
-  }
-  state.lastInteract = now;
+  stopPlay();
   state.free = true;
-  if (wasPlaying) {
-    stopPlay();
-    toast(reason ? `${reason} · ${state.year}년에 고정` : '고정 모드', 2200);
-  } else {
-    stopPlay();
-    if (reason) toast(`고정 · ${state.year}년`, 1400);
-  }
+  if (wasPlaying) toast(reason ? `${reason} · ${state.year}년에 고정` : '고정', 1800);
 }
 
 function stepYear(delta) {
@@ -873,87 +1012,16 @@ function stepYear(delta) {
   applyYear(state.year + delta, { animate: delta > 0 });
 }
 
-/* ---------------- 자유 탐색 양보 ---------------- */
-function isUserEvent(e) {
-  return !!(e && (e.originalEvent || e.type === 'wheel'));
-}
-map.on('dragstart', (e) => { if (isUserEvent(e)) freeze('지도 조작'); });
-map.on('wheel', () => freeze('지도 조작'));
-map.on('touchstart', (e) => { if (!e.originalEvent) return; });
-map.on('zoomstart', (e) => { if (isUserEvent(e)) freeze('확대·축소'); });
-map.on('rotatestart', (e) => { if (isUserEvent(e)) freeze('회전'); });
-map.on('pitchstart', (e) => { if (isUserEvent(e)) freeze('기울기 변경'); });
-map.on('click', () => { if (state.playing) freeze('건물 탐색'); });
+/* 지도 조작 — 재생은 멈추지 않고 카메라만 고정된다 */
+let interacting = false;
+map.on('dragstart', (e) => {
+  if (state.playing) lockFromUser();
+});
+map.on('wheel', () => { if (state.playing) lockFromUser(); });
+map.on('zoomstart', (e) => { if (state.playing && e.originalEvent) lockFromUser(); });
+map.on('rotatestart', (e) => { if (state.playing && e.originalEvent) lockFromUser(); });
+map.on('pitchstart', (e) => { if (state.playing && e.originalEvent) lockFromUser(); });
 map.on('zoom', syncLabels);
-
-/* ---------------- 보기 전환 (위성 ↔ 다크) ---------------- */
-let rasterFade = null;
-function fadeRaster(to) {
-  if (!map.getLayer('sat')) return;
-  cancelAnimationFrame(rasterFade);
-  if (to > 0) map.setLayoutProperty('sat', 'visibility', 'visible');
-  const cur = map.getPaintProperty('sat', 'raster-opacity');
-  const from = clamp(typeof cur === 'number' ? cur : (to > 0 ? 0 : 1), 0, 1);
-  if (Math.abs(to - from) < 0.005) {
-    map.setPaintProperty('sat', 'raster-opacity', to);
-    if (to === 0) map.setLayoutProperty('sat', 'visibility', 'none');
-    return;
-  }
-  const t0 = performance.now();
-  const dur = 340;
-  const tick = (t) => {
-    const p = clamp((t - t0) / dur, 0, 1);
-    map.setPaintProperty('sat', 'raster-opacity', clamp(from + (to - from) * p, 0, 1));
-    if (p < 1) rasterFade = requestAnimationFrame(tick);
-    else {
-      map.setPaintProperty('sat', 'raster-opacity', to);
-      if (to === 0) map.setLayoutProperty('sat', 'visibility', 'none');
-    }
-  };
-  rasterFade = requestAnimationFrame(tick);
-}
-
-function setMode(mode, opts = {}) {
-  if (!map.getLayer('sat') || !map.getLayer('bld-old')) { state.mode = mode; return; }
-  state.mode = mode;
-  const sat = mode === 'sat';
-  const vectors = ['ground', 'boundary-fill', 'water', 'park', 'road-minor', 'road-major', 'rail', 'boundary-glow'];
-  for (const id of vectors) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', sat ? 'none' : 'visible');
-  if (map.getLayer('boundary-line')) {
-    map.setPaintProperty('boundary-line', 'line-color',
-      sat ? 'rgba(190,230,255,.26)' : 'rgba(120,205,255,.5)');
-  }
-  const colorExpr = sat ? ERA_COLOR_SAT : ERA_COLOR;
-  const opExpr = sat
-    ? ['interpolate', ['linear'], ['zoom'], 11, 0.34, 13, 0.62, 14.5, 0.9, 16, 0.94]
-    : ['interpolate', ['linear'], ['zoom'], 11, 0.62, 13, 0.82, 15, 0.97];
-  for (const id of ['bld-old', 'bld-new']) {
-    if (!map.getLayer(id)) continue;
-    map.setPaintProperty(id, 'fill-extrusion-color', id === 'bld-new' ? '#ffe6a3' : colorExpr);
-    map.setPaintProperty(id, 'fill-extrusion-opacity', opExpr);
-  }
-  if (map.getLayer('bld-fresh')) {
-    map.setPaintProperty('bld-fresh', 'fill-extrusion-opacity', sat ? 0.98 : 0.9);
-  }
-  // 매립 레이어는 다크 뷰에서 더 불투명하게
-  if (map.getLayer('rec-tidal')) {
-    map.setPaintProperty('rec-tidal', 'fill-opacity',
-      ['*', ['coalesce', ['feature-state', 'a'], 1], sat ? 0.88 : 0.95]);
-    map.setPaintProperty('rec-sea', 'fill-opacity',
-      ['*', ['coalesce', ['feature-state', 'a'], 1], sat ? 0.90 : 0.96]);
-  }
-  if (sat) fadeRaster(1); else fadeRaster(0);
-  applyTone(state.tone || toneAt(state.year));
-  $('#view-sat').classList.toggle('is-on', sat);
-  $('#view-dark').classList.toggle('is-on', !sat);
-  $('#view-sat').setAttribute('aria-pressed', String(sat));
-  $('#view-dark').setAttribute('aria-pressed', String(!sat));
-  if (!opts.silent) closePopups();
-}
-
-function closePopups() {
-  $$('.maplibregl-popup').forEach((el) => el.remove());
-}
 
 /* ---------------- 팝업 ---------------- */
 function escapeHtml(s) {
@@ -961,7 +1029,13 @@ function escapeHtml(s) {
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
   ));
 }
-
+function catLabel(cat) {
+  return {
+    brick: '근대 벽돌·목조', house: '주택·상가', apartment: '공동주택·고층',
+    commercial: '상업·업무', factory: '공장', warehouse: '창고·슬레이트',
+    public: '공공·교육', greenhouse: '비닐하우스', light: '부속 구조물',
+  }[cat] || '건축물';
+}
 function showBuildingPopup(e) {
   const f = e.features && e.features[0];
   if (!f) return;
@@ -969,20 +1043,20 @@ function showBuildingPopup(e) {
   const lvSrc = p.lv_src === 'osm' ? 'OSM 태그' : '추정';
   const hSrc = p.h_src === 'osm' ? 'OSM 태그' : '추정';
   const ySrc = p.year_src === 'osm_start_date' ? 'OSM 준공태그' : '권역 시기 기반 추정';
-  const era = chapterAt(p.year);
+  const era = eraAt(snapYear(p.year));
   const name = p.name && String(p.name).trim() ? p.name : '이름 미등록 건물';
-  const useTxt = p.use || '일반 건축물';
   const eyear = p.eyear ?? p.year;
   const isNew = eyear <= state.year && eyear >= state.year - 2;
   const landNote = (p.land_year && p.land_year > p.year)
     ? `<dt>땅</dt><dd>${p.land_year}년 매립 <span>(그 전에는 바다·갯벌)</span></dd>` : '';
 
   const html = `
-    <div class="pop-era" style="background:${era.accent}">${escapeHtml(era.label)}</div>
+    <div class="pop-era" style="background:${era.accent}">${escapeHtml(era.name)}</div>
     <h3 class="pop-name">${escapeHtml(name)}</h3>
     <p class="pop-zone">${escapeHtml(p.zone_name || '')}</p>
     <dl class="pop-grid">
-      <dt>용도</dt><dd>${escapeHtml(useTxt)}</dd>
+      <dt>용도</dt><dd>${escapeHtml(p.use || '일반 건축물')}</dd>
+      <dt>자재</dt><dd>${catLabel(p.cat)}</dd>
       <dt>높이</dt><dd>${p.h_src === 'osm' ? '' : '약 '}${p.h} m <span>(${hSrc})</span></dd>
       <dt>층수</dt><dd>${p.lv_src === 'osm' ? '' : '약 '}${p.lv}층 <span>(${lvSrc})</span></dd>
       <dt>연도</dt><dd>${p.year}년 <span>(${ySrc})</span></dd>
@@ -1012,6 +1086,9 @@ function buildLegend() {
   extra.className = 'legend-sea';
   extra.innerHTML = '<span class="sw sw--sea"></span><span>옛 바다·갯벌<em>매립 전 화면을 덮는 물</em></span>';
   ul.appendChild(extra);
+  const extra2 = document.createElement('li');
+  extra2.innerHTML = '<span class="sw" style="background:#4f6b3f"></span><span>옛 논밭<em>시가지가 되기 전 땅</em></span>';
+  ul.appendChild(extra2);
 }
 
 /* ---------------- 토스트 ---------------- */
@@ -1030,13 +1107,13 @@ function toast(msg, ms = 2400) {
 
 /* ---------------- UI 이벤트 ---------------- */
 $('#btn-play').addEventListener('click', () => {
-  if (state.playing) { stopPlay(); toast('일시정지 · 고정 모드', 1600); }
+  if (state.playing) { stopPlay(); toast('일시정지 · 연도 고정', 1600); }
   else startPlay();
 });
-
 $('#btn-restart').addEventListener('click', restartPlay);
 $('#btn-prev').addEventListener('click', () => stepYear(-1));
 $('#btn-next').addEventListener('click', () => stepYear(1));
+$('#btn-lock').addEventListener('click', () => setCamLock(!state.camLock));
 
 $('#btn-speed').addEventListener('click', () => {
   const cycle = [1, 2, 4];
@@ -1057,11 +1134,11 @@ $('#chips').addEventListener('click', (ev) => {
   freeze('연도 칩');
   state.phase = 'chapter';
   if (y >= END_YEAR) {
-    applyYear(END_YEAR, { instant: false });
+    applyYear(END_YEAR);
     flyToFinale(false);
   } else {
-    applyYear(y, { instant: false });
-    enterChapter(chapterAt(y).index, { duration: 2200, plain: true });
+    applyYear(y);
+    enterChapter(chapterAt(y).index, { duration: 2000, plain: true });
   }
   toast(`${y}년 · 고정`, 1500);
 });
@@ -1079,15 +1156,26 @@ $('#zoneSelect').addEventListener('change', (ev) => {
   const z = ev.target.value;
   const v = ZONE_VIEWS[z];
   if (!v) return;
-  freeze('권역 이동');
   state.phase = 'chapter';
   clearTimeout(state.driftTimer);
+  clearTimeout(state._droneTimer);
   map.stop();
-  map.flyTo({
+  map.easeTo({
     center: v.center, zoom: v.zoom, pitch: v.pitch, bearing: v.bearing,
-    duration: 2000, curve: 1.35, easing: easeInOutCubic, essential: true,
+    duration: 1900, easing: easeInOutCubic, essential: true,
   });
-  toast(`${v.label}으로 이동`, 1600);
+  // 지역을 고르면 그 지역 변화만 계속 보도록 화면 고정을 자동으로 켠다
+  setCamLock(true, { silent: true });
+  toast(`${v.label} · 🔒 화면 고정 자동 켜짐`, 2600);
+  if (!state.playing) {
+    const gen = ++playGen;
+    state.playing = true;
+    state.free = false;
+    setPlayBtn();
+    startShimmer();
+    clearTimeout(state.playTimer);
+    state.playTimer = setTimeout(() => stepPlay(gen), 2100);
+  }
 });
 
 $('#btn-legend').addEventListener('click', () => {
@@ -1154,61 +1242,135 @@ document.addEventListener('keydown', (e) => {
     setMode('sat');
   } else if (e.key === 'd' || e.key === 'D') {
     setMode('dark');
+  } else if (e.key === 'l' || e.key === 'L') {
+    setCamLock(!state.camLock);
   } else if (e.key === 'h' || e.key === 'H') {
     setUiHidden(!state.uiHidden);
   }
 });
 
-/* ---------------- 부트 ---------------- */
-async function boot() {
-  try {
-    state.stats = await (await fetch('data/stats.json', { cache: 'no-store' })).json();
-    state.byYear = state.stats.by_year || {};
-    let acc = 0;
-    for (let y = START_YEAR; y <= END_YEAR; y++) {
-      acc += state.byYear[y] || 0;
-      state.cum[y] = acc;
+/* ---------------- 보기 전환 (위성 ↔ 다크) ---------------- */
+const DARK_BLD = ['interpolate', ['linear'], ['get', 'h'],
+  0, '#4c6076', 12, '#7fa6c8', 40, '#b7d4ee', 100, '#e6f4ff'];
+const DARK_ROOF = '#2b3a49';
+
+function setMode(mode, opts = {}) {
+  state.mode = mode;
+  const sat = mode === 'sat';
+  for (const id of PHOTO_LAYERS) {
+    if (!map.getLayer(id)) continue;
+    map.setLayoutProperty(id, 'visibility', (sat && id === state.photo) ? 'visible' : 'none');
+    if (sat) map.setPaintProperty(id, 'raster-opacity', 1);
+  }
+  const vec = (id, vis) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis); };
+  vec('ground', sat ? 'none' : 'visible');
+  vec('water', sat ? 'none' : 'visible');
+  vec('park', sat ? 'none' : 'visible');
+  vec('boundary-line', sat ? 'none' : 'visible');
+  vec('tone', sat ? 'visible' : 'none');
+  for (const id of ['lu-shade', 'core-veil']) vec(id, sat ? 'visible' : 'none');
+  for (let v = 0; v < 3; v++) {
+    vec(`lu-mask-${v}-lo`, sat ? 'visible' : 'none');
+    vec(`lu-mask-${v}-hi`, sat ? 'visible' : 'none');
+  }
+  if (map.getLayer('bg')) map.setPaintProperty('bg', 'background-color', sat ? '#070a0e' : '#05080d');
+
+  // 건물 색 — 위성은 자재 톤, 다크는 높이별 청회색
+  if (map.getLayer('bld-old')) {
+    map.setPaintProperty('bld-old', 'fill-extrusion-color', sat ? ['to-color', ['get', 'rc']] : DARK_BLD);
+    map.setPaintProperty('bld-old', 'fill-extrusion-opacity', sat ? 0.94 : 0.96);
+  }
+  if (map.getLayer('roof')) map.setPaintProperty('roof', 'fill-extrusion-color', sat ? ROOF_COLOR : DARK_ROOF);
+  if (map.getLayer('shadow')) map.setPaintProperty('shadow', 'fill-opacity', sat ? 0.26 : 0.38);
+
+  // 도로 — 다크에서는 시대와 무관하게 결만 보여준다
+  const era = eraAt(state.snap);
+  if (sat) {
+    applyRoads(state.snap, era);
+  } else {
+    for (const id of ['road-grid', 'road-minor', 'road-major', 'rail-old']) vec(id, 'visible');
+    if (map.getLayer('road-minor')) {
+      map.setFilter('road-grid', ['==', ['get', 'cls'], 'grid']);
+      map.setFilter('road-minor', ['==', ['get', 'cls'], 'minor']);
+      map.setFilter('road-major', ['==', ['get', 'cls'], 'major']);
+      map.setPaintProperty('road-minor', 'line-color', '#24384b');
+      map.setPaintProperty('road-major', 'line-color', '#3f617f');
+      map.setPaintProperty('road-grid', 'line-color', '#2b4257');
+      map.setPaintProperty('road-minor', 'line-opacity', 0.9);
+      map.setPaintProperty('road-major', 'line-opacity', 0.95);
+      map.setPaintProperty('road-grid', 'line-opacity', 0.7);
     }
-    $('#mCount').textContent = fmt(state.stats.total);
-    $('#mLv').textContent = fmt(state.stats.levels_from_osm);
-    $('#mYear').textContent = fmt((state.stats.year_src || {}).osm_start_date || 0);
-  } catch (e) {
-    console.warn('stats load failed', e);
-    state.stats = { total: 0 };
   }
 
-  // 매립·인프라 레이어 (실패해도 지도는 뜨게)
-  let rec = { features: [] };
-  let infra = { features: [] };
-  try { rec = await (await fetch('data/gunsan_reclamation.geojson', { cache: 'no-store' })).json(); } catch (e) { console.warn('reclamation load failed', e); }
-  try { infra = await (await fetch('data/gunsan_infra.geojson', { cache: 'no-store' })).json(); } catch (e) { console.warn('infra load failed', e); }
-  state.recFeatures = rec.features || [];
-  state.infraFeatures = infra.features || [];
-  for (const f of state.recFeatures) state.recAlpha[f.properties.id] = 1;
-  for (const f of state.infraFeatures) state.infraProg[f.properties.id] = 0;
+  $('#view-sat').classList.toggle('is-on', sat);
+  $('#view-dark').classList.toggle('is-on', !sat);
+  $('#view-sat').setAttribute('aria-pressed', String(sat));
+  $('#view-dark').setAttribute('aria-pressed', String(!sat));
+  document.body.classList.toggle('mode-dark', !sat);
+  if (!opts.silent) closePopups();
+}
+function closePopups() {
+  $$('.maplibregl-popup').forEach((el) => el.remove());
+}
 
-  let geojson;
-  try {
-    geojson = await loadJSONWithProgress('data/gunsan_buildings.geojson', (p) => {
-      const pct = Math.round(p * 100);
-      $('#loadPct').textContent = `${pct}%`;
-      $('#loadBar').style.width = `${pct}%`;
-      if (pct > 92) $('#loadHint').textContent = '3D 지도를 세우는 중…';
+/* ---------------- 레이어 구성 ---------------- */
+async function addLayers() {
+  /* 논밭 덮개 — 실제 논밭 항공사진 타일 (무늬 3종 × 줌 2단 = 반복을 흐린다) */
+  const fields = await Promise.all([
+    loadImg('img/v4_field.png'), loadImg('img/v4_field2.png'), loadImg('img/v4_field3.png'),
+  ]);
+  const hasField = fields.every(Boolean);
+  if (hasField) {
+    for (let v = 0; v < 3; v++) {
+      map.addImage(`tex-field-${v}-lo`, fields[v], { pixelRatio: 0.6 });
+      map.addImage(`tex-field-${v}-hi`, fields[v], { pixelRatio: 2 });
+    }
+  }
+  const luData = { type: 'FeatureCollection', features: state.landuse };
+  map.addSource('lu', { type: 'geojson', data: luData });
+  const LU_FILTER = ['==', ['get', 'kind'], 'urban'];
+  for (let v = 0; v < 3; v++) {
+    if (!hasField) break;
+    map.addLayer({
+      id: `lu-mask-${v}-lo`, type: 'fill', source: 'lu',
+      filter: ['all', LU_FILTER, ['==', ['get', 'pv'], v]],
+      minzoom: 8, maxzoom: 13.2,
+      paint: { 'fill-pattern': `tex-field-${v}-lo`, 'fill-opacity': ['literal', 0.86] },
     });
-  } catch (e) {
-    $('#loadPct').textContent = '데이터 로드 실패';
-    $('#loadHint').textContent = 'data/ 폴더의 GeoJSON을 확인해 주세요.';
-    console.error(e);
-    return;
+    map.addLayer({
+      id: `lu-mask-${v}-hi`, type: 'fill', source: 'lu',
+      filter: ['all', LU_FILTER, ['==', ['get', 'pv'], v]],
+      minzoom: 13.2,
+      paint: { 'fill-pattern': `tex-field-${v}-hi`, 'fill-opacity': ['literal', 0.86] },
+    });
   }
-  state.buildings = geojson;
+  if (hasField) {
+    map.addLayer({
+      id: 'lu-shade', type: 'fill', source: 'lu', filter: LU_FILTER,
+      paint: { 'fill-color': '#3f4a34', 'fill-opacity': ['literal', 0] },
+    });
+    // 1899~1945: 당시 시가지 핵심부를 어둡게 눌러 옛 사진 속 도시 덩어리처럼 보이게
+    map.addLayer({
+      id: 'core-veil', type: 'fill', source: 'lu',
+      filter: ['all', LU_FILTER, ['==', ['get', 'core'], 1]],
+      paint: { 'fill-color': '#2a231b', 'fill-opacity': ['literal', 0] },
+    });
+  }
 
-  /* 땅·바다·간척 레이어 — 실제 바다·갯벌 사진 타일을 입힌다 */
-  await loadTex('img/sea_tile.png', 'tex-sea');
-  await loadTex('img/mud_tile.png', 'tex-tidal');
-  if (!map.hasImage('tex-sea')) map.addImage('tex-sea', makeTexture(REC_STYLE.sea.tex, 'sea'), { pixelRatio: 2 });
-  if (!map.hasImage('tex-tidal')) map.addImage('tex-tidal', makeTexture(REC_STYLE.tidal.tex, 'tidal'), { pixelRatio: 2 });
-  map.addSource('rec', { type: 'geojson', data: rec, promoteId: 'id' });
+  /* 매립 레이어 — 실제 바다·갯벌 사진 타일 */
+  const sea = await loadImg('img/sea_tile.png');
+  const mud = await loadImg('img/mud_tile.png');
+  if (sea) map.addImage('tex-sea', sea, { pixelRatio: 1 });
+  else map.addImage('tex-sea', makeTexture(REC_STYLE.sea.tex, 'sea'), { pixelRatio: 2 });
+  if (mud) map.addImage('tex-tidal', mud, { pixelRatio: 1 });
+  else map.addImage('tex-tidal', makeTexture(REC_STYLE.tidal.tex, 'tidal'), { pixelRatio: 2 });
+
+  map.addSource('rec', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: state.recFeatures },
+    promoteId: 'id',
+  });
+  for (const id of Object.keys(state.recAlpha)) setRecState(id, 1);
   map.addLayer({
     id: 'rec-tidal', type: 'fill', source: 'rec',
     filter: ['==', ['get', 'kind'], 'tidal'],
@@ -1238,21 +1400,130 @@ async function boot() {
     paint: {
       'line-color': ['match', ['get', 'kind'], 'sea', REC_STYLE.sea.edge,
         'tidal', REC_STYLE.tidal.edge, 'lake', REC_STYLE.lake.edge, '#4d9ad0'],
-      'line-width': 2.2,
-      'line-blur': 3.2,
-      'line-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.34],
+      'line-width': 1.8, 'line-blur': 3, 'line-opacity':
+        ['*', ['coalesce', ['feature-state', 'a'], 1], 0.3],
     },
   });
 
-  /* 인프라 라인 */
+  /* 도로 — 그 해에 이미 있던 길만 */
+  map.addSource('road', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: state.roads },
+    tolerance: 0.6, buffer: 32,
+  });
+  map.addLayer({
+    id: 'road-minor', type: 'line', source: 'road',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#9a8a6c',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 16, 2.4],
+      'line-opacity': 0.5,
+    },
+  });
+  map.addLayer({
+    id: 'road-major', type: 'line', source: 'road',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#b39a72',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.1, 16, 4.6],
+      'line-opacity': 0.6,
+    },
+  });
+  map.addLayer({
+    id: 'road-grid', type: 'line', source: 'road',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#6d5a3f',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.5, 17, 2.2],
+      'line-opacity': 0.42,
+    },
+  });
+  map.addLayer({
+    id: 'rail-old', type: 'line', source: 'road',
+    filter: ['==', ['get', 'cls'], 'rail'],
+    paint: { 'line-color': '#7a6a52', 'line-width': 1, 'line-dasharray': [4, 3], 'line-opacity': 0.6 },
+  });
+
+  /* 경계 */
+  map.addLayer({
+    id: 'boundary-line', type: 'line', source: 'bnd',
+    paint: { 'line-color': 'rgba(150,205,255,.22)', 'line-width': 1.2, 'line-dasharray': [3, 2.6] },
+  });
+
+  /* 그림자 */
+  map.addSource('shadow', {
+    type: 'geojson',
+    data: state.shadows,
+    tolerance: 1.2, buffer: 16,
+  });
+  map.addLayer({
+    id: 'shadow', type: 'fill', source: 'shadow',
+    filter: ['<', ['get', 'eyear'], START_YEAR],
+    paint: { 'fill-color': '#0a0f16', 'fill-opacity': 0.3 },
+  });
+
+  /* 건물 */
+  map.addSource('bld', {
+    type: 'geojson', data: state.buildings, maxzoom: 14, tolerance: 0.8, buffer: 64,
+  });
+  const heightExpr = ['max', 0.8, ['*', ['get', 'h'], HEIGHT_SCALE]];
+  map.addLayer({
+    id: 'bld-old', type: 'fill-extrusion', source: 'bld',
+    filter: ['<=', ['get', 'eyear'], START_YEAR],
+    paint: {
+      'fill-extrusion-height': heightExpr,
+      'fill-extrusion-base': 0,
+      'fill-extrusion-color': ['to-color', ['get', 'rc']],
+      'fill-extrusion-opacity': 0.94,
+      'fill-extrusion-vertical-gradient': true,
+    },
+  });
+  map.addLayer({
+    id: 'bld-fresh', type: 'fill-extrusion', source: 'bld',
+    filter: freshFilter(START_YEAR - 2, START_YEAR),
+    paint: {
+      'fill-extrusion-height': heightExpr,
+      'fill-extrusion-base': 0,
+      'fill-extrusion-color': '#c0a173',
+      'fill-extrusion-opacity': 0.96,
+      'fill-extrusion-vertical-gradient': true,
+    },
+  });
+  map.addLayer({
+    id: 'bld-new', type: 'fill-extrusion', source: 'bld',
+    filter: ['==', ['get', 'eyear'], -1],
+    paint: {
+      'fill-extrusion-height': heightExpr,
+      'fill-extrusion-base': 0,
+      'fill-extrusion-color': '#d0aa78',
+      'fill-extrusion-opacity': 0.96,
+      'fill-extrusion-vertical-gradient': true,
+    },
+  });
+
+  /* 옥탑 — 고층·아파트의 2단 압출 */
+  map.addSource('roof', { type: 'geojson', data: state.roofs, tolerance: 0.6 });
+  map.addLayer({
+    id: 'roof', type: 'fill-extrusion', source: 'roof',
+    filter: ['<=', ['get', 'eyear'], START_YEAR],
+    paint: {
+      'fill-extrusion-height': ['max', 1, ['*', ['get', 'ht'], HEIGHT_SCALE]],
+      'fill-extrusion-base': ['max', 0.8, ['*', ['get', 'hb'], HEIGHT_SCALE]],
+      'fill-extrusion-color': ROOF_COLOR,
+      'fill-extrusion-opacity': 0.98,
+      'fill-extrusion-vertical-gradient': true,
+    },
+  });
+
+  /* 인프라 */
   map.addSource('infra', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({
     id: 'infra-glow', type: 'line', source: 'infra',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
       'line-color': INFRA_COLOR,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 15, 12],
-      'line-blur': 8, 'line-opacity': 0.42,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 15, 11],
+      'line-blur': 8, 'line-opacity': 0.3,
     },
   });
   map.addLayer({
@@ -1260,55 +1531,15 @@ async function boot() {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
       'line-color': INFRA_COLOR,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.1, 15, 3.4],
-      'line-opacity': 0.95,
-    },
-  });
-
-  map.addSource('bld', { type: 'geojson', data: geojson, maxzoom: 14, tolerance: 0.8, buffer: 64 });
-
-  const heightExpr = ['max', 0.8, ['*', ['get', 'h'], HEIGHT_SCALE]];
-
-  map.addLayer({
-    id: 'bld-old', type: 'fill-extrusion', source: 'bld',
-    filter: ['<=', ['get', 'eyear'], START_YEAR],
-    paint: {
-      'fill-extrusion-height': heightExpr,
-      'fill-extrusion-base': 0,
-      'fill-extrusion-color': ERA_COLOR,
-      'fill-extrusion-opacity': 0.86,
-      'fill-extrusion-vertical-gradient': true,
-    },
-  });
-  // 최근 2년 신축 — 금빛 하이라이트
-  map.addLayer({
-    id: 'bld-fresh', type: 'fill-extrusion', source: 'bld',
-    filter: freshFilter(START_YEAR - 2, START_YEAR),
-    paint: {
-      'fill-extrusion-height': heightExpr,
-      'fill-extrusion-base': 0,
-      'fill-extrusion-color': '#ffc93c',
-      'fill-extrusion-opacity': 0.98,
-      'fill-extrusion-vertical-gradient': true,
-    },
-  });
-  // 새로 등장한 건물 — 금빛으로 솟아오름
-  map.addLayer({
-    id: 'bld-new', type: 'fill-extrusion', source: 'bld',
-    filter: ['==', ['get', 'eyear'], -1],
-    paint: {
-      'fill-extrusion-height': heightExpr,
-      'fill-extrusion-base': 0,
-      'fill-extrusion-color': '#ffe6a3',
-      'fill-extrusion-opacity': 0.97,
-      'fill-extrusion-vertical-gradient': true,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.1, 15, 3],
+      'line-opacity': 0.9,
     },
   });
 
   map.addSource('sel', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({
     id: 'sel-line', type: 'line', source: 'sel',
-    paint: { 'line-color': '#ffffff', 'line-width': 2.2, 'line-opacity': 0.9 },
+    paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-opacity': 0.85 },
   });
 
   const onLeave = () => { map.getCanvas().style.cursor = ''; };
@@ -1316,7 +1547,6 @@ async function boot() {
     map.on('mousemove', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', layer, onLeave);
     map.on('click', layer, (e) => {
-      if (state.playing) freeze('건물 탐색');
       showBuildingPopup(e);
       const f = e.features && e.features[0];
       if (f && f.geometry) {
@@ -1325,13 +1555,84 @@ async function boot() {
       }
     });
   }
+}
+
+/* ---------------- 부트 ---------------- */
+const mapReady = new Promise((res) => {
+  if (map.isStyleLoaded()) return res();
+  map.once('load', res);
+  setTimeout(res, 9000);
+});
+
+async function boot() {
+  try {
+    state.stats = await getJSON('data/stats.json');
+    state.byYear = state.stats.by_year || {};
+    let acc = 0;
+    for (let y = START_YEAR; y <= END_YEAR; y++) {
+      acc += state.byYear[y] || 0;
+      state.cum[y] = acc;
+    }
+    $('#mCount').textContent = fmt(state.stats.total);
+    $('#mLv').textContent = fmt(state.stats.levels_from_osm);
+    $('#mYear').textContent = fmt((state.stats.year_src || {}).osm_start_date || 0);
+  } catch (e) {
+    console.warn('stats load failed', e);
+    state.stats = { total: 0 };
+  }
+
+  let rec = { features: [] };
+  let infra = { features: [] };
+  let landuse = { features: [] };
+  let roads = { features: [] };
+  let roofs = { features: [] };
+  let shadows = { features: [] };
+  try { rec = await getJSON('data/gunsan_reclamation.geojson'); } catch (e) { console.warn('rec', e); }
+  try { infra = await getJSON('data/gunsan_infra.geojson'); } catch (e) { console.warn('infra', e); }
+  try { landuse = await getJSON('data/v4_landuse.geojson'); } catch (e) { console.warn('landuse', e); }
+  try { roads = await getJSON('data/v4_roads.geojson'); } catch (e) { console.warn('roads', e); }
+  try { roofs = await getJSON('data/v4_roofs.geojson'); } catch (e) { console.warn('roofs', e); }
+  try { shadows = await getJSON('data/v4_shadows.geojson'); } catch (e) { console.warn('shadows', e); }
+
+  state.recFeatures = rec.features || [];
+  state.infraFeatures = infra.features || [];
+  state.landuse = landuse.features || [];
+  state.roads = roads.features || [];
+  state.roofs = roofs;
+  state.shadows = shadows;
+  for (const f of state.recFeatures) state.recAlpha[f.properties.id] = 1;
+  for (const f of state.infraFeatures) state.infraProg[f.properties.id] = 0;
+
+  let geojson;
+  try {
+    geojson = await loadJSONWithProgress('data/gunsan_buildings.geojson', (p) => {
+      const pct = Math.round(p * 100);
+      $('#loadPct').textContent = `${pct}%`;
+      $('#loadBar').style.width = `${pct}%`;
+      if (pct > 92) $('#loadHint').textContent = '3D 지도를 세우는 중…';
+    });
+  } catch (e) {
+    $('#loadPct').textContent = '데이터 로드 실패';
+    $('#loadHint').textContent = 'data/ 폴더의 GeoJSON을 확인해 주세요.';
+    console.error(e);
+    return;
+  }
+  state.buildings = geojson;
+
+  await mapReady;
+  try {
+    await addLayers();
+  } catch (e) {
+    console.error('layer build failed', e);
+  }
 
   setMode('sat', { silent: true });
-  applyYear(START_YEAR, { animate: false, instant: true });
+  applyYear(START_YEAR, { animate: false, instant: true, forceSnap: true });
   buildLegend();
   buildInfraLabels();
   applyMood(CHAPTERS[0]);
   updateHud(START_YEAR);
+  setCamLock(false, { silent: true });
   setBadge();
 
   const hideLoading = () => {
@@ -1342,8 +1643,7 @@ async function boot() {
     setTimeout(startCinema, 720);
   };
   map.once('render', () => setTimeout(hideLoading, 200));
-  map.on('load', () => setMode(state.mode, { silent: true }));
-  setTimeout(hideLoading, 6000);
+  setTimeout(hideLoading, 7000);
 }
 
 /* ---------------- 첫 시네마틱 ---------------- */
@@ -1354,18 +1654,19 @@ function startCinema() {
   state.free = false;
   state.phase = 'chapter';
   state.year = START_YEAR;
-  applyYear(START_YEAR, { animate: false, instant: true });
+  applyYear(START_YEAR, { animate: false, instant: true, forceSnap: true });
   state.chapterIndex = -1;
-  map.jumpTo({ center: [126.7134, 35.9778], zoom: 12.9, pitch: 40, bearing: -12 });
+  if (!state.camLock) map.jumpTo({ center: [126.7130, 35.9860], zoom: 13.6, pitch: 45, bearing: -18 });
   setTimeout(() => {
     if (!state.autoStarted) return;
-    startPlay({ duration: 4600 });
+    startPlay({ duration: 4400 });
   }, 420);
 }
 
 /* ---------------- 검수용 읽기 훅 ---------------- */
 window.__gunsan = {
-  map, state, applyYear, setMode, enterChapter, startPlay, stopPlay, stepYear, freeze,
+  map, state, applyYear, setMode, enterChapter, startPlay, stopPlay, stepYear, setCamLock,
+  snapYear, era: () => eraAt(state.snap).id,
   ready: () => !!(state.buildings && map.getLayer('bld-old')),
   buildingCount: () => (state.buildings ? state.buildings.features.length : 0),
   shownCount: () => cumulative(state.year),
@@ -1381,11 +1682,24 @@ window.__gunsan = {
   },
   infraVisible: () => state.infraFeatures.filter((f) => (state.infraProg[f.properties.id] || 0) > 0.5)
     .map((f) => f.properties.name),
-  tone: () => (state.tone ? { ...state.tone } : null),
+  camera: () => ({ center: map.getCenter().toArray(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }),
+  photo: () => state.photo,
+  maskFraction: () => {
+    let n = 0;
+    for (const f of state.landuse) {
+      if (f.properties.kind !== 'urban') continue;
+      if (f.properties.dev > state.snap + 2) n++;
+    }
+    return n;
+  },
+  landuseCount: () => state.landuse.length,
   info: () => ({
-    playing: state.playing, locked: state.locked, free: state.free, year: state.year,
+    playing: state.playing, free: state.free, camLock: state.camLock, year: state.year,
+    snap: state.snap, era: eraAt(state.snap).id, photo: state.photo,
     chapter: state.chapterIndex, phase: state.phase, autoStarted: state.autoStarted,
-    mode: state.mode, speed: state.speed, playGen, recVisible: Object.keys(window.__gunsan.recVisible()).length,
+    mode: state.mode, speed: state.speed, playGen,
+    recVisible: Object.keys(window.__gunsan.recVisible()).length,
+    mask: window.__gunsan.maskFraction(),
   }),
   showFinale: (mode = 'sat', instant = true) => {
     stopPlay();
@@ -1394,7 +1708,7 @@ window.__gunsan = {
     state.year = END_YEAR;
     setMode(mode, { silent: true });
     flyToFinale(instant);
-    applyYear(END_YEAR, { animate: false, instant: true });
+    applyYear(END_YEAR, { animate: false, instant: true, forceSnap: true });
   },
 };
 
