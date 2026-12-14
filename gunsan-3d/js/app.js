@@ -106,9 +106,9 @@ function toneAt(y) {
   return TONES[TONES.length - 1];
 }
 
-const ERA_COLOR = ['step', ['get', 'eyear'], '#ffc978',
+const ERA_COLOR = ['step', ['get', 'eyear'], '#b9c9da',
   1946, '#c9d5e3', 1970, '#ff9a5c', 1990, '#43d99a', 2000, '#5cb0ff', 2015, '#ff7ab5'];
-const ERA_COLOR_SAT = ['step', ['get', 'eyear'], '#f0c98f',
+const ERA_COLOR_SAT = ['step', ['get', 'eyear'], '#aebfd2',
   1946, '#bcc9d8', 1970, '#eda578', 1990, '#86cfa9', 2000, '#8fbae8', 2015, '#e8a3c4'];
 
 /* 매립 레이어 스타일 */
