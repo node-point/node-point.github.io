@@ -47,37 +47,37 @@ const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2
 /* ---------------- 시대 챕터 (카메라 · 자막) ---------------- */
 const CHAPTERS = [
   {
-    from: 1899, to: 1945, pace: 730, accent: '#c9a24a',
+    from: 1899, to: 1945, pace: 690, accent: '#c9a24a',
     label: '개항 · 일제강점기', title: '개항과 근대 항구도시',
     line: '금강 하구 갯벌 위에 항구가 열리고, 격자 골목과 붉은 벽돌 창고가 들어섭니다.',
     light: { anchor: 'viewport', color: '#ffe0b8', intensity: 0.66, position: [1.05, 222, 30] },
   },
   {
-    from: 1946, to: 1969, pace: 770, accent: '#b08a5e',
+    from: 1946, to: 1969, pace: 730, accent: '#b08a5e',
     label: '전후 복구 · 간척', title: '전후 복구와 서부 갯벌 간척',
     line: '전쟁의 자국 위로 벽돌집이 다시 올라가고, 서쪽 갯벌이 농지로 바뀝니다.',
     light: { anchor: 'viewport', color: '#ffe3bd', intensity: 0.58, position: [1.15, 214, 36] },
   },
   {
-    from: 1970, to: 1989, pace: 810, accent: '#c2793c',
+    from: 1970, to: 1989, pace: 770, accent: '#c2793c',
     label: '산업화 · 외항', title: '외항과 산업단지의 시대',
     line: '바다를 막아 외항을 쌓고, 소룡동에 공장이 들어섭니다. 나운동에 첫 아파트가 섭니다.',
     light: { anchor: 'viewport', color: '#ffdcaa', intensity: 0.6, position: [1.12, 220, 33] },
   },
   {
-    from: 1990, to: 1999, pace: 850, accent: '#5f9a86',
+    from: 1990, to: 1999, pace: 810, accent: '#5f9a86',
     label: '택지개발 · 하굿둑', title: '금강 하굿둑과 택지개발',
     line: '금강 하구가 민물호수로 바뀌고, 수송·나운에 새 택지가 열립니다.',
     light: { anchor: 'viewport', color: '#ffe6c8', intensity: 0.58, position: [1.15, 216, 34] },
   },
   {
-    from: 2000, to: 2014, pace: 890, accent: '#6b93b8',
+    from: 2000, to: 2014, pace: 850, accent: '#6b93b8',
     label: '새만금 방조제', title: '새만금, 바다를 가두다',
     line: '33.9km 방조제가 닫히며 401㎢ 갯벌이 땅이 됩니다. 세계에서 가장 긴 방조제입니다.',
     light: { anchor: 'viewport', color: '#e8f0ff', intensity: 0.56, position: [1.15, 210, 32] },
   },
   {
-    from: 2015, to: 2026, pace: 910, accent: '#8fb0c9',
+    from: 2015, to: 2026, pace: 870, accent: '#8fb0c9',
     label: '신도심 · 현대', title: '신도심과 현대 군산',
     line: '수송·미장으로 도시의 무게중심이 옮겨가고, 새만금이 새 무대가 됩니다.',
     light: { anchor: 'viewport', color: '#fff2df', intensity: 0.62, position: [1.05, 220, 30] },
@@ -634,8 +634,11 @@ function applyWater(era, snap) {
   setP('sea-tex', 'fill-opacity', op * WATER.texOpacity);
   setP('wtr-fill', 'fill-opacity', op);
   setP('wtr-tex', 'fill-opacity', op * WATER.texOpacity);
-  const glowOp = 0.2 + op * 0.3;
-  const edgeOp = Math.min(1, 0.55 + op * 0.42);
+  // 2010년 이후(실제 위성)는 사진 자체에 해안선이 또렷하다. 합성 스트로크는 옅게 두어
+  // 위성사진이 물로 분류되지 않은 얕은 갯벌 경계에 흰 선이 그어지는 것을 막는다.
+  const photoEra = op < 0.3;
+  const glowOp = photoEra ? 0.1 : 0.2 + op * 0.3;
+  const edgeOp = photoEra ? 0.28 : Math.min(1, 0.55 + op * 0.42);
   setP('sea-glow', 'line-opacity', glowOp);
   setP('sea-edge', 'line-opacity', edgeOp);
   setP('wtr-glow', 'line-opacity', glowOp);
