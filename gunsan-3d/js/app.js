@@ -194,12 +194,15 @@ const REC_KINDS = ['tidal', 'flat', 'sea', 'lake'];
 const RIVER = {
   pat: 'tex-v7-river',
   color: '#597294',
-  // 마스크마다 주변 금강 물빛이 조금 다르므로 그 자리 물빛을 따로 쓴다
-  byName: ['match', ['get', 'name'],
-    '동백대교', '#4E6C92',
-    '금강 하굿둑', '#4C5E89',
-    '#597294'],
+  // 마스크마다 주변 금강 물빛이 조금 다르므로 그 자리 물빛을 따로 쓴다.
+  // v7.2 — 마스크가 실제 다리·둑 자리로 옮겨간 뒤 그 자리 화면 픽셀을 다시 재서 맞췄다.
+  //   v7.2 — 피처마다 'col'(그 자리 물빛)을 넣어 두었으므로 그것을 그대로 쓴다.
+  byName: ['to-color', ['coalesce', ['get', 'col'], '#597294']],
+  // 위성 모드에서 물빛을 그대로 두고 6%만 남겨, 아래 위성사진의 물결·음영이 비쳐 보이게 한다
+  fillOp: 0.93,
 };
+/* v7.2 — 마스크를 band 2(바깥)·1(중간)·0(코어) 세 겹으로 깔아 경계가 곧은 선으로 보이지 않게 한다. */
+const RIVER_OP = ['match', ['get', 'band'], 2, 0.13, 1, 0.34, RIVER.fillOp];
 const RIVER_BRIDGES = ['동백대교', '금강 하굿둑'];
 const isRiverBridge = ['in', ['get', 'name'], ['literal', RIVER_BRIDGES]];
 
@@ -785,9 +788,9 @@ function applyWater(era, snap) {
     setP('brg-mask', 'fill-opacity', 1);
     setP('sm-mask', 'fill-opacity', 1);
     // v7.1 — 금강 교량 마스크는 위성 모드에서만 쓴다(다크 모드에는 위성사진이 없어 지울 것이 없다)
-    setP('brg-river-fill', 'fill-opacity', dark ? 0 : 1);
-    setP('brg-river-tex', 'fill-opacity', dark ? 0 : 0.10);
-    setP('brg-river-feather', 'line-opacity', dark ? 0 : 0.45);
+    setP('brg-river-fill', 'fill-opacity', dark ? 0 : RIVER_OP);
+    setP('brg-river-tex', 'fill-opacity', dark ? 0 : 0.06);
+    setP('brg-river-feather', 'line-opacity', 0);
   }
 }
 
@@ -1631,19 +1634,21 @@ async function addLayers() {
   });
   /* v7.1 — 금강 위 교량 2곳은 바다 텍스처 대신 그 자리 금강 물빛으로 덮고,
      경계는 같은 물빛이 번지는 페더(line-blur)로 부드럽게 잇는다. */
+  /* v7.2 — 마스크를 band 2(바깥)·1(중간)·0(코어) 세 겹으로 깔아 경계가 곧은 선으로 보이지 않게 한다.
+     피처 순서가 band 2 → 0 이므로 코어가 맨 위에 그려진다. */
   map.addLayer({
     id: 'brg-river-fill', type: 'fill', source: 'brg',
     filter: ['all', ['>', ['get', 'year'], START_YEAR], isRiverBridge],
-    paint: { 'fill-color': RIVER.byName, 'fill-opacity': 1 },
+    paint: { 'fill-color': RIVER.byName, 'fill-opacity': RIVER_OP },
   });
   map.addLayer({
     id: 'brg-river-tex', type: 'fill', source: 'brg',
-    filter: ['all', ['>', ['get', 'year'], START_YEAR], isRiverBridge],
-    paint: { 'fill-pattern': RIVER.pat, 'fill-opacity': 0.10 },
+    filter: ['all', ['>', ['get', 'year'], START_YEAR], isRiverBridge, ['==', ['get', 'band'], 0]],
+    paint: { 'fill-pattern': RIVER.pat, 'fill-opacity': 0.06 },
   });
   map.addLayer({
     id: 'brg-river-feather', type: 'line', source: 'brg',
-    filter: ['all', ['>', ['get', 'year'], START_YEAR], isRiverBridge],
+    filter: ['all', ['>', ['get', 'year'], START_YEAR], isRiverBridge, ['==', ['get', 'band'], 0]],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
       'line-color': RIVER.byName,
