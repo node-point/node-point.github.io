@@ -189,8 +189,17 @@ const REC_KINDS = ['tidal', 'flat', 'sea', 'lake'];
 
 /* v7.1 — 금강을 가로지르는 다리 2곳(동백대교·금강 하굿둑)은 바다색이 아니라 금강 물빛으로 덮는다.
    이 두 곳의 마스크가 깊은 바다색(#0a2631)이라 옅은 청회색 강물 위에 검은 막대기처럼 튀던 것을,
-   실제 위성사진에서 잰 금강 물빛 타일(#597294)과 넓은 페더로 바꿔 물에 녹인다. */
-const RIVER = { pat: 'tex-v7-river', color: '#597294' };
+   그 자리 강물 픽셀을 직접 재서 맞춘 물빛으로 바꾸고 경계를 넓게 번지게 했다.
+   (색은 1930년 화면에서 바 높이를 받침으로 두고, 각 마스크 고리 주변 물빛 중앙값을 잰 값이다) */
+const RIVER = {
+  pat: 'tex-v7-river',
+  color: '#597294',
+  // 마스크마다 주변 금강 물빛이 조금 다르므로 그 자리 물빛을 따로 쓴다
+  byName: ['match', ['get', 'name'],
+    '동백대교', '#57718A',
+    '금강 하굿둑', '#4E6B91',
+    '#597294'],
+};
 const RIVER_BRIDGES = ['동백대교', '금강 하굿둑'];
 const isRiverBridge = ['in', ['get', 'name'], ['literal', RIVER_BRIDGES]];
 
@@ -769,12 +778,14 @@ function applyWater(era, snap) {
         ['!=', ['get', 'name'], '새만금 방조제'], ['!', isRiverBridge]]);
       map.setFilter('sm-mask', ['all', ['==', ['get', 'name'], '새만금 방조제'], ['>', ['get', 'year'], snap]]);
       map.setFilter('brg-river-fill', ['all', ['>', ['get', 'year'], snap], isRiverBridge]);
+      map.setFilter('brg-river-tex', ['all', ['>', ['get', 'year'], snap], isRiverBridge]);
       map.setFilter('brg-river-feather', ['all', ['>', ['get', 'year'], snap], isRiverBridge]);
     } catch (e) { /* 무시 */ }
     setP('brg-mask', 'fill-opacity', 1);
     setP('sm-mask', 'fill-opacity', 1);
     // v7.1 — 금강 교량 마스크는 위성 모드에서만 쓴다(다크 모드에는 위성사진이 없어 지울 것이 없다)
     setP('brg-river-fill', 'fill-opacity', dark ? 0 : 1);
+    setP('brg-river-tex', 'fill-opacity', dark ? 0 : 0.18);
     setP('brg-river-feather', 'line-opacity', dark ? 0 : 0.5);
   }
 }
@@ -1610,19 +1621,24 @@ async function addLayers() {
       ['!=', ['get', 'name'], '새만금 방조제'], ['!', isRiverBridge]],
     paint: { 'fill-pattern': SURF.sea.pat, 'fill-opacity': 1 },
   });
-  /* v7.1 — 금강 위 교량 2곳은 바다 텍스처 대신 금강 물빛 타일로 덮고,
+  /* v7.1 — 금강 위 교량 2곳은 바다 텍스처 대신 그 자리 금강 물빛으로 덮고,
      경계는 같은 물빛이 번지는 페더(line-blur)로 부드럽게 잇는다. */
   map.addLayer({
     id: 'brg-river-fill', type: 'fill', source: 'brg',
     filter: ['all', ['>', ['get', 'year'], START_YEAR], isRiverBridge],
-    paint: { 'fill-pattern': RIVER.pat, 'fill-opacity': 1 },
+    paint: { 'fill-color': RIVER.byName, 'fill-opacity': 1 },
+  });
+  map.addLayer({
+    id: 'brg-river-tex', type: 'fill', source: 'brg',
+    filter: ['all', ['>', ['get', 'year'], START_YEAR], isRiverBridge],
+    paint: { 'fill-pattern': RIVER.pat, 'fill-opacity': 0.18 },
   });
   map.addLayer({
     id: 'brg-river-feather', type: 'line', source: 'brg',
     filter: ['all', ['>', ['get', 'year'], START_YEAR], isRiverBridge],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
-      'line-color': RIVER.color,
+      'line-color': RIVER.byName,
       'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 13, 2.4, 16, 5],
       'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 13, 2.2, 16, 4],
       'line-opacity': 0.5,
@@ -1775,7 +1791,7 @@ async function addLayers() {
 
   /* v7 — 물·갯벌이 도로·옛 길 위를 덮도록 레이어 순서를 올린다 (물 위로 옛 길이 지나가 보이지 않게).
      옛 갯벌·바다(rec-*)와 그 경계 페더도 함께 올려, 1930년 화면에 지금 도로가 물을 가로지르던 선을 없앤다. */
-  for (const id of ['brg-mask', 'brg-river-fill', 'brg-river-feather',
+  for (const id of ['brg-mask', 'brg-river-fill', 'brg-river-tex', 'brg-river-feather',
     'wtr-edge', 'wtr-glow', 'wtr-tex', 'wtr-fill',
     'sea-edge', 'sea-glow', 'sea-tex', 'sea-fill', 'sm-mask',
     'rec-lake', 'rec-sea', 'rec-flat', 'rec-tidal', 'rec-feather', 'rec-shore']) {
