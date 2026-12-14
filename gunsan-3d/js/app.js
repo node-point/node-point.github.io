@@ -96,10 +96,10 @@ const FINALE = {
 
 /* 시대별 위성 톤 — 1899~1945 세피아/저채도 → 1946~1989 빈티지 → 1990~2009 선명 → 2010~ 현대 */
 const TONES = [
-  { to: 1945, sat: 0.12, con: 0.22, bmin: 0.02, bmax: 0.60, hue: 28, tint: 0.30 },
-  { to: 1989, sat: 0.44, con: 0.11, bmin: 0.01, bmax: 0.80, hue: 10, tint: 0.14 },
-  { to: 2009, sat: 0.60, con: 0.05, bmin: 0.00, bmax: 0.92, hue: 3, tint: 0.03 },
-  { to: 2026, sat: 0.74, con: 0.02, bmin: 0.00, bmax: 0.98, hue: 0, tint: 0.0 },
+  { to: 1945, sat: 0.04, con: 0.20, bmin: 0.02, bmax: 0.62, hue: 26, tint: 0.36 },
+  { to: 1989, sat: 0.16, con: 0.10, bmin: 0.01, bmax: 0.82, hue: 9, tint: 0.17 },
+  { to: 2009, sat: 0.26, con: 0.05, bmin: 0.00, bmax: 0.94, hue: 2, tint: 0.05 },
+  { to: 2026, sat: 0.30, con: 0.03, bmin: 0.00, bmax: 1.00, hue: 0, tint: 0.0 },
 ];
 function toneAt(y) {
   for (const t of TONES) if (y <= t.to) return t;
@@ -537,7 +537,7 @@ function lerpTone(a, b, t) {
 function applyTone(t) {
   state.tone = t;
   if (!map.getLayer('sat')) return;
-  map.setPaintProperty('sat', 'raster-saturation', clamp(t.sat, 0, 0.8));
+  map.setPaintProperty('sat', 'raster-saturation', clamp(t.sat, 0, 0.5));
   map.setPaintProperty('sat', 'raster-contrast', t.con);
   map.setPaintProperty('sat', 'raster-brightness-min', t.bmin);
   map.setPaintProperty('sat', 'raster-brightness-max', t.bmax);
