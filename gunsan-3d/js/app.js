@@ -1,5 +1,8 @@
 /* ============================================================
-   군산 3D 타임맵 v4 · 1899 — 2026
+   군산 3D 타임맵 v5 · 1899 — 2026
+   - v5: 옛 연도도 최근 위성사진과 같은 자연색 (세피아·흑백 필터 제거)
+         바다·금강·호수 수면 레이어 + 해안선 스트로크로 물·육지 경계를 선명하게
+         완공 전 교량·방조제가 지나는 수면을 물로 덮어 '없는 다리'를 지운다
    - 실제 OSM 건물 27,548채 + Esri 위성영상(현재·과거 Wayback) + MapLibre GL 3D
    - 5년 주기 시대별 바닥 지도: 한지·고지도 톤 → 산업화 지형도 → 디지털 도시도 → 실제 위성
      · 지금 시가지가 되기 전 땅은 실제 논밭 항공사진 타일로 덮어 그 시절 모습을 만든다
@@ -91,50 +94,54 @@ const FINALE = {
 /* ---------------- 시대 바닥 지도 (5년 주기 스냅샷) ---------------- */
 /* 바닥 지도가 완전히 바뀌는 네 시대. 1899~1945 는 한지·고지도, 1946~1989 는 빛바랜 항공사진,
    1990~2009 는 선명한 도시도, 2010~2026 은 실제 위성 + 3D */
+/* v5 — 네 시대 모두 최근 위성사진과 같은 자연색. 색 보정은 공통값 하나로 통일하고,
+   바랜 필름·한지 질감은 없앴다. 시대 차이는 '바닥에 깔리는 내용'(논밭 덮개·옛 도로·물)으로만 낸다. */
+const PHOTO_PAINT = { sat: 0.18, con: 0.03, bmin: 0.0, bmax: 1.0, hue: 0 };
+
 const ERAS = [
   {
-    id: 'hani', from: 1899, to: 1945, name: '한지 · 고지도 톤',
-    note: '지금 위성사진을 흑백·세피아로 바랜 사진처럼 만들고, 시가지가 되기 전 땅은 실제 논밭 항공사진으로 덮었습니다.',
+    id: 'hani', from: 1899, to: 1945, name: '개항기 · 자연색 복원',
+    note: '색은 최근 위성사진과 같게 두고, 시가지가 되기 전 땅만 실제 논밭 항공사진으로 덮었습니다.',
     accent: '#c9a24a',
-    grade: 'grayscale(0.55) sepia(0.5) contrast(1.2) brightness(0.94)',
-    paper: 0.18, grain: 0.14, vig: 0.26,
-    photo: { sat: 0.04, con: 0.16, bmin: 0.04, bmax: 0.9, hue: 18 },
-    tint: { color: '#4a3722', opacity: 0.1 },
-    road: { grid: '#3b2f1e', minor: '#4a3c28', major: '#5a4931', width: 0.85, opacity: 0.62 },
-    water: 0.9,
+    grade: 'none',
+    paper: 0, grain: 0.02, vig: 0.05,
+    photo: PHOTO_PAINT,
+    tint: { color: '#ffffff', opacity: 0 },
+    road: { grid: '#6b6154', minor: '#6f6557', major: '#7d7264', width: 0.85, opacity: 0.34 },
+    water: 0.97,
   },
   {
-    id: 'print', from: 1946, to: 1989, name: '산업화 컬러 지형도',
-    note: '빛바랜 컬러 항공사진 위에 그 시절 도로망과 산단·신시가지 매립 이전 모습을 겹쳤습니다.',
+    id: 'print', from: 1946, to: 1989, name: '산업화기 · 자연색 복원',
+    note: '실제 논밭·산림 색 그대로에 그 시절 도로망과 매립 이전 바다를 겹쳤습니다.',
     accent: '#c2793c',
-    grade: 'sepia(0.18) saturate(0.86) contrast(1.08) brightness(0.97)',
-    paper: 0.13, grain: 0.14, vig: 0.2,
-    photo: { sat: 0.2, con: 0.07, bmin: 0.01, bmax: 0.94, hue: 8 },
-    tint: { color: '#c99a63', opacity: 0.1 },
-    road: { grid: '#a08a66', minor: '#9a8a6c', major: '#b39a72', width: 1, opacity: 0.62 },
-    water: 0.75,
+    grade: 'none',
+    paper: 0, grain: 0.02, vig: 0.05,
+    photo: PHOTO_PAINT,
+    tint: { color: '#ffffff', opacity: 0 },
+    road: { grid: '#7a7062', minor: '#776d60', major: '#8a7f6f', width: 1, opacity: 0.32 },
+    water: 0.97,
   },
   {
-    id: 'digital', from: 1990, to: 2009, name: '디지털 도시도',
-    note: '2014년 위성사진에 1990~2000년대 도로망을 또렷하게 얹은 현대 도시도입니다.',
+    id: 'digital', from: 1990, to: 2009, name: '도시도 · 자연색',
+    note: '2014년 위성사진에 1990~2000년대 도로망을 얹은 도시도입니다. 색은 최근 사진과 같습니다.',
     accent: '#5f9a86',
-    grade: 'saturate(0.98) contrast(1.04)',
-    paper: 0.04, grain: 0.07, vig: 0.1,
-    photo: { sat: 0.3, con: 0.05, bmin: 0.0, bmax: 0.96, hue: 2 },
-    tint: { color: '#9fb8c4', opacity: 0.03 },
-    road: { grid: '#e6dfd0', minor: '#cfc7b6', major: '#f2ead9', width: 1.15, opacity: 0.5 },
-    water: 0.55,
+    grade: 'none',
+    paper: 0, grain: 0.015, vig: 0.04,
+    photo: PHOTO_PAINT,
+    tint: { color: '#ffffff', opacity: 0 },
+    road: { grid: '#c8bfae', minor: '#b8b0a1', major: '#d6ccb9', width: 1.15, opacity: 0.34 },
+    water: 0.8,
   },
   {
     id: 'photo', from: 2010, to: 2026, name: '실제 위성 + 3D',
     note: '2014년부터는 Esri Wayback 의 실제 그해 위성사진을, 2026년은 최신 위성사진을 씁니다.',
     accent: '#8fb0c9',
     grade: 'none',
-    paper: 0, grain: 0.035, vig: 0.07,
-    photo: { sat: 0.32, con: 0.03, bmin: 0.0, bmax: 1.0, hue: 0 },
+    paper: 0, grain: 0.015, vig: 0.04,
+    photo: PHOTO_PAINT,
     tint: { color: '#ffffff', opacity: 0 },
     road: { grid: '#ffffff', minor: '#ffffff', major: '#ffffff', width: 1, opacity: 0 },
-    water: 0,
+    water: 0.34,
   },
 ];
 
@@ -150,11 +157,18 @@ function snapYear(y) {
   return 1905 + Math.floor((y - 1905) / 5) * 5;
 }
 
-/* 매립 레이어 스타일 */
+/* 매립 레이어 스타일 — v5: 깊고 선명한 수면색 + 밝은 수변 경계선 */
 const REC_STYLE = {
-  sea: { color: '#1d3648', opacity: 0.94, edge: '#4d9ad0', tex: '#06182a' },
-  tidal: { color: '#544a37', opacity: 0.9, edge: '#b09a62', tex: '#2b2517' },
-  lake: { color: '#1d5a50', opacity: 0.36, edge: '#3fae97', tex: '#12544a' },
+  sea: { color: '#0c3f68', opacity: 0.95, edge: '#bfe9ff', tex: '#06182a' },
+  tidal: { color: '#5b5344', opacity: 0.93, edge: '#7fd0f0', tex: '#2b2517' },
+  lake: { color: '#0c4067', opacity: 0.92, edge: '#bfe9ff', tex: '#12544a' },
+};
+
+/* 현재 수면(바다·금강·호수) 레이어 스타일 */
+const WATER = {
+  sea: '#0c4067', lake: '#0c4067',
+  edge: '#cdefff', glow: '#25a4e6',
+  edgeW: 1.5, texOpacity: 0,
 };
 
 /* 건물 자재·용도별 색 — 실제 건축 재료 톤 (쨍한 원색 금지) */
@@ -222,6 +236,9 @@ const state = {
   luAlpha: {},          // index -> 0..1 (논밭으로 덮인 정도)
   recFeatures: [],
   recAlpha: {},
+  sea: null,
+  water: null,
+  bridgeMasks: null,
   infraFeatures: [],
   infraProg: {},
   chapterIndex: 0,
@@ -236,6 +253,8 @@ const state = {
   infraAnim: null,
   lastInteract: 0,
 };
+
+const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -322,7 +341,7 @@ function baseStyle() {
     id: 'water', type: 'fill', source: 'ctx',
     filter: ['==', ['get', 'layer'], 'water'],
     layout: { visibility: 'none' },
-    paint: { 'fill-color': '#0d2b3f', 'fill-opacity': 0.96 },
+    paint: { 'fill-color': WATER.lake, 'fill-opacity': 0.96 },
   });
   layers.push({
     id: 'park', type: 'fill', source: 'ctx',
@@ -648,12 +667,46 @@ function applyLanduse(snap) {
     }
   }
   if (map.getLayer('lu-shade')) {
-    map.setPaintProperty('lu-shade', 'fill-opacity', ['*', expr, era === 'hani' ? 0 : 0.16]);
+    map.setPaintProperty('lu-shade', 'fill-opacity', ['*', expr, era === 'hani' ? 0 : 0.08]);
     map.setPaintProperty('lu-shade', 'fill-color', ['match', ['%', ['get', 'dev'], 15],
       0, '#3f4a34', 5, '#48523b', 10, '#37432e', 15, '#414d37', '#3f4a34']);
   }
   if (map.getLayer('core-veil')) {
-    map.setPaintProperty('core-veil', 'fill-opacity', era === 'hani' ? 0.3 : 0);
+    map.setPaintProperty('core-veil', 'fill-opacity', era === 'hani' ? 0.14 : 0);
+  }
+}
+
+/* v5 — 수면 레이어: 시대마다 물이 얼마나 진하게 덮이는지 + 완공 전 교량·방조제 지우기 */
+function applyWater(era, snap) {
+  const op = era.water ?? 0.97;
+  const setP = (id, prop, v) => {
+    if (!map.getLayer(id)) return;
+    try { map.setPaintProperty(id, prop, v); } catch (e) { /* 무시 */ }
+  };
+  const st = ['coalesce', ['feature-state', 'a'], 1];
+  // 현재 바다·금강·호수
+  setP('sea-fill', 'fill-opacity', op);
+  setP('sea-tex', 'fill-opacity', op * WATER.texOpacity);
+  setP('wtr-fill', 'fill-opacity', op);
+  setP('wtr-tex', 'fill-opacity', op * WATER.texOpacity);
+  const glowOp = 0.2 + op * 0.3;
+  const edgeOp = Math.min(1, 0.55 + op * 0.42);
+  setP('sea-glow', 'line-opacity', glowOp);
+  setP('sea-edge', 'line-opacity', edgeOp);
+  setP('wtr-glow', 'line-opacity', glowOp);
+  setP('wtr-edge', 'line-opacity', edgeOp);
+  // 옛 바다·갯벌 (매립 전 화면)
+  setP('rec-sea', 'fill-opacity', ['*', st, op * 0.99]);
+  setP('rec-sea-tex', 'fill-opacity', ['*', st, op * WATER.texOpacity]);
+  setP('rec-tidal', 'fill-opacity', ['*', st, op * 0.96]);
+  setP('rec-tidal-tex', 'fill-opacity', ['*', st, op * 0.22]);
+  setP('rec-lake', 'fill-opacity', ['*', st, Math.min(0.85, op)]);
+  setP('rec-edge', 'line-opacity', ['*', st, edgeOp]);
+  state.edgeBase = edgeOp;
+  // 완공 전 교량·방조제가 지나는 수면 → 물로 덮어 지운다
+  if (map.getLayer('brg-mask')) {
+    try { map.setFilter('brg-mask', ['>', ['get', 'year'], snap]); } catch (e) { /* 무시 */ }
+    setP('brg-mask', 'fill-opacity', Math.max(0.9, op));
   }
 }
 
@@ -704,7 +757,8 @@ function startShimmer() {
   shimmerTimer = setInterval(() => {
     if (!map.getLayer('rec-edge')) return;
     t += 0.22;
-    const o = 0.36 + Math.sin(t) * 0.14;
+    const base = state.edgeBase ?? 0.7;
+    const o = Math.max(0.25, base - 0.18 + Math.sin(t) * 0.14);
     try { map.setPaintProperty('rec-edge', 'line-opacity', ['*', ['coalesce', ['feature-state', 'a'], 1], o]); } catch (e) { /* 무시 */ }
   }, 180);
 }
@@ -815,6 +869,7 @@ function applySnapshot(snap, opts = {}) {
   applyRoads(snap, era);
   applyLanduse(snap);
   applyRec(snap, { instant: opts.instant });
+  applyWater(era, snap);
 
   if (map.getLayer('tone')) {
     map.setPaintProperty('tone', 'fill-color', era.tint.color);
@@ -1084,11 +1139,15 @@ function buildLegend() {
   }
   const extra = document.createElement('li');
   extra.className = 'legend-sea';
-  extra.innerHTML = '<span class="sw sw--sea"></span><span>옛 바다·갯벌<em>매립 전 화면을 덮는 물</em></span>';
+  extra.innerHTML = '<span class="sw sw--sea"></span><span>바다·금강·호수<em>밝은 선이 물과 땅의 경계</em></span>';
   ul.appendChild(extra);
   const extra2 = document.createElement('li');
-  extra2.innerHTML = '<span class="sw" style="background:#4f6b3f"></span><span>옛 논밭<em>시가지가 되기 전 땅</em></span>';
+  extra2.className = 'legend-tidal';
+  extra2.innerHTML = '<span class="sw sw--tidal"></span><span>옛 갯벌<em>아직 땅이 되기 전 갯벌</em></span>';
   ul.appendChild(extra2);
+  const extra3 = document.createElement('li');
+  extra3.innerHTML = '<span class="sw" style="background:#4f6b3f"></span><span>옛 논밭<em>시가지가 되기 전 땅</em></span>';
+  ul.appendChild(extra3);
 }
 
 /* ---------------- 토스트 ---------------- */
@@ -1353,7 +1412,7 @@ async function addLayers() {
     map.addLayer({
       id: 'core-veil', type: 'fill', source: 'lu',
       filter: ['all', LU_FILTER, ['==', ['get', 'core'], 1]],
-      paint: { 'fill-color': '#2a231b', 'fill-opacity': ['literal', 0] },
+      paint: { 'fill-color': '#3b3a36', 'fill-opacity': ['literal', 0] },
     });
   }
 
@@ -1411,14 +1470,86 @@ async function addLayers() {
       'fill-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], REC_STYLE.lake.opacity],
     },
   });
+  // 해안선 — 물과 땅이 칼같이 갈리도록 선명한 경계선 (넓은 빛무리 + 바른 선)
+  map.addLayer({
+    id: 'rec-edge-glow', type: 'line', source: 'rec',
+    paint: {
+      'line-color': ['match', ['get', 'kind'], 'sea', REC_STYLE.sea.edge,
+        'tidal', REC_STYLE.tidal.edge, 'lake', REC_STYLE.lake.edge, '#bfe9ff'],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 14, 5, 17, 9],
+      'line-blur': 4,
+      'line-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.25],
+    },
+  });
   map.addLayer({
     id: 'rec-edge', type: 'line', source: 'rec',
     paint: {
       'line-color': ['match', ['get', 'kind'], 'sea', REC_STYLE.sea.edge,
-        'tidal', REC_STYLE.tidal.edge, 'lake', REC_STYLE.lake.edge, '#4d9ad0'],
-      'line-width': 1.8, 'line-blur': 3, 'line-opacity':
-        ['*', ['coalesce', ['feature-state', 'a'], 1], 0.3],
+        'tidal', REC_STYLE.tidal.edge, 'lake', REC_STYLE.lake.edge, '#bfe9ff'],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 1.3, 17, 2.2],
+      'line-blur': 0.2,
+      'line-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.75],
     },
+  });
+
+  /* v5 — 현재 바다·금강·호수 수면과 해안선 */
+  map.addSource('sea', { type: 'geojson', data: state.sea || EMPTY_FC, tolerance: 0.4 });
+  map.addSource('wtr', { type: 'geojson', data: state.water || EMPTY_FC, tolerance: 0.4 });
+  map.addLayer({
+    id: 'sea-fill', type: 'fill', source: 'sea',
+    paint: { 'fill-color': WATER.sea, 'fill-opacity': 0.97 },
+  });
+  map.addLayer({
+    id: 'sea-tex', type: 'fill', source: 'sea',
+    paint: { 'fill-pattern': 'tex-sea', 'fill-opacity': WATER.texOpacity },
+  });
+  map.addLayer({
+    id: 'sea-glow', type: 'line', source: 'sea',
+    paint: {
+      'line-color': WATER.glow,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 14, 5, 17, 9],
+      'line-blur': 4, 'line-opacity': 0.35,
+    },
+  });
+  map.addLayer({
+    id: 'sea-edge', type: 'line', source: 'sea',
+    paint: {
+      'line-color': WATER.edge,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 1.2, 17, 2.1],
+      'line-opacity': 0.85,
+    },
+  });
+  map.addLayer({
+    id: 'wtr-fill', type: 'fill', source: 'wtr',
+    paint: { 'fill-color': WATER.lake, 'fill-opacity': 0.97 },
+  });
+  map.addLayer({
+    id: 'wtr-tex', type: 'fill', source: 'wtr',
+    paint: { 'fill-pattern': 'tex-sea', 'fill-opacity': WATER.texOpacity },
+  });
+  map.addLayer({
+    id: 'wtr-glow', type: 'line', source: 'wtr',
+    paint: {
+      'line-color': WATER.glow,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.6, 14, 3.5, 17, 6],
+      'line-blur': 3, 'line-opacity': 0.25,
+    },
+  });
+  map.addLayer({
+    id: 'wtr-edge', type: 'line', source: 'wtr',
+    paint: {
+      'line-color': WATER.edge,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 14, 1, 17, 1.8],
+      'line-opacity': 0.7,
+    },
+  });
+
+  /* v5 — 완공 연도 이전에는 교량·방조제가 지나는 수면을 물로 덮는다 (없는 다리 지우기) */
+  map.addSource('brg', { type: 'geojson', data: state.bridgeMasks || EMPTY_FC });
+  map.addLayer({
+    id: 'brg-mask', type: 'fill', source: 'brg',
+    filter: ['>', ['get', 'year'], START_YEAR],
+    paint: { 'fill-color': WATER.sea, 'fill-opacity': 1 },
   });
 
   /* 도로 — 그 해에 이미 있던 길만 */
@@ -1558,6 +1689,12 @@ async function addLayers() {
     paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-opacity': 0.85 },
   });
 
+  /* v5 — 물이 도로·옛 길 위를 덮도록 레이어 순서를 올린다 (물 위로 길이 지나가 보이지 않게) */
+  for (const id of ['brg-mask', 'wtr-edge', 'wtr-glow', 'wtr-tex', 'wtr-fill',
+    'sea-edge', 'sea-glow', 'sea-tex', 'sea-fill']) {
+    if (map.getLayer(id) && map.getLayer('shadow')) map.moveLayer(id, 'shadow');
+  }
+
   const onLeave = () => { map.getCanvas().style.cursor = ''; };
   for (const layer of ['bld-old', 'bld-fresh', 'bld-new']) {
     map.on('mousemove', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
@@ -1603,6 +1740,12 @@ async function boot() {
   let roads = { features: [] };
   let roofs = { features: [] };
   let shadows = { features: [] };
+  let sea = { features: [] };
+  let wtr = { features: [] };
+  let brg = { features: [] };
+  try { sea = await getJSON('data/v5_sea.geojson'); } catch (e) { console.warn('sea', e); }
+  try { wtr = await getJSON('data/v5_water.geojson'); } catch (e) { console.warn('water', e); }
+  try { brg = await getJSON('data/v5_bridge_masks.geojson'); } catch (e) { console.warn('bridge masks', e); }
   try { rec = await getJSON('data/gunsan_reclamation.geojson'); } catch (e) { console.warn('rec', e); }
   try { infra = await getJSON('data/gunsan_infra.geojson'); } catch (e) { console.warn('infra', e); }
   try { landuse = await getJSON('data/v4_landuse.geojson'); } catch (e) { console.warn('landuse', e); }
@@ -1610,6 +1753,9 @@ async function boot() {
   try { roofs = await getJSON('data/v4_roofs.geojson'); } catch (e) { console.warn('roofs', e); }
   try { shadows = await getJSON('data/v4_shadows.geojson'); } catch (e) { console.warn('shadows', e); }
 
+  state.sea = { type: 'FeatureCollection', features: sea.features || [] };
+  state.water = { type: 'FeatureCollection', features: wtr.features || [] };
+  state.bridgeMasks = { type: 'FeatureCollection', features: brg.features || [] };
   state.recFeatures = rec.features || [];
   state.infraFeatures = infra.features || [];
   state.landuse = landuse.features || [];

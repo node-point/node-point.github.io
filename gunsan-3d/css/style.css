@@ -319,8 +319,9 @@ body.ui-hidden .maplibregl-ctrl-bottom-right{opacity:.18}
   border-radius:8px;padding:5px 8px;
 }
 .pop-badge--new{color:#08131d;background:linear-gradient(135deg,#ffe6a3,#ffcf6b);border-color:transparent;font-weight:750}
-.legend-list .sw--sea{background:linear-gradient(135deg,#0a2c48,#4c432c);border-radius:50% 3px 50% 3px!important}
-.legend-list .legend-sea em{display:block;font-style:normal;font-size:10px;color:var(--ink-3)}
+.legend-list .sw--sea{background:linear-gradient(135deg,#0c3f68,#bfe9ff);border-radius:50% 3px 50% 3px!important}
+.legend-list .sw--tidal{background:linear-gradient(135deg,#5b5344,#7fd0f0);border-radius:3px 50% 3px 50%!important}
+.legend-list .legend-sea em,.legend-list .legend-tidal em{display:block;font-style:normal;font-size:10px;color:var(--ink-3)}
 
 .maplibregl-ctrl-attrib{
   background:rgba(5,9,14,.62)!important;font-size:9.5px!important;border-radius:7px 0 0 0;
@@ -461,13 +462,10 @@ body.ui-hidden .maplibregl-ctrl-bottom-right{opacity:.18}
 }
 
 /* ============================================================
-   v4 — 옛 사진 질감(필름 그레인·한지·비네트)과 시대별 색 보정
+   v5 — 색은 모든 시대가 같다: 최근 위성사진과 같은 자연색.
+   v4의 흑백·세피아·한지 필터는 완전히 제거했다. (원하면 .era-fade 한 줄로만 되돌린다)
    ============================================================ */
-#map .maplibregl-canvas{transition:filter .9s ease}
-body[data-era="hani"] #map .maplibregl-canvas{filter:grayscale(.66) sepia(.32) contrast(1.3) brightness(1.0)}
-body[data-era="print"] #map .maplibregl-canvas{filter:sepia(.24) saturate(.82) contrast(1.14) brightness(.93)}
-body[data-era="digital"] #map .maplibregl-canvas{filter:saturate(.98) contrast(1.04)}
-body[data-era="photo"] #map .maplibregl-canvas{filter:none}
+#map .maplibregl-canvas{transition:filter .9s ease;filter:none}
 
 .film{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}
 .film > i{position:absolute;inset:0;display:block;opacity:0;transition:opacity .85s ease;will-change:opacity}
@@ -479,8 +477,9 @@ body[data-era="photo"] #map .maplibregl-canvas{filter:none}
   background-image:url(../img/v4_grain.png);background-size:256px 256px;background-repeat:repeat;
   mix-blend-mode:overlay;opacity:var(--film-grain,0);
 }
+/* v5 — 비네트는 누런 색을 빼고 아주 옅은 가장자리만 */
 .film > i.film-vig{
-  background:radial-gradient(ellipse 80% 72% at 50% 46%,rgba(0,0,0,0) 38%,rgba(30,18,6,.5) 82%,rgba(18,10,2,.72) 100%);
+  background:radial-gradient(ellipse 82% 74% at 50% 46%,rgba(0,0,0,0) 52%,rgba(0,0,0,.28) 100%);
   opacity:var(--film-vig,0);
 }
 
