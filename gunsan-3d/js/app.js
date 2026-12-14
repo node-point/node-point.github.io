@@ -1,13 +1,19 @@
 /* ============================================================
-   군산 3D 타임맵 v6 · 1899 — 2026
+   군산 3D 타임맵 v7 · 1899 — 2026
+   - v7: '덮개'를 걷어냈다.
+     · 실제 위성사진 위에 단색(#0c4067 바다 · #5b5344 갯벌)을 칠하던 방식을 없앴다.
+       지금 있는 바다·호수는 위성사진 물빛을 그대로 보여주고, 옛 바다·갯벌은
+       실측 물빛으로 만든 이음매 없는 표면 텍스처(scripts/build_v7_textures.py)로 덮는다.
+     · 경계의 촌스러운 하늘색 테두리 선을 없애고, 같은 색이 번지는 넓은 페더(blur)로 바꿨다.
+     · 카메라를 도시에 더 가까이(zoom 12.4대) 당겨 3D 건물이 솟는 모습이 보이게 했다.
+     · 1899→2026 127년을 약 60초에 (1년 ≈ 0.5초), 속도 0.5×·1×·2×.
+     · 과거 위성 타일을 미리 받아 시대 전환 깜빡임을 줄였다.
    - v6: 재생 내내 카메라는 군산 전역 조감도 한 자리에 고정 (시대별 카메라 이동·드론 비행 제거)
-         1년에 0.8~1.0초로 천천히 — 지형·도로망·도시가 차오르는 변화를 차분히 본다
          새만금 방조제·북로는 2010년 이전 화면에서 바다로 완전히 덮인다
    - v5: 옛 연도도 최근 위성사진과 같은 자연색 (세피아·흑백 필터 제거)
-         바다·금강·호수 수면 레이어 + 해안선 스트로크로 물·육지 경계를 선명하게
          완공 전 교량·방조제가 지나는 수면을 물로 덮어 '없는 다리'를 지운다
    - 실제 OSM 건물 27,548채 + Esri 위성영상(현재·과거 Wayback) + MapLibre GL 3D
-   - 5년 주기 시대별 바닥 지도: 한지·고지도 톤 → 산업화 지형도 → 디지털 도시도 → 실제 위성
+   - 5년 주기 시대별 바닥 지도: 개항기 → 산업화기 → 도시도 → 실제 위성
      · 지금 시가지가 되기 전 땅은 실제 논밭 항공사진 타일로 덮어 그 시절 모습을 만든다
      · 2014년 이후는 Esri World Imagery Wayback 의 실제 과거 위성사진을 그대로 쓴다
    - 건물: 자재·용도별 색, 옥탑 2단 압출, 바닥 그림자, 남서 햇빛 · 대기 원근
@@ -20,10 +26,15 @@ const START_YEAR = 1899;
 const END_YEAR = 2026;
 const HEIGHT_SCALE = 1.6; // 입체감을 위한 높이 과장 (데이터 안내에 명시)
 
-/* v6 — 군산 전역 고정 뷰.
-   금강 하구·원도심·외항 산단·옥구평야·새만금이 한 화면에 들어오는 광역 조감도.
-   재생 중에는 이 자리에서 카메라가 흔들리지 않는다. */
-const OVERVIEW = { center: [126.678, 35.948], zoom: 11.95, pitch: 52, bearing: 20 };
+/* v7 — 군산 전역 고정 뷰.
+   v6의 zoom 11.95는 너무 멀어 3D 건물이 점처럼 보였다. 원도심~나운·수송 신시가지~외항·금강 하구가
+   화면을 꽉 채우면서 건물이 솟아오르는 것이 보이는 거리로 당겼다.
+   세로 화면(휴대폰)에서는 같은 범위가 들어오도록 조금 더 넓게 잡는다. */
+const OVERVIEW_LANDSCAPE = { center: [126.6985, 35.9705], zoom: 12.75, pitch: 55, bearing: 14 };
+const OVERVIEW_PORTRAIT = { center: [126.6985, 35.9705], zoom: 12.10, pitch: 52, bearing: 12 };
+const isPortrait = () => window.innerWidth / Math.max(1, window.innerHeight) < 0.92;
+const overviewView = () => (isPortrait() ? OVERVIEW_PORTRAIT : OVERVIEW_LANDSCAPE);
+const OVERVIEW = overviewView();
 
 /* 현재 위성 (Esri World Imagery) */
 const SAT_CUR =
@@ -47,37 +58,37 @@ const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2
 /* ---------------- 시대 챕터 (카메라 · 자막) ---------------- */
 const CHAPTERS = [
   {
-    from: 1899, to: 1945, pace: 690, accent: '#c9a24a',
+    from: 1899, to: 1945, pace: 470, accent: '#c9a24a',
     label: '개항 · 일제강점기', title: '개항과 근대 항구도시',
     line: '금강 하구 갯벌 위에 항구가 열리고, 격자 골목과 붉은 벽돌 창고가 들어섭니다.',
     light: { anchor: 'viewport', color: '#ffe0b8', intensity: 0.66, position: [1.05, 222, 30] },
   },
   {
-    from: 1946, to: 1969, pace: 730, accent: '#b08a5e',
+    from: 1946, to: 1969, pace: 500, accent: '#b08a5e',
     label: '전후 복구 · 간척', title: '전후 복구와 서부 갯벌 간척',
     line: '전쟁의 자국 위로 벽돌집이 다시 올라가고, 서쪽 갯벌이 농지로 바뀝니다.',
     light: { anchor: 'viewport', color: '#ffe3bd', intensity: 0.58, position: [1.15, 214, 36] },
   },
   {
-    from: 1970, to: 1989, pace: 770, accent: '#c2793c',
+    from: 1970, to: 1989, pace: 510, accent: '#c2793c',
     label: '산업화 · 외항', title: '외항과 산업단지의 시대',
     line: '바다를 막아 외항을 쌓고, 소룡동에 공장이 들어섭니다. 나운동에 첫 아파트가 섭니다.',
     light: { anchor: 'viewport', color: '#ffdcaa', intensity: 0.6, position: [1.12, 220, 33] },
   },
   {
-    from: 1990, to: 1999, pace: 810, accent: '#5f9a86',
+    from: 1990, to: 1999, pace: 520, accent: '#5f9a86',
     label: '택지개발 · 하굿둑', title: '금강 하굿둑과 택지개발',
     line: '금강 하구가 민물호수로 바뀌고, 수송·나운에 새 택지가 열립니다.',
     light: { anchor: 'viewport', color: '#ffe6c8', intensity: 0.58, position: [1.15, 216, 34] },
   },
   {
-    from: 2000, to: 2014, pace: 850, accent: '#6b93b8',
+    from: 2000, to: 2014, pace: 545, accent: '#6b93b8',
     label: '새만금 방조제', title: '새만금, 바다를 가두다',
     line: '33.9km 방조제가 닫히며 401㎢ 갯벌이 땅이 됩니다. 세계에서 가장 긴 방조제입니다.',
     light: { anchor: 'viewport', color: '#e8f0ff', intensity: 0.56, position: [1.15, 210, 32] },
   },
   {
-    from: 2015, to: 2026, pace: 870, accent: '#8fb0c9',
+    from: 2015, to: 2026, pace: 560, accent: '#8fb0c9',
     label: '신도심 · 현대', title: '신도심과 현대 군산',
     line: '수송·미장으로 도시의 무게중심이 옮겨가고, 새만금이 새 무대가 됩니다.',
     light: { anchor: 'viewport', color: '#fff2df', intensity: 0.62, position: [1.05, 220, 30] },
@@ -157,18 +168,26 @@ function snapYear(y) {
   return 1905 + Math.floor((y - 1905) / 5) * 5;
 }
 
-/* 매립 레이어 스타일 — v5: 깊고 선명한 수면색 + 밝은 수변 경계선 */
-const REC_STYLE = {
-  sea: { color: '#0c3f68', opacity: 0.95, edge: '#bfe9ff', tex: '#06182a' },
-  tidal: { color: '#5b5344', opacity: 0.93, edge: '#7fd0f0', tex: '#2b2517' },
-  lake: { color: '#0c4067', opacity: 0.92, edge: '#bfe9ff', tex: '#12544a' },
+/* 매립 레이어 표면 — v7: 단색 대신 실측 물빛으로 만든 이음매 없는 텍스처.
+   색은 Esri World Imagery(군산 앞바다·새만금) 표본의 중앙값을 기준으로 만들었다.
+     sea  : 바다(#0a2631 계열)
+     flat : 새만금 안쪽 — 물이 남은 얕은 갯벌과 마른 모래톱이 섞인 muddy teal
+     tidal: 드러난 갯벌 — 회갈색 모래 + 조수 골
+     lake : 금강호 같은 담수호(밝은 모드에서만) */
+const SURF = {
+  sea:   { pat: 'tex-v7-sea',  edge: '#0d2b37', patOp: 0.97 },
+  flat:  { pat: 'tex-v7-flat', edge: '#31423b', patOp: 0.97 },
+  tidal: { pat: 'tex-v7-mud',  edge: '#5f5a4b', patOp: 0.97 },
+  lake:  { pat: 'tex-v7-sea',  edge: '#123b3b', patOp: 0.95 },
 };
+const REC_KINDS = ['tidal', 'flat', 'sea', 'lake'];
 
-/* 현재 수면(바다·금강·호수) 레이어 스타일 */
+/* 현재 수면(바다·금강·호수) 레이어 스타일 — 밝은 위성 모드에서는 위성사진 물빛을 그대로 쓰고(투명),
+   다크(벡터) 모드에서만 이 색으로 채운다. */
 const WATER = {
-  sea: '#0c4067', lake: '#0c4067',
-  edge: '#cdefff', glow: '#25a4e6',
-  edgeW: 1.5, texOpacity: 0,
+  sea: '#0b2c3a', lake: '#0e3136',
+  edge: 'rgba(150,214,236,.55)', glow: 'rgba(90,180,220,.30)',
+  edgeW: 1.2, texOpacity: 0,
 };
 
 /* 건물 자재·용도별 색 — 실제 건축 재료 톤 (쨍한 원색 금지) */
@@ -413,6 +432,12 @@ function buildInfraLabels() {
 }
 function syncLabels() {
   const z = map.getZoom();
+  // 옥탑·바닥 그림자는 확대했을 때만 보이는 크기 — 조감도(zoom<13)에서는 꺼서 재생을 가볍게 한다
+  for (const id of ['roof', 'shadow']) {
+    if (!map.getLayer(id)) continue;
+    const want = z >= 13 ? 'visible' : 'none';
+    if (map.getLayoutProperty(id, 'visibility') !== want) map.setLayoutProperty(id, 'visibility', want);
+  }
   for (const el of landmarkEls) el.style.display = z >= 13.3 ? '' : 'none';
   for (const it of infraEls) {
     it.el.style.display = (z >= 11.2 && state.year >= it.year) ? '' : 'none';
@@ -462,12 +487,11 @@ const FOG = {
   photo:   { 'range': [0.75, 12], 'color': '#c6d8e4', 'horizon-blend': 0.12, 'high-color': '#a9c2d6', 'space-color': '#2b3542', 'star-intensity': 0 },
 };
 
+/* v7 — 안개(fog)를 걷었다.
+   시대별 안개는 화면 전체를 뿌옇게 덮어 위성사진의 결을 죽였고, 재생 중 시대가 바뀔 때
+   setFog 를 다시 호출하는 과정에서 렌더러가 죽는 사례도 확인됐다(스위프트셰이더). 조명만 시대에 맞춰 바꾼다. */
 function applyMood(ch) {
   try { if (typeof map.setLight === 'function') map.setLight(ch.light); } catch (e) { /* 버전차 무시 */ }
-  try {
-    const era = eraAt(state.snap).id;
-    if (typeof map.setFog === 'function') map.setFog(FOG[era] || FOG.photo);
-  } catch (e) { /* 버전차 무시 */ }
   document.documentElement.style.setProperty('--era', ch.accent);
 }
 
@@ -537,8 +561,12 @@ function updateHud(y) {
   }
 }
 
+/* 바닥 지도 이름.
+   2014년 이전 화면은 복원 바닥(Landuse 덮개 + 옛 도로)이므로, 바탕 타일 이름을 그대로 쓰면
+   '1930년인데 실제 위성 2014-06-11'처럼 읽혀 혼란스럽다. 복원임을 그대로 밝힌다. */
 function photoLabel(snap) {
   const target = photoFor(snap);
+  if (snap < 2014) return '복원 바닥';
   if (target === 'sat-cur') return '최신 위성 2026';
   const w = WAYBACK.find((x) => `sat-wb${x.year}` === target);
   return w ? `실제 위성 ${w.date}` : '';
@@ -561,6 +589,68 @@ function setPhoto(snap) {
   for (const id of PHOTO_LAYERS) {
     if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', id === target ? 'visible' : 'none');
   }
+  setTimeout(prefetchAhead, 900);
+}
+
+/* ---------------- 과거 위성 타일 미리 받기 ---------------- */
+/* 2014년 이후로 재생이 넘어가면 Wayback 위성 타일이 그때 처음 요청되어 잠깐 회색이 비친다.
+   지금 화면에 들어올 타일을 미리 받아 브라우저 캐시에 올려 두면 시대가 바뀔 때 깜빡임이 거의 없다. */
+const prefetchStats = { asked: 0, done: 0, failed: 0, sources: [] };
+function tileUrlFor(srcId, z, x, y) {
+  if (srcId === 'sat-cur') {
+    return SAT_CUR.replace('{z}', z).replace('{y}', y).replace('{x}', x);
+  }
+  const w = WAYBACK.find((it) => `sat-wb${it.year}` === srcId);
+  return w ? wbTiles(w.id).replace('{z}', z).replace('{y}', y).replace('{x}', x) : null;
+}
+function viewTiles(z, cap) {
+  const b = map.getBounds();
+  const n = 2 ** z;
+  const lng2x = (lng) => Math.floor(((lng + 180) / 360) * n);
+  const lat2y = (lat) => {
+    const r = (lat * Math.PI) / 180;
+    return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
+  };
+  const x0 = lng2x(b.getWest()), x1 = lng2x(b.getEast());
+  const y0 = lat2y(b.getNorth()), y1 = lat2y(b.getSouth());
+  const out = [];
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push([z, x, y]);
+  if (out.length <= cap) return out;
+  // 너무 많으면 고르게 솎아 낸다
+  const step = out.length / cap;
+  const thin = [];
+  for (let i = 0; i < cap; i++) thin.push(out[Math.floor(i * step)]);
+  return thin;
+}
+function prefetchSource(srcId) {
+  if (!srcId) return;
+  const tiles = [...viewTiles(12, 10), ...viewTiles(13, 12)];
+  let i = 0,
+    active = 0;
+  prefetchStats.sources.push(srcId);
+  const pump = () => {
+    while (active < 3 && i < tiles.length) {
+      const [z, x, y] = tiles[i++];
+      const url = tileUrlFor(srcId, z, x, y);
+      if (!url) continue;
+      active += 1;
+      prefetchStats.asked += 1;
+      const img = new Image();
+      img.onload = () => { active -= 1; prefetchStats.done += 1; pump(); };
+      img.onerror = () => { active -= 1; prefetchStats.failed += 1; pump(); };
+      img.src = url;
+    }
+  };
+  pump();
+}
+let prefetched = new Set();
+function prefetchAhead() {
+  const cur = state.photo;
+  if (cur && !prefetched.has(cur)) { prefetched.add(cur); prefetchSource(cur); }
+  // 다음 시대에 쓸 위성 타일도 미리
+  const nextSnap = snapYear(state.snap) + 5;
+  const next = photoFor(Math.min(END_YEAR, nextSnap));
+  if (next && !prefetched.has(next)) { prefetched.add(next); prefetchSource(next); }
 }
 
 function applyPhotoPaint(era) {
@@ -612,7 +702,7 @@ function applyLanduse(snap) {
     }
   }
   if (map.getLayer('lu-shade')) {
-    map.setPaintProperty('lu-shade', 'fill-opacity', ['*', expr, era === 'hani' ? 0 : 0.08]);
+    map.setPaintProperty('lu-shade', 'fill-opacity', ['*', expr, era === 'hani' ? 0.06 : 0.16]);
     map.setPaintProperty('lu-shade', 'fill-color', ['match', ['%', ['get', 'dev'], 15],
       0, '#3f4a34', 5, '#48523b', 10, '#37432e', 15, '#414d37', '#3f4a34']);
   }
@@ -621,41 +711,47 @@ function applyLanduse(snap) {
   }
 }
 
-/* v5 — 수면 레이어: 시대마다 물이 얼마나 진하게 덮이는지 + 완공 전 교량·방조제 지우기 */
+/* v7 — 수면과 옛 바다·갯벌.
+   밝은(위성) 모드에서는 지금 있는 바다·금강·호수를 칠하지 않는다. 위성사진에 찍힌 물빛이 가장 사실적이기 때문이다.
+   다크(벡터) 모드에서만 수면색으로 채운다. 매립 이전 바다·갯벌은 지금은 땅이 된 자리만 남으므로
+   시대 스냅샷에 따라 표면 텍스처로 덮고, 경계는 같은 색이 번지는 페더로 부드럽게 잇는다. */
 function applyWater(era, snap) {
-  const op = era.water ?? 0.97;
+  const dark = state.mode !== 'sat';
+  const op = dark ? 0.95 : 0;
   const setP = (id, prop, v) => {
     if (!map.getLayer(id)) return;
     try { map.setPaintProperty(id, prop, v); } catch (e) { /* 무시 */ }
   };
   const st = ['coalesce', ['feature-state', 'a'], 1];
-  // 현재 바다·금강·호수
+
+  // 지금 있는 바다·금강·호수 — 위성 모드에서는 위성사진 그대로
   setP('sea-fill', 'fill-opacity', op);
   setP('sea-tex', 'fill-opacity', op * WATER.texOpacity);
   setP('wtr-fill', 'fill-opacity', op);
   setP('wtr-tex', 'fill-opacity', op * WATER.texOpacity);
-  const glowOp = 0.2 + op * 0.3;
-  const edgeOp = Math.min(1, 0.55 + op * 0.42);
+  const glowOp = dark ? 0.3 : 0;
+  const edgeOp = dark ? 0.85 : 0;
   setP('sea-glow', 'line-opacity', glowOp);
   setP('sea-edge', 'line-opacity', edgeOp);
   setP('wtr-glow', 'line-opacity', glowOp);
   setP('wtr-edge', 'line-opacity', edgeOp);
-  // 옛 바다·갯벌 (매립 전 화면)
-  setP('rec-sea', 'fill-opacity', ['*', st, op * 0.99]);
-  setP('rec-sea-tex', 'fill-opacity', ['*', st, op * WATER.texOpacity]);
-  setP('rec-tidal', 'fill-opacity', ['*', st, op * 0.96]);
-  setP('rec-tidal-tex', 'fill-opacity', ['*', st, op * 0.22]);
-  setP('rec-lake', 'fill-opacity', ['*', st, Math.min(0.85, op)]);
-  setP('rec-edge', 'line-opacity', ['*', st, edgeOp]);
-  state.edgeBase = edgeOp;
-  // 완공 전 교량·방조제가 지나는 수면 → 물로 덮어 지운다
+
+  // 옛 바다·갯벌 — 지금은 땅이 된 자리 위에 표면 텍스처로 덮는다
+  for (const k of REC_KINDS) {
+    setP(`rec-${k}`, 'fill-opacity', ['*', st, k === 'lake' && !dark ? 0 : SURF[k].patOp]);
+  }
+  setP('rec-feather', 'line-opacity', ['*', st, dark ? 0.36 : 0.45]);
+  setP('rec-shore', 'line-opacity', ['*', st, dark ? 0.2 : 0.12]);
+  state.edgeBase = dark ? 0.45 : 0.62;
+
+  // 완공 전 교량·방조제가 지나는 수면 → 같은 바다 텍스처로 덮어 지운다
   if (map.getLayer('brg-mask')) {
     try {
       map.setFilter('brg-mask', ['all', ['>', ['get', 'year'], snap], ['!=', ['get', 'name'], '새만금 방조제']]);
       map.setFilter('sm-mask', ['all', ['==', ['get', 'name'], '새만금 방조제'], ['>', ['get', 'year'], snap]]);
     } catch (e) { /* 무시 */ }
-    setP('brg-mask', 'fill-opacity', Math.max(0.9, op));
-    setP('sm-mask', 'fill-opacity', Math.max(0.9, op));
+    setP('brg-mask', 'fill-opacity', 1);
+    setP('sm-mask', 'fill-opacity', 1);
   }
 }
 
@@ -675,43 +771,40 @@ function applyRec(y, opts = {}) {
     from[id] = state.recAlpha[id] ?? targetRecAlpha(f, state.year);
     to[id] = targetRecAlpha(f, y);
   }
-  cancelAnimationFrame(state.recAnim);
+  clearTimeout(state.recAnim);
   if (opts.instant) {
     for (const id in to) { state.recAlpha[id] = to[id]; setRecState(id, to[id]); }
     return;
   }
-  const t0 = performance.now();
-  const dur = 900;
-  const tick = (t) => {
-    const p = Math.min(1, (t - t0) / dur);
+  // 한 해가 흐르는 시간(pace) 안에 끝나야 재생 중간에 반만 덮인 물이 남지 않는다.
+  // 매 프레임 대신 8단계로 나눠 그린다(저사양 기기에서 재생이 밀리지 않게).
+  const dur = clamp(state.pace * 0.85, 220, 800);
+  const steps = 8;
+  let i = 0;
+  const tick = () => {
+    i += 1;
+    const p = Math.min(1, i / steps);
     const e = easeInOutCubic(p);
     for (const id in to) {
       const a = from[id] + (to[id] - from[id]) * e;
       state.recAlpha[id] = a;
       setRecState(id, a);
     }
-    if (p < 1) state.recAnim = requestAnimationFrame(tick);
+    if (p < 1) state.recAnim = setTimeout(tick, dur / steps);
   };
-  state.recAnim = requestAnimationFrame(tick);
+  state.recAnim = setTimeout(tick, dur / steps);
 }
 function setRecState(id, a) {
   try { map.setFeatureState({ source: 'rec', id }, { a }); } catch (e) { /* 무시 */ }
 }
 
-/* 물결 — 재생 중일 때만 */
+/* 물결 — v7에서는 경계를 흔들지 않는다. 재생 중이라는 신호만 남기고 조용히 둔다. */
 let shimmerTimer = null;
 function startShimmer() {
-  if (shimmerTimer) return;
-  let t = 0;
-  shimmerTimer = setInterval(() => {
-    if (!map.getLayer('rec-edge')) return;
-    t += 0.22;
-    const base = state.edgeBase ?? 0.7;
-    const o = Math.max(0.25, base - 0.18 + Math.sin(t) * 0.14);
-    try { map.setPaintProperty('rec-edge', 'line-opacity', ['*', ['coalesce', ['feature-state', 'a'], 1], o]); } catch (e) { /* 무시 */ }
-  }, 180);
+  state.shimmerOn = true;
 }
 function stopShimmer() {
+  state.shimmerOn = false;
   if (shimmerTimer) { clearInterval(shimmerTimer); shimmerTimer = null; }
 }
 
@@ -753,24 +846,27 @@ function applyInfra(y, opts = {}) {
     from[p.id] = state.infraProg[p.id] ?? (state.year >= p.year ? 1 : 0);
     to[p.id] = y >= p.year ? 1 : 0;
   }
-  cancelAnimationFrame(state.infraAnim);
+  clearTimeout(state.infraAnim);
   if (opts.instant) {
     for (const id in to) state.infraProg[id] = to[id];
     renderInfra();
     return;
   }
   const growing = Object.keys(to).some((id) => from[id] < to[id] - 0.01);
-  const dur = growing ? 1400 : 400;
-  const t0 = performance.now();
-  const tick = (t) => {
-    const p = Math.min(1, (t - t0) / dur);
+  // 한 해 안에 자라야 한다 — 다음 해가 시작되면 이전 애니메이션은 취소되기 때문
+  const dur = growing ? clamp(state.pace * 0.85, 240, 760) : 220;
+  const steps = growing ? 6 : 1;
+  let i = 0;
+  const tick = () => {
+    i += 1;
+    const p = Math.min(1, i / steps);
     const e = easeInOutCubic(p);
     for (const id in to) state.infraProg[id] = from[id] + (to[id] - from[id]) * e;
     renderInfra();
-    if (p < 1) state.infraAnim = requestAnimationFrame(tick);
+    if (p < 1) state.infraAnim = setTimeout(tick, dur / steps);
     else if (growing) pulseInfra();
   };
-  state.infraAnim = requestAnimationFrame(tick);
+  state.infraAnim = setTimeout(tick, dur / steps);
 }
 function pulseInfra() {
   if (!map.getLayer('infra-glow')) return;
@@ -832,7 +928,7 @@ function freshFilter(lo, hi) {
   return ['all', ['>=', ['get', 'eyear'], lo], ['<=', ['get', 'eyear'], hi]];
 }
 function setYearFilters(y) {
-  cancelAnimationFrame(state.animId);
+  clearTimeout(state.animId);
   if (!map.getLayer('bld-old')) return;
   map.setFilter('bld-old', ['<', ['get', 'eyear'], y - 2]);
   if (map.getLayer('bld-fresh')) map.setFilter('bld-fresh', freshFilter(y - 2, y));
@@ -844,27 +940,32 @@ function setYearFilters(y) {
 function animateRise(prev, y) {
   if (!map.getLayer('bld-new')) { setYearFilters(y); return; }
   const lo = prev + 1;
-  cancelAnimationFrame(state.animId);
+  clearTimeout(state.animId);
   map.setFilter('bld-old', ['<', ['get', 'eyear'], prev - 2]);
   if (map.getLayer('bld-fresh')) map.setFilter('bld-fresh', freshFilter(prev - 2, prev));
   map.setFilter('bld-new', ['all', ['>=', ['get', 'eyear'], lo], ['<=', ['get', 'eyear'], y]]);
   if (map.getLayer('shadow')) map.setFilter('shadow', ['<', ['get', 'eyear'], prev - 2]);
   if (map.getLayer('roof')) map.setFilter('roof', ['<', ['get', 'eyear'], prev - 2]);
 
-  const dur = clamp(state.pace * 0.92, 170, 420);
-  const t0 = performance.now();
-  const tick = (t) => {
-    const p = Math.min(1, (t - t0) / dur);
+  /* 건물이 솟는 애니메이션.
+     예전에는 매 프레임(초당 60번) 페인트 속성을 바꿔 27,548채를 다시 그렸다 — 한 해에 20번 넘는 전체 재렌더.
+     저사양 기기에서 재생이 밀리는 원인이어서 6단계로 줄였다(눈으로는 같은 부드러움). */
+  const dur = clamp(state.pace * 0.75, 150, 380);
+  const steps = 6;
+  let i = 0;
+  const tick = () => {
+    i += 1;
+    const p = Math.min(1, i / steps);
     const e = 1 - Math.pow(1 - p, 3);
     map.setPaintProperty('bld-new', 'fill-extrusion-height',
       ['max', 0.8, ['*', ['get', 'h'], HEIGHT_SCALE * Math.max(0.001, e)]]);
     if (p < 1) {
-      state.animId = requestAnimationFrame(tick);
+      state.animId = setTimeout(tick, dur / steps);
     } else {
       setYearFilters(y);
     }
   };
-  state.animId = requestAnimationFrame(tick);
+  state.animId = setTimeout(tick, dur / steps);
 }
 
 function applyYear(year, opts = {}) {
@@ -910,7 +1011,8 @@ function setBadge() {
 function goOverview(opts = {}) {
   map.stop();
   map.easeTo({
-    center: OVERVIEW.center, zoom: OVERVIEW.zoom, pitch: OVERVIEW.pitch, bearing: OVERVIEW.bearing,
+    center: overviewView().center, zoom: overviewView().zoom,
+    pitch: overviewView().pitch, bearing: overviewView().bearing,
     duration: opts.instant ? 0 : 1200, easing: easeInOutCubic, essential: true,
   });
   syncZoneSelect('all');
@@ -1080,7 +1182,7 @@ function buildLegend() {
   }
   const extra = document.createElement('li');
   extra.className = 'legend-sea';
-  extra.innerHTML = '<span class="sw sw--sea"></span><span>바다·금강·호수<em>밝은 선이 물과 땅의 경계</em></span>';
+  extra.innerHTML = '<span class="sw sw--sea"></span><span>바다·금강·호수<em>위성사진 물빛 그대로</em></span>';
   ul.appendChild(extra);
   const extra2 = document.createElement('li');
   extra2.className = 'legend-tidal';
@@ -1116,7 +1218,7 @@ $('#btn-next').addEventListener('click', () => stepYear(1));
 $('#btn-lock').addEventListener('click', () => goOverview());
 
 $('#btn-speed').addEventListener('click', () => {
-  const cycle = [1, 2, 4];
+  const cycle = [1, 0.5, 2];
   state.speed = cycle[(cycle.indexOf(state.speed) + 1) % cycle.length];
   $('#btn-speed').textContent = `${state.speed}×`;
   $('#btn-speed').setAttribute('aria-label', `재생 속도 ${state.speed}배`);
@@ -1300,6 +1402,9 @@ function setMode(mode, opts = {}) {
     }
   }
 
+  // v7 — 위성 모드에서는 바다·호수를 칠하지 않는다(위성사진 물빛 그대로). 모드를 바꾸면 다시 계산한다.
+  applyWater(era, state.snap);
+
   $('#view-sat').classList.toggle('is-on', sat);
   $('#view-dark').classList.toggle('is-on', !sat);
   $('#view-sat').setAttribute('aria-pressed', String(sat));
@@ -1355,13 +1460,21 @@ async function addLayers() {
     });
   }
 
-  /* 매립 레이어 — 실제 바다·갯벌 사진 타일 */
-  const sea = await loadImg('img/v4_sea.png');
-  const mud = await loadImg('img/v4_mud.png');
-  if (sea) map.addImage('tex-sea', sea, { pixelRatio: 1 });
-  else map.addImage('tex-sea', makeTexture(REC_STYLE.sea.tex, 'sea'), { pixelRatio: 2 });
-  if (mud) map.addImage('tex-tidal', mud, { pixelRatio: 1 });
-  else map.addImage('tex-tidal', makeTexture(REC_STYLE.tidal.tex, 'tidal'), { pixelRatio: 2 });
+  /* v7 — 표면 텍스처: 실측 물빛(Esri 위성 표본 중앙값)으로 만든 이음매 없는 타일.
+     단색 페인트를 없애고 이 텍스처로 덮어 위성사진과 같은 결을 낸다. */
+  const seaTex = await loadImg('img/v7_sea.png');
+  const flatTex = await loadImg('img/v7_flat.png');
+  const mudTex = await loadImg('img/v7_mud.png');
+  const legacySea = await loadImg('img/v4_sea.png');
+  if (seaTex) map.addImage('tex-v7-sea', seaTex, { pixelRatio: 2.2 });
+  else map.addImage('tex-v7-sea', makeTexture('#0d2b37', 'sea'), { pixelRatio: 2 });
+  if (flatTex) map.addImage('tex-v7-flat', flatTex, { pixelRatio: 2.2 });
+  else map.addImage('tex-v7-flat', makeTexture('#2c3b35', 'tidal'), { pixelRatio: 2 });
+  if (mudTex) map.addImage('tex-v7-mud', mudTex, { pixelRatio: 2.2 });
+  else map.addImage('tex-v7-mud', makeTexture('#6f6555', 'tidal'), { pixelRatio: 2 });
+  // 다크(벡터) 모드의 수면 채우기에 쓰는 예전 타일
+  if (legacySea) map.addImage('tex-sea', legacySea, { pixelRatio: 1 });
+  else map.addImage('tex-sea', makeTexture('#0d2b37', 'sea'), { pixelRatio: 2 });
 
   map.addSource('rec', {
     type: 'geojson',
@@ -1369,65 +1482,39 @@ async function addLayers() {
     promoteId: 'id',
   });
   for (const id of Object.keys(state.recAlpha)) setRecState(id, 1);
+  const recSt = ['coalesce', ['feature-state', 'a'], 1];
+  for (const k of REC_KINDS) {
+    map.addLayer({
+      id: `rec-${k}`, type: 'fill', source: 'rec',
+      filter: ['==', ['get', 'kind'], k],
+      paint: {
+        'fill-pattern': SURF[k].pat,
+        'fill-opacity': ['*', recSt, SURF[k].patOp],
+      },
+    });
+  }
+  /* 경계 — 예전의 하늘색 테두리 선을 없애고, 같은 물빛·갯벌빛이 번지는 넓은 페더로 바꿨다.
+     그림판으로 오린 도형 같은 선이 사라지고 물과 땅이 자연스럽게 이어진다. */
   map.addLayer({
-    id: 'rec-tidal', type: 'fill', source: 'rec',
-    filter: ['==', ['get', 'kind'], 'tidal'],
+    id: 'rec-feather', type: 'line', source: 'rec',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
-      'fill-color': REC_STYLE.tidal.color,
-      'fill-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.9],
-    },
-  });
-  map.addLayer({
-    id: 'rec-tidal-tex', type: 'fill', source: 'rec',
-    filter: ['==', ['get', 'kind'], 'tidal'],
-    paint: {
-      'fill-pattern': 'tex-tidal',
-      'fill-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.28],
-    },
-  });
-  map.addLayer({
-    id: 'rec-sea', type: 'fill', source: 'rec',
-    filter: ['==', ['get', 'kind'], 'sea'],
-    paint: {
-      'fill-color': REC_STYLE.sea.color,
-      'fill-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.94],
-    },
-  });
-  map.addLayer({
-    id: 'rec-sea-tex', type: 'fill', source: 'rec',
-    filter: ['==', ['get', 'kind'], 'sea'],
-    paint: {
-      'fill-pattern': 'tex-sea',
-      'fill-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.3],
-    },
-  });
-  map.addLayer({
-    id: 'rec-lake', type: 'fill', source: 'rec',
-    filter: ['==', ['get', 'kind'], 'lake'],
-    paint: {
-      'fill-color': REC_STYLE.lake.color,
-      'fill-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], REC_STYLE.lake.opacity],
-    },
-  });
-  // 해안선 — 물과 땅이 칼같이 갈리도록 선명한 경계선 (넓은 빛무리 + 바른 선)
-  map.addLayer({
-    id: 'rec-edge-glow', type: 'line', source: 'rec',
-    paint: {
-      'line-color': ['match', ['get', 'kind'], 'sea', REC_STYLE.sea.edge,
-        'tidal', REC_STYLE.tidal.edge, 'lake', REC_STYLE.lake.edge, '#bfe9ff'],
-      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 14, 5, 17, 9],
+      // 경계 색은 종류와 상관없이 중간 톤 하나로 — 맞닿은 갯벌·바다 경계에 색 띠가 생기지 않게
+      'line-color': '#3d4a45',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 9, 5, 12, 10, 15, 17, 18, 26],
       'line-blur': 4,
-      'line-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.25],
+      'line-opacity': ['*', recSt, 0.45],
     },
   });
   map.addLayer({
-    id: 'rec-edge', type: 'line', source: 'rec',
+    id: 'rec-shore', type: 'line', source: 'rec',
     paint: {
-      'line-color': ['match', ['get', 'kind'], 'sea', REC_STYLE.sea.edge,
-        'tidal', REC_STYLE.tidal.edge, 'lake', REC_STYLE.lake.edge, '#bfe9ff'],
-      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 1.3, 17, 2.2],
-      'line-blur': 0.2,
-      'line-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.75],
+      'line-color': ['match', ['get', 'kind'],
+        'tidal', 'rgba(206,194,168,.9)', 'flat', 'rgba(176,192,182,.9)',
+        'lake', 'rgba(150,214,236,.9)', 'rgba(150,214,236,.85)'],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 14, 1.1, 17, 1.9],
+      'line-blur': 1.4,
+      'line-opacity': ['*', recSt, 0.14],
     },
   });
 
@@ -1483,19 +1570,20 @@ async function addLayers() {
     },
   });
 
-  /* v5 — 완공 연도 이전에는 교량·방조제가 지나는 수면을 물로 덮는다 (없는 다리 지우기) */
+  /* v7 — 완공 연도 이전에는 교량·방조제가 지나는 수면을 덮는다 (없는 다리 지우기).
+     단색이 아니라 옛 바다와 똑같은 텍스처로 덮으므로 주변 바다에 띠나 자국이 남지 않는다. */
   map.addSource('brg', { type: 'geojson', data: state.bridgeMasks || EMPTY_FC });
   map.addLayer({
     id: 'brg-mask', type: 'fill', source: 'brg',
     filter: ['all', ['>', ['get', 'year'], START_YEAR], ['!=', ['get', 'name'], '새만금 방조제']],
-    paint: { 'fill-color': WATER.sea, 'fill-opacity': 1 },
+    paint: { 'fill-pattern': SURF.sea.pat, 'fill-opacity': 1 },
   });
-  /* v6 — 새만금 방조제·북로 33.9km 전 구간은 바다 레이어보다 위에서 덮는다.
-     해안선 스트로크·위성사진에 찍힌 방조제까지 2010년 이전 화면에서는 실오라기 하나 남기지 않는다. */
+  /* 새만금 방조제·북로 33.9km 전 구간 — 해안선 스트로크·위성사진에 찍힌 방조제까지
+     2010년 이전 화면에서는 실오라기 하나 남기지 않는다. 주변 바다와 같은 텍스처로 덮는다. */
   map.addLayer({
     id: 'sm-mask', type: 'fill', source: 'brg',
     filter: ['all', ['==', ['get', 'name'], '새만금 방조제'], ['>', ['get', 'year'], START_YEAR]],
-    paint: { 'fill-color': WATER.sea, 'fill-opacity': 1 },
+    paint: { 'fill-pattern': SURF.sea.pat, 'fill-opacity': 1 },
   });
 
   /* 도로 — 그 해에 이미 있던 길만 */
@@ -1635,9 +1723,11 @@ async function addLayers() {
     paint: { 'line-color': '#ffffff', 'line-width': 2, 'line-opacity': 0.85 },
   });
 
-  /* v5 — 물이 도로·옛 길 위를 덮도록 레이어 순서를 올린다 (물 위로 길이 지나가 보이지 않게) */
+  /* v7 — 물·갯벌이 도로·옛 길 위를 덮도록 레이어 순서를 올린다 (물 위로 옛 길이 지나가 보이지 않게).
+     옛 갯벌·바다(rec-*)와 그 경계 페더도 함께 올려, 1930년 화면에 지금 도로가 물을 가로지르던 선을 없앤다. */
   for (const id of ['brg-mask', 'wtr-edge', 'wtr-glow', 'wtr-tex', 'wtr-fill',
-    'sea-edge', 'sea-glow', 'sea-tex', 'sea-fill', 'sm-mask']) {
+    'sea-edge', 'sea-glow', 'sea-tex', 'sea-fill', 'sm-mask',
+    'rec-lake', 'rec-sea', 'rec-flat', 'rec-tidal', 'rec-feather', 'rec-shore']) {
     if (map.getLayer(id) && map.getLayer('shadow')) map.moveLayer(id, 'shadow');
   }
 
@@ -1751,6 +1841,8 @@ async function boot() {
   };
   map.once('render', () => setTimeout(hideLoading, 200));
   setTimeout(hideLoading, 7000);
+  // v7 — 첫 화면 타일과 곧 쓰일 과거 위성 타일을 미리 받아 둔다
+  setTimeout(() => { prefetchAhead(); }, 2400);
 }
 
 /* ---------------- 첫 시네마틱 ---------------- */
@@ -1763,7 +1855,8 @@ function startCinema() {
   state.year = START_YEAR;
   applyYear(START_YEAR, { animate: false, instant: true, forceSnap: true });
   state.chapterIndex = -1;
-  map.jumpTo({ center: OVERVIEW.center, zoom: OVERVIEW.zoom, pitch: OVERVIEW.pitch, bearing: OVERVIEW.bearing });
+  map.jumpTo({ center: overviewView().center, zoom: overviewView().zoom,
+    pitch: overviewView().pitch, bearing: overviewView().bearing });
   syncZoneSelect('all');
   setTimeout(() => {
     if (!state.autoStarted) return;
@@ -1772,7 +1865,15 @@ function startCinema() {
 }
 
 /* ---------------- 검수용 읽기 훅 ---------------- */
+/* 1899→2026 재생에 걸리는 시간(1× 기준) — 검수에서 쓴다 */
+const CHAPTER_PACES = (() => {
+  let ms = 0;
+  for (let y = START_YEAR + 1; y <= END_YEAR; y++) ms += chapterAt(y).pace;
+  return [ms];
+})();
+
 window.__gunsan = {
+  CHAPTER_PACES,
   map, state, applyYear, setMode, enterChapter, startPlay, stopPlay, stepYear, goOverview, setCamLock: goOverview,
   snapYear, era: () => eraAt(state.snap).id,
   ready: () => !!(state.buildings && map.getLayer('bld-old')),
@@ -1791,6 +1892,7 @@ window.__gunsan = {
   infraVisible: () => state.infraFeatures.filter((f) => (state.infraProg[f.properties.id] || 0) > 0.5)
     .map((f) => f.properties.name),
   camera: () => ({ center: map.getCenter().toArray(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }),
+  view: () => ({ ...overviewView() }),
   photo: () => state.photo,
   maskFraction: () => {
     let n = 0;
@@ -1801,6 +1903,7 @@ window.__gunsan = {
     return n;
   },
   landuseCount: () => state.landuse.length,
+  prefetch: () => ({ ...prefetchStats, sources: [...prefetched] }),
   info: () => ({
     playing: state.playing, free: state.free, year: state.year,
     snap: state.snap, era: eraAt(state.snap).id, photo: state.photo,
