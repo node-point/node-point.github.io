@@ -767,7 +767,7 @@ function applyWater(era, snap) {
   for (const k of REC_KINDS) {
     setP(`rec-${k}`, 'fill-opacity', ['*', st, k === 'lake' && !dark ? 0 : SURF[k].patOp]);
   }
-  setP('rec-tidal-veil', 'fill-opacity', ['*', st, dark ? 0.62 : 0]);
+  setP('rec-tidal-veil', 'fill-opacity', ['*', st, dark ? 0.72 : 0]);
   setP('rec-feather', 'line-opacity', ['*', st, dark ? 0.36 : 0.45]);
   setP('rec-shore', 'line-opacity', ['*', st, dark ? 0.2 : 0.12]);
   state.edgeBase = dark ? 0.45 : 0.62;
