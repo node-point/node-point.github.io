@@ -319,8 +319,8 @@ body.ui-hidden .maplibregl-ctrl-bottom-right{opacity:.18}
   border-radius:8px;padding:5px 8px;
 }
 .pop-badge--new{color:#08131d;background:linear-gradient(135deg,#ffe6a3,#ffcf6b);border-color:transparent;font-weight:750}
-.legend-list .sw--sea{background:linear-gradient(135deg,#0c3f68,#bfe9ff);border-radius:50% 3px 50% 3px!important}
-.legend-list .sw--tidal{background:linear-gradient(135deg,#5b5344,#7fd0f0);border-radius:3px 50% 3px 50%!important}
+.legend-list .sw--sea{background:linear-gradient(135deg,#0a2631,#2f6f78);border-radius:50% 3px 50% 3px!important}
+.legend-list .sw--tidal{background:linear-gradient(135deg,#6f6555,#a08e70);border-radius:3px 50% 3px 50%!important}
 .legend-list .legend-sea em,.legend-list .legend-tidal em{display:block;font-style:normal;font-size:10px;color:var(--ink-3)}
 
 .maplibregl-ctrl-attrib{
