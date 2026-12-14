@@ -499,8 +499,8 @@ body.ui-hidden .maplibregl-ctrl-bottom-right{opacity:.18}
 }
 .hud-base b{transition:color .5s ease}
 
-#btn-lock[aria-pressed="true"]{color:#ffe0a8;background:rgba(255,206,120,.16)}
-#btn-lock[aria-pressed="true"] svg{stroke:#ffcf7d}
+#btn-lock:hover{color:#dceeff;background:rgba(140,200,255,.14)}
+#btn-lock:active svg{stroke:#9ee7ff}
 
 @media (max-width:760px){
   .hud-base{font-size:9.5px;margin-top:7px;gap:5px;padding-left:9px;max-width:100%}

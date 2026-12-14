@@ -1,5 +1,8 @@
 /* ============================================================
-   군산 3D 타임맵 v5 · 1899 — 2026
+   군산 3D 타임맵 v6 · 1899 — 2026
+   - v6: 재생 내내 카메라는 군산 전역 조감도 한 자리에 고정 (시대별 카메라 이동·드론 비행 제거)
+         1년에 0.8~1.0초로 천천히 — 지형·도로망·도시가 차오르는 변화를 차분히 본다
+         새만금 방조제·북로는 2010년 이전 화면에서 바다로 완전히 덮인다
    - v5: 옛 연도도 최근 위성사진과 같은 자연색 (세피아·흑백 필터 제거)
          바다·금강·호수 수면 레이어 + 해안선 스트로크로 물·육지 경계를 선명하게
          완공 전 교량·방조제가 지나는 수면을 물로 덮어 '없는 다리'를 지운다
@@ -16,6 +19,11 @@
 const START_YEAR = 1899;
 const END_YEAR = 2026;
 const HEIGHT_SCALE = 1.6; // 입체감을 위한 높이 과장 (데이터 안내에 명시)
+
+/* v6 — 군산 전역 고정 뷰.
+   금강 하구·원도심·외항 산단·옥구평야·새만금이 한 화면에 들어오는 광역 조감도.
+   재생 중에는 이 자리에서 카메라가 흔들리지 않는다. */
+const OVERVIEW = { center: [126.678, 35.948], zoom: 11.95, pitch: 52, bearing: 20 };
 
 /* 현재 위성 (Esri World Imagery) */
 const SAT_CUR =
@@ -35,50 +43,43 @@ const wbTiles = (id) =>
   `https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${id}/{z}/{y}/{x}`;
 
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const linear = (t) => t;
 
 /* ---------------- 시대 챕터 (카메라 · 자막) ---------------- */
 const CHAPTERS = [
   {
-    from: 1899, to: 1945, pace: 165, accent: '#c9a24a',
+    from: 1899, to: 1945, pace: 730, accent: '#c9a24a',
     label: '개항 · 일제강점기', title: '개항과 근대 항구도시',
     line: '금강 하구 갯벌 위에 항구가 열리고, 격자 골목과 붉은 벽돌 창고가 들어섭니다.',
-    cam: { center: [126.7105, 35.9882], zoom: 15.0, pitch: 60, bearing: -28 },
     light: { anchor: 'viewport', color: '#ffe0b8', intensity: 0.66, position: [1.05, 222, 30] },
   },
   {
-    from: 1946, to: 1969, pace: 175, accent: '#b08a5e',
+    from: 1946, to: 1969, pace: 770, accent: '#b08a5e',
     label: '전후 복구 · 간척', title: '전후 복구와 서부 갯벌 간척',
     line: '전쟁의 자국 위로 벽돌집이 다시 올라가고, 서쪽 갯벌이 농지로 바뀝니다.',
-    cam: { center: [126.6945, 35.9780], zoom: 14.5, pitch: 58, bearing: 8 },
     light: { anchor: 'viewport', color: '#ffe3bd', intensity: 0.58, position: [1.15, 214, 36] },
   },
   {
-    from: 1970, to: 1989, pace: 200, accent: '#c2793c',
+    from: 1970, to: 1989, pace: 810, accent: '#c2793c',
     label: '산업화 · 외항', title: '외항과 산업단지의 시대',
     line: '바다를 막아 외항을 쌓고, 소룡동에 공장이 들어섭니다. 나운동에 첫 아파트가 섭니다.',
-    cam: { center: [126.6520, 35.9645], zoom: 13.5, pitch: 57, bearing: -40 },
     light: { anchor: 'viewport', color: '#ffdcaa', intensity: 0.6, position: [1.12, 220, 33] },
   },
   {
-    from: 1990, to: 1999, pace: 290, accent: '#5f9a86',
+    from: 1990, to: 1999, pace: 850, accent: '#5f9a86',
     label: '택지개발 · 하굿둑', title: '금강 하굿둑과 택지개발',
     line: '금강 하구가 민물호수로 바뀌고, 수송·나운에 새 택지가 열립니다.',
-    cam: { center: [126.7230, 35.9680], zoom: 14.05, pitch: 57, bearing: 18 },
     light: { anchor: 'viewport', color: '#ffe6c8', intensity: 0.58, position: [1.15, 216, 34] },
   },
   {
-    from: 2000, to: 2014, pace: 300, accent: '#6b93b8',
+    from: 2000, to: 2014, pace: 890, accent: '#6b93b8',
     label: '새만금 방조제', title: '새만금, 바다를 가두다',
     line: '33.9km 방조제가 닫히며 401㎢ 갯벌이 땅이 됩니다. 세계에서 가장 긴 방조제입니다.',
-    cam: { center: [126.5150, 35.9060], zoom: 12.2, pitch: 58, bearing: -38 },
     light: { anchor: 'viewport', color: '#e8f0ff', intensity: 0.56, position: [1.15, 210, 32] },
   },
   {
-    from: 2015, to: 2026, pace: 380, accent: '#8fb0c9',
+    from: 2015, to: 2026, pace: 910, accent: '#8fb0c9',
     label: '신도심 · 현대', title: '신도심과 현대 군산',
     line: '수송·미장으로 도시의 무게중심이 옮겨가고, 새만금이 새 무대가 됩니다.',
-    cam: { center: [126.6900, 35.9650], zoom: 12.95, pitch: 56, bearing: 16 },
     light: { anchor: 'viewport', color: '#fff2df', intensity: 0.62, position: [1.05, 220, 30] },
   },
 ];
@@ -87,7 +88,6 @@ CHAPTERS.forEach((c, i) => { c.index = i; c.range = `${c.from} – ${c.to}`; });
 const FINALE = {
   index: -1, accent: '#9dbbd4', label: '2026 군산 전역', title: '지금, 2026년의 군산',
   line: '갯벌이 땅이 되고, 27,548채가 그린 군산의 시간.',
-  cam: { center: [126.7080, 35.9720], zoom: 12.55, pitch: 55, bearing: 22 },
   light: { anchor: 'viewport', color: '#ffffff', intensity: 0.58, position: [1.15, 214, 33] },
 };
 
@@ -130,7 +130,7 @@ const ERAS = [
     photo: PHOTO_PAINT,
     tint: { color: '#ffffff', opacity: 0 },
     road: { grid: '#c8bfae', minor: '#b8b0a1', major: '#d6ccb9', width: 1.15, opacity: 0.34 },
-    water: 0.8,
+    water: 0.96,
   },
   {
     id: 'photo', from: 2010, to: 2026, name: '실제 위성 + 3D',
@@ -223,7 +223,6 @@ const state = {
   snap: START_YEAR,
   playing: false,
   free: false,
-  camLock: false,       // 🔒 화면 고정
   speed: 1,
   mode: 'sat',
   eraId: null,
@@ -245,10 +244,9 @@ const state = {
   phase: 'chapter',
   uiHidden: false,
   autoStarted: false,
-  pace: 220,
+  pace: 900,
   animId: null,
   playTimer: null,
-  driftTimer: null,
   recAnim: null,
   infraAnim: null,
   lastInteract: 0,
@@ -370,10 +368,10 @@ function baseStyle() {
 const map = new maplibregl.Map({
   container: 'map',
   style: baseStyle(),
-  center: [126.7134, 35.9778],
-  zoom: 12.9,
-  pitch: 40,
-  bearing: -12,
+  center: OVERVIEW.center,
+  zoom: OVERVIEW.zoom,
+  pitch: OVERVIEW.pitch,
+  bearing: OVERVIEW.bearing,
   maxPitch: 78,
   minZoom: 9.2,
   maxZoom: 19,
@@ -473,72 +471,19 @@ function applyMood(ch) {
   document.documentElement.style.setProperty('--era', ch.accent);
 }
 
-function scheduleDrift(after) {
-  clearTimeout(state.driftTimer);
-  if (state.camLock) return;
-  state.driftTimer = setTimeout(drift, after);
-}
-function drift() {
-  state.driftTimer = null;
-  if (!state.playing || state.camLock || state.phase === 'finale') return;
-  const b = map.getBearing();
-  map.easeTo({ bearing: b + 5, duration: 7000, easing: linear, essential: true });
-  state.driftTimer = setTimeout(drift, 7000);
-}
-function flyToCam(cam, duration) {
-  if (state.camLock) return;
-  map.stop();
-  map.flyTo({
-    center: cam.center, zoom: cam.zoom, pitch: cam.pitch, bearing: cam.bearing,
-    duration, curve: 1.38, easing: easeInOutCubic, essential: true,
-  });
-}
-function droneTo(cam, duration) {
-  if (state.camLock) return;
-  if (!state.playing) { flyToCam(cam, duration); return; }
-  map.stop();
-  map.flyTo({
-    center: cam.center, zoom: cam.zoom + 0.1, pitch: Math.max(20, cam.pitch - 6),
-    bearing: cam.bearing - 14, duration, curve: 1.42, easing: easeInOutCubic, essential: true,
-  });
-  clearTimeout(state._droneTimer);
-  state._droneTimer = setTimeout(() => {
-    if (!state.playing || state.camLock) return;
-    map.easeTo({
-      zoom: cam.zoom, pitch: cam.pitch, bearing: cam.bearing + 3,
-      duration: Math.max(1600, duration * 0.7), easing: easeInOutCubic, essential: true,
-    });
-    scheduleDrift(duration + 800);
-  }, duration * 0.85);
-}
-function enterChapter(i, opts = {}) {
+/* v6 — 카메라는 움직이지 않는다.
+   예전의 시대별 드론 비행·줌인·줌아웃·회전(drift)은 모두 걷어냈고, 챕터는 자막·조명만 바다. */
+function enterChapter(i) {
   const ch = CHAPTERS[i];
   if (!ch) return;
   state.chapterIndex = i;
   state.phase = 'chapter';
   applyMood(ch);
-  clearTimeout(state.driftTimer);
-  const duration = opts.duration ?? 2600;
-  if (opts.instant || duration === 0) {
-    if (!state.camLock) map.jumpTo({ center: ch.cam.center, zoom: ch.cam.zoom, pitch: ch.cam.pitch, bearing: ch.cam.bearing });
-  } else if (state.playing && !opts.plain) {
-    droneTo(ch.cam, duration);
-  } else {
-    flyToCam(ch.cam, duration);
-  }
   updateHud(state.year);
 }
-function flyToFinale(instant = false) {
+function flyToFinale() {
   state.phase = 'finale';
-  clearTimeout(state.driftTimer);
   applyMood(FINALE);
-  if (!state.camLock) {
-    if (instant) {
-      map.jumpTo({ center: FINALE.cam.center, zoom: FINALE.cam.zoom, pitch: FINALE.cam.pitch, bearing: FINALE.cam.bearing });
-    } else {
-      droneTo(FINALE.cam, 4200);
-    }
-  }
   updateHud(state.year);
 }
 
@@ -705,8 +650,12 @@ function applyWater(era, snap) {
   state.edgeBase = edgeOp;
   // 완공 전 교량·방조제가 지나는 수면 → 물로 덮어 지운다
   if (map.getLayer('brg-mask')) {
-    try { map.setFilter('brg-mask', ['>', ['get', 'year'], snap]); } catch (e) { /* 무시 */ }
+    try {
+      map.setFilter('brg-mask', ['all', ['>', ['get', 'year'], snap], ['!=', ['get', 'name'], '새만금 방조제']]);
+      map.setFilter('sm-mask', ['all', ['==', ['get', 'name'], '새만금 방조제'], ['>', ['get', 'year'], snap]]);
+    } catch (e) { /* 무시 */ }
     setP('brg-mask', 'fill-opacity', Math.max(0.9, op));
+    setP('sm-mask', 'fill-opacity', Math.max(0.9, op));
   }
 }
 
@@ -952,34 +901,26 @@ function setBadge() {
   const el = $('#stateBadge');
   if (!el) return;
   el.classList.toggle('is-playing', state.playing);
-  const lock = state.camLock ? ' · 🔒' : '';
-  el.querySelector('span').textContent = (state.playing ? '재생 중' : '고정') + lock;
+  el.querySelector('span').textContent = state.playing ? '재생 중' : '고정';
 }
 
-/* ---------------- 화면 고정 ---------------- */
-function setCamLock(on, opts = {}) {
-  state.camLock = !!on;
-  const btn = $('#btn-lock');
-  if (btn) {
-    btn.setAttribute('aria-pressed', String(state.camLock));
-    btn.classList.toggle('is-on', state.camLock);
-    btn.setAttribute('aria-label', state.camLock ? '화면 고정 켜짐 — 카메라는 이 자리' : '화면 고정 꺼짐 — 시대별 카메라 이동');
-    btn.title = state.camLock ? '화면 고정 켜짐' : '화면 고정 꺼짐';
-    btn.querySelector('.ico-lock').style.display = state.camLock ? '' : 'none';
-    btn.querySelector('.ico-unlock').style.display = state.camLock ? 'none' : '';
-  }
-  if (state.camLock) {
-    clearTimeout(state.driftTimer);
-    clearTimeout(state._droneTimer);
-  }
-  setBadge();
+/* ---------------- 전역 고정 뷰 ---------------- */
+/* v6 — 카메라는 재생 내내 군산 전역 조감도 한 자리에 머문다.
+   상단 버튼·L 키는 언제든 그 전역 뷰로 되돌리는 역할만 한다. */
+function goOverview(opts = {}) {
+  map.stop();
+  map.easeTo({
+    center: OVERVIEW.center, zoom: OVERVIEW.zoom, pitch: OVERVIEW.pitch, bearing: OVERVIEW.bearing,
+    duration: opts.instant ? 0 : 1200, easing: easeInOutCubic, essential: true,
+  });
+  syncZoneSelect('all');
   if (opts.silent) return;
-  toast(state.camLock
-    ? '🔒 화면 고정 · 재생해도 카메라는 이 자리에 있습니다'
-    : '🔓 화면 고정 해제 · 시대별 카메라 이동을 다시 따라갑니다', 2400);
+  toast('군산 전역 · 이 자리에서 시대만 바뀝니다', 2200);
 }
-function lockFromUser() {
-  if (!state.camLock) setCamLock(true, { silent: true });
+/** 지역 선택 칸을 지금 보고 있는 지역과 맞춘다 */
+function syncZoneSelect(zone) {
+  const sel = $('#zoneSelect');
+  if (sel && sel.value !== zone) sel.value = zone;
 }
 
 /* ---------------- 재생 ---------------- */
@@ -1003,9 +944,17 @@ function startPlay(opts = {}) {
   state.playing = true;
   setPlayBtn();
   startShimmer();
-  if (state.phase !== 'finale' && !state.camLock) enterChapter(chapterAt(state.year).index, { duration: opts.duration ?? 2400 });
+  if (state.phase !== 'finale') enterChapter(chapterAt(state.year).index);
   clearTimeout(state.playTimer);
-  state.playTimer = setTimeout(() => stepPlay(gen), 420);
+  state.nextAt = null;
+  state.playTimer = setTimeout(() => stepPlay(gen), 700);
+}
+/* 다음 해를 '지금부터 ms 뒤'가 아니라 '예정 시각'에 맞춘다.
+   해마다 건물이 솟고 타일이 바뀌며 생기는 지연이 누적되지 않아, 실제로도 1년에 0.8~1.0초가 된다. */
+function scheduleNext(gen, ms) {
+  state.nextAt = (state.nextAt || performance.now()) + ms;
+  const wait = Math.max(30, state.nextAt - performance.now());
+  state.playTimer = setTimeout(() => stepPlay(gen), wait);
 }
 function stepPlay(gen) {
   if (!state.playing || gen !== playGen) return;
@@ -1021,25 +970,24 @@ function stepPlay(gen) {
       if (!state.playing || gen !== playGen) return;
       stopPlay();
       toast('127년 재생 완료 · ↺ 또는 칩으로 다시 보기', 3400);
-    }, 3600);
+    }, 4200);
     return;
   }
-  if (!state.camLock && ch.index !== state.chapterIndex) enterChapter(ch.index);
+  if (ch.index !== state.chapterIndex) enterChapter(ch.index);
   applyYear(next, { animate: true });
-  state.playTimer = setTimeout(() => stepPlay(gen), ch.pace / state.speed);
+  scheduleNext(gen, ch.pace / state.speed);
 }
 function stopPlay() {
   playGen += 1;
   state.playing = false;
+  state.nextAt = null;
   clearTimeout(state.playTimer);
-  clearTimeout(state.driftTimer);
-  clearTimeout(state._droneTimer);
   stopShimmer();
   setPlayBtn();
 }
 function finishPlay() {
   stopPlay();
-  if (state.phase !== 'finale') flyToFinale(false);
+  if (state.phase !== 'finale') flyToFinale();
 }
 function restartPlay() {
   stopPlay();
@@ -1050,7 +998,8 @@ function restartPlay() {
   applyYear(START_YEAR, { animate: false, instant: true });
   state.chapterIndex = chapterAt(START_YEAR).index;
   applyMood(CHAPTERS[0]);
-  startPlay({ duration: 2800 });
+  goOverview({ silent: true });
+  startPlay();
 }
 
 /* ---------------- 연도 이동 · 고정 ---------------- */
@@ -1067,15 +1016,7 @@ function stepYear(delta) {
   applyYear(state.year + delta, { animate: delta > 0 });
 }
 
-/* 지도 조작 — 재생은 멈추지 않고 카메라만 고정된다 */
-let interacting = false;
-map.on('dragstart', (e) => {
-  if (state.playing) lockFromUser();
-});
-map.on('wheel', () => { if (state.playing) lockFromUser(); });
-map.on('zoomstart', (e) => { if (state.playing && e.originalEvent) lockFromUser(); });
-map.on('rotatestart', (e) => { if (state.playing && e.originalEvent) lockFromUser(); });
-map.on('pitchstart', (e) => { if (state.playing && e.originalEvent) lockFromUser(); });
+/* 지도 조작 — 재생은 멈추지 않는다 (카메라를 옮겨도 연도는 계속 흐른다) */
 map.on('zoom', syncLabels);
 
 /* ---------------- 팝업 ---------------- */
@@ -1172,7 +1113,7 @@ $('#btn-play').addEventListener('click', () => {
 $('#btn-restart').addEventListener('click', restartPlay);
 $('#btn-prev').addEventListener('click', () => stepYear(-1));
 $('#btn-next').addEventListener('click', () => stepYear(1));
-$('#btn-lock').addEventListener('click', () => setCamLock(!state.camLock));
+$('#btn-lock').addEventListener('click', () => goOverview());
 
 $('#btn-speed').addEventListener('click', () => {
   const cycle = [1, 2, 4];
@@ -1182,6 +1123,7 @@ $('#btn-speed').addEventListener('click', () => {
   if (state.playing) {
     const gen = playGen;
     clearTimeout(state.playTimer);
+    state.nextAt = null;
     state.playTimer = setTimeout(() => stepPlay(gen), 60);
   }
 });
@@ -1194,10 +1136,10 @@ $('#chips').addEventListener('click', (ev) => {
   state.phase = 'chapter';
   if (y >= END_YEAR) {
     applyYear(END_YEAR);
-    flyToFinale(false);
+    flyToFinale();
   } else {
     applyYear(y);
-    enterChapter(chapterAt(y).index, { duration: 2000, plain: true });
+    enterChapter(chapterAt(y).index);
   }
   toast(`${y}년 · 고정`, 1500);
 });
@@ -1216,16 +1158,13 @@ $('#zoneSelect').addEventListener('change', (ev) => {
   const v = ZONE_VIEWS[z];
   if (!v) return;
   state.phase = 'chapter';
-  clearTimeout(state.driftTimer);
-  clearTimeout(state._droneTimer);
   map.stop();
   map.easeTo({
     center: v.center, zoom: v.zoom, pitch: v.pitch, bearing: v.bearing,
     duration: 1900, easing: easeInOutCubic, essential: true,
   });
-  // 지역을 고르면 그 지역 변화만 계속 보도록 화면 고정을 자동으로 켠다
-  setCamLock(true, { silent: true });
-  toast(`${v.label} · 🔒 화면 고정 자동 켜짐`, 2600);
+  // 지역을 고른 뒤에도 카메라는 그 자리에 머문다 — 재생 중이면 연도는 계속 흐른다
+  toast(`${v.label} · 이 자리에서 시대만 바뀝니다`, 2600);
   if (!state.playing) {
     const gen = ++playGen;
     state.playing = true;
@@ -1302,7 +1241,7 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === 'd' || e.key === 'D') {
     setMode('dark');
   } else if (e.key === 'l' || e.key === 'L') {
-    setCamLock(!state.camLock);
+    goOverview();
   } else if (e.key === 'h' || e.key === 'H') {
     setUiHidden(!state.uiHidden);
   }
@@ -1548,7 +1487,14 @@ async function addLayers() {
   map.addSource('brg', { type: 'geojson', data: state.bridgeMasks || EMPTY_FC });
   map.addLayer({
     id: 'brg-mask', type: 'fill', source: 'brg',
-    filter: ['>', ['get', 'year'], START_YEAR],
+    filter: ['all', ['>', ['get', 'year'], START_YEAR], ['!=', ['get', 'name'], '새만금 방조제']],
+    paint: { 'fill-color': WATER.sea, 'fill-opacity': 1 },
+  });
+  /* v6 — 새만금 방조제·북로 33.9km 전 구간은 바다 레이어보다 위에서 덮는다.
+     해안선 스트로크·위성사진에 찍힌 방조제까지 2010년 이전 화면에서는 실오라기 하나 남기지 않는다. */
+  map.addLayer({
+    id: 'sm-mask', type: 'fill', source: 'brg',
+    filter: ['all', ['==', ['get', 'name'], '새만금 방조제'], ['>', ['get', 'year'], START_YEAR]],
     paint: { 'fill-color': WATER.sea, 'fill-opacity': 1 },
   });
 
@@ -1691,7 +1637,7 @@ async function addLayers() {
 
   /* v5 — 물이 도로·옛 길 위를 덮도록 레이어 순서를 올린다 (물 위로 길이 지나가 보이지 않게) */
   for (const id of ['brg-mask', 'wtr-edge', 'wtr-glow', 'wtr-tex', 'wtr-fill',
-    'sea-edge', 'sea-glow', 'sea-tex', 'sea-fill']) {
+    'sea-edge', 'sea-glow', 'sea-tex', 'sea-fill', 'sm-mask']) {
     if (map.getLayer(id) && map.getLayer('shadow')) map.moveLayer(id, 'shadow');
   }
 
@@ -1794,7 +1740,6 @@ async function boot() {
   buildInfraLabels();
   applyMood(CHAPTERS[0]);
   updateHud(START_YEAR);
-  setCamLock(false, { silent: true });
   setBadge();
 
   const hideLoading = () => {
@@ -1818,16 +1763,17 @@ function startCinema() {
   state.year = START_YEAR;
   applyYear(START_YEAR, { animate: false, instant: true, forceSnap: true });
   state.chapterIndex = -1;
-  if (!state.camLock) map.jumpTo({ center: [126.7130, 35.9860], zoom: 13.6, pitch: 45, bearing: -18 });
+  map.jumpTo({ center: OVERVIEW.center, zoom: OVERVIEW.zoom, pitch: OVERVIEW.pitch, bearing: OVERVIEW.bearing });
+  syncZoneSelect('all');
   setTimeout(() => {
     if (!state.autoStarted) return;
-    startPlay({ duration: 4400 });
-  }, 420);
+    startPlay();
+  }, 600);
 }
 
 /* ---------------- 검수용 읽기 훅 ---------------- */
 window.__gunsan = {
-  map, state, applyYear, setMode, enterChapter, startPlay, stopPlay, stepYear, setCamLock,
+  map, state, applyYear, setMode, enterChapter, startPlay, stopPlay, stepYear, goOverview, setCamLock: goOverview,
   snapYear, era: () => eraAt(state.snap).id,
   ready: () => !!(state.buildings && map.getLayer('bld-old')),
   buildingCount: () => (state.buildings ? state.buildings.features.length : 0),
@@ -1856,20 +1802,20 @@ window.__gunsan = {
   },
   landuseCount: () => state.landuse.length,
   info: () => ({
-    playing: state.playing, free: state.free, camLock: state.camLock, year: state.year,
+    playing: state.playing, free: state.free, year: state.year,
     snap: state.snap, era: eraAt(state.snap).id, photo: state.photo,
     chapter: state.chapterIndex, phase: state.phase, autoStarted: state.autoStarted,
     mode: state.mode, speed: state.speed, playGen,
     recVisible: Object.keys(window.__gunsan.recVisible()).length,
     mask: window.__gunsan.maskFraction(),
   }),
-  showFinale: (mode = 'sat', instant = true) => {
+  showFinale: (mode = 'sat') => {
     stopPlay();
     state.free = true;
     state.phase = 'finale';
     state.year = END_YEAR;
     setMode(mode, { silent: true });
-    flyToFinale(instant);
+    flyToFinale();
     applyYear(END_YEAR, { animate: false, instant: true, forceSnap: true });
   },
 };
