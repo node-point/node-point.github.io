@@ -767,6 +767,7 @@ function applyWater(era, snap) {
   for (const k of REC_KINDS) {
     setP(`rec-${k}`, 'fill-opacity', ['*', st, k === 'lake' && !dark ? 0 : SURF[k].patOp]);
   }
+  setP('rec-tidal-veil', 'fill-opacity', ['*', st, dark ? 0.62 : 0]);
   setP('rec-feather', 'line-opacity', ['*', st, dark ? 0.36 : 0.45]);
   setP('rec-shore', 'line-opacity', ['*', st, dark ? 0.2 : 0.12]);
   state.edgeBase = dark ? 0.45 : 0.62;
@@ -1534,6 +1535,13 @@ async function addLayers() {
       },
     });
   }
+  /* v7.1 — 갯벌 타일이 밝은 모래색이라 다크(벡터) 보기에서는 혼자 밝게 뜬다.
+     다크 모드에서만 갯벌 자리에 어두운 막을 덮어 주변 수면과 같은 톤으로 가라앉힌다. */
+  map.addLayer({
+    id: 'rec-tidal-veil', type: 'fill', source: 'rec',
+    filter: ['==', ['get', 'kind'], 'tidal'],
+    paint: { 'fill-color': '#16282b', 'fill-opacity': 0 },
+  });
   /* 경계 — 예전의 하늘색 테두리 선을 없애고, 같은 물빛·갯벌빛이 번지는 넓은 페더로 바꿨다.
      그림판으로 오린 도형 같은 선이 사라지고 물과 땅이 자연스럽게 이어진다. */
   map.addLayer({
@@ -1794,7 +1802,7 @@ async function addLayers() {
   for (const id of ['brg-mask', 'brg-river-fill', 'brg-river-tex', 'brg-river-feather',
     'wtr-edge', 'wtr-glow', 'wtr-tex', 'wtr-fill',
     'sea-edge', 'sea-glow', 'sea-tex', 'sea-fill', 'sm-mask',
-    'rec-lake', 'rec-sea', 'rec-flat', 'rec-tidal', 'rec-feather', 'rec-shore']) {
+    'rec-lake', 'rec-sea', 'rec-flat', 'rec-tidal', 'rec-tidal-veil', 'rec-feather', 'rec-shore']) {
     if (map.getLayer(id) && map.getLayer('shadow')) map.moveLayer(id, 'shadow');
   }
 
