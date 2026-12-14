@@ -1,5 +1,8 @@
 /* ============================================================
-   군산 3D 타임맵 v7 · 1899 — 2026
+   군산 3D 타임맵 v7.1 · 1899 — 2026
+   - v7.1: 금강을 가로지르는 다리 2곳(동백대교·금강 하굿둑)의 덮개를 바다색에서 '금강 물빛'으로 바꿨다.
+     실제 위성사진에서 잰 물빛 타일(#597294)과 넓은 페더로 덮어, 강물 위 검은 막대기처럼 보이던 자국을 지웠다.
+     드러난 갯벌(미성평야 등)도 실제 갯벌 표본 톤의 밝은 회갈색 모래 타일로 바꿨다.
    - v7: '덮개'를 걷어냈다.
      · 실제 위성사진 위에 단색(#0c4067 바다 · #5b5344 갯벌)을 칠하던 방식을 없앴다.
        지금 있는 바다·호수는 위성사진 물빛을 그대로 보여주고, 옛 바다·갯벌은
@@ -177,10 +180,28 @@ function snapYear(y) {
 const SURF = {
   sea:   { pat: 'tex-v7-sea',  edge: '#0d2b37', patOp: 0.97 },
   flat:  { pat: 'tex-v7-flat', edge: '#31423b', patOp: 0.97 },
-  tidal: { pat: 'tex-v7-mud',  edge: '#5f5a4b', patOp: 0.97 },
+  /* v7.1 — 드러난 갯벌: 실제 갯벌(군산 옥도면 선유도 앞) 표본 톤으로 만든 회갈색 모래 타일.
+     짙고 칙칙한 갈색 단색 덩어리로 보이던 것을 밝은 모래·회갈색 질감으로 바꿨다. */
+  tidal: { pat: 'tex-v7-tidal', edge: '#6f6b5b', patOp: 0.95 },
   lake:  { pat: 'tex-v7-sea',  edge: '#123b3b', patOp: 0.95 },
 };
 const REC_KINDS = ['tidal', 'flat', 'sea', 'lake'];
+
+/* v7.1 — 금강을 가로지르는 다리 2곳(동백대교·금강 하굿둑)은 바다색이 아니라 금강 물빛으로 덮는다.
+   이 두 곳의 마스크가 깊은 바다색(#0a2631)이라 옅은 청회색 강물 위에 검은 막대기처럼 튀던 것을,
+   마스크가 놓인 자리의 강물 픽셀을 직접 재서 맞춘 물빛으로 바꾸고 경계를 넓게 번지게 했다.
+   (마스크를 켠 화면과 끈 화면의 같은 픽셀을 비교해 차이 2~3단계 이내로 맞춘 값) */
+const RIVER = {
+  pat: 'tex-v7-river',
+  color: '#597294',
+  // 마스크마다 주변 금강 물빛이 조금 다르므로 그 자리 물빛을 따로 쓴다
+  byName: ['match', ['get', 'name'],
+    '동백대교', '#4E6C92',
+    '금강 하굿둑', '#4C5E89',
+    '#597294'],
+};
+const RIVER_BRIDGES = ['동백대교', '금강 하굿둑'];
+const isRiverBridge = ['in', ['get', 'name'], ['literal', RIVER_BRIDGES]];
 
 /* 현재 수면(바다·금강·호수) 레이어 스타일 — 밝은 위성 모드에서는 위성사진 물빛을 그대로 쓰고(투명),
    다크(벡터) 모드에서만 이 색으로 채운다. */
@@ -753,11 +774,19 @@ function applyWater(era, snap) {
   // 완공 전 교량·방조제가 지나는 수면 → 같은 바다 텍스처로 덮어 지운다
   if (map.getLayer('brg-mask')) {
     try {
-      map.setFilter('brg-mask', ['all', ['>', ['get', 'year'], snap], ['!=', ['get', 'name'], '새만금 방조제']]);
+      map.setFilter('brg-mask', ['all', ['>', ['get', 'year'], snap],
+        ['!=', ['get', 'name'], '새만금 방조제'], ['!', isRiverBridge]]);
       map.setFilter('sm-mask', ['all', ['==', ['get', 'name'], '새만금 방조제'], ['>', ['get', 'year'], snap]]);
+      map.setFilter('brg-river-fill', ['all', ['>', ['get', 'year'], snap], isRiverBridge]);
+      map.setFilter('brg-river-tex', ['all', ['>', ['get', 'year'], snap], isRiverBridge]);
+      map.setFilter('brg-river-feather', ['all', ['>', ['get', 'year'], snap], isRiverBridge]);
     } catch (e) { /* 무시 */ }
     setP('brg-mask', 'fill-opacity', 1);
     setP('sm-mask', 'fill-opacity', 1);
+    // v7.1 — 금강 교량 마스크는 위성 모드에서만 쓴다(다크 모드에는 위성사진이 없어 지울 것이 없다)
+    setP('brg-river-fill', 'fill-opacity', dark ? 0 : 1);
+    setP('brg-river-tex', 'fill-opacity', dark ? 0 : 0.10);
+    setP('brg-river-feather', 'line-opacity', dark ? 0 : 0.45);
   }
 }
 
@@ -1471,6 +1500,8 @@ async function addLayers() {
   const seaTex = await loadImg('img/v7_sea.png');
   const flatTex = await loadImg('img/v7_flat.png');
   const mudTex = await loadImg('img/v7_mud.png');
+  const riverTex = await loadImg('img/v7_river.png');
+  const tidalTex = await loadImg('img/v7_tidal.png');
   const legacySea = await loadImg('img/v4_sea.png');
   if (seaTex) map.addImage('tex-v7-sea', seaTex, { pixelRatio: 2.2 });
   else map.addImage('tex-v7-sea', makeTexture('#0d2b37', 'sea'), { pixelRatio: 2 });
@@ -1478,6 +1509,10 @@ async function addLayers() {
   else map.addImage('tex-v7-flat', makeTexture('#2c3b35', 'tidal'), { pixelRatio: 2 });
   if (mudTex) map.addImage('tex-v7-mud', mudTex, { pixelRatio: 2.2 });
   else map.addImage('tex-v7-mud', makeTexture('#6f6555', 'tidal'), { pixelRatio: 2 });
+  if (riverTex) map.addImage('tex-v7-river', riverTex, { pixelRatio: 2.2 });
+  else map.addImage('tex-v7-river', makeTexture(RIVER.color, 'sea'), { pixelRatio: 2 });
+  if (tidalTex) map.addImage('tex-v7-tidal', tidalTex, { pixelRatio: 3.4 });
+  else map.addImage('tex-v7-tidal', makeTexture('#8c8878', 'tidal'), { pixelRatio: 2 });
   // 다크(벡터) 모드의 수면 채우기에 쓰는 예전 타일
   if (legacySea) map.addImage('tex-sea', legacySea, { pixelRatio: 1 });
   else map.addImage('tex-sea', makeTexture('#0d2b37', 'sea'), { pixelRatio: 2 });
@@ -1506,7 +1541,8 @@ async function addLayers() {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
       // 경계 색은 종류와 상관없이 중간 톤 하나로 — 맞닿은 갯벌·바다 경계에 색 띠가 생기지 않게
-      'line-color': '#3d4a45',
+      'line-color': ['match', ['get', 'kind'],
+        'tidal', '#6f6b5b', '#3d4a45'],
       'line-width': ['interpolate', ['linear'], ['zoom'], 9, 5, 12, 10, 15, 17, 18, 26],
       'line-blur': 4,
       'line-opacity': ['*', recSt, 0.45],
@@ -1581,8 +1617,32 @@ async function addLayers() {
   map.addSource('brg', { type: 'geojson', data: state.bridgeMasks || EMPTY_FC });
   map.addLayer({
     id: 'brg-mask', type: 'fill', source: 'brg',
-    filter: ['all', ['>', ['get', 'year'], START_YEAR], ['!=', ['get', 'name'], '새만금 방조제']],
+    filter: ['all', ['>', ['get', 'year'], START_YEAR],
+      ['!=', ['get', 'name'], '새만금 방조제'], ['!', isRiverBridge]],
     paint: { 'fill-pattern': SURF.sea.pat, 'fill-opacity': 1 },
+  });
+  /* v7.1 — 금강 위 교량 2곳은 바다 텍스처 대신 그 자리 금강 물빛으로 덮고,
+     경계는 같은 물빛이 번지는 페더(line-blur)로 부드럽게 잇는다. */
+  map.addLayer({
+    id: 'brg-river-fill', type: 'fill', source: 'brg',
+    filter: ['all', ['>', ['get', 'year'], START_YEAR], isRiverBridge],
+    paint: { 'fill-color': RIVER.byName, 'fill-opacity': 1 },
+  });
+  map.addLayer({
+    id: 'brg-river-tex', type: 'fill', source: 'brg',
+    filter: ['all', ['>', ['get', 'year'], START_YEAR], isRiverBridge],
+    paint: { 'fill-pattern': RIVER.pat, 'fill-opacity': 0.10 },
+  });
+  map.addLayer({
+    id: 'brg-river-feather', type: 'line', source: 'brg',
+    filter: ['all', ['>', ['get', 'year'], START_YEAR], isRiverBridge],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': RIVER.byName,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 13, 2.4, 16, 5],
+      'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 13, 2.2, 16, 4],
+      'line-opacity': 0.45,
+    },
   });
   /* 새만금 방조제·북로 33.9km 전 구간 — 해안선 스트로크·위성사진에 찍힌 방조제까지
      2010년 이전 화면에서는 실오라기 하나 남기지 않는다. 주변 바다와 같은 텍스처로 덮는다. */
@@ -1731,7 +1791,8 @@ async function addLayers() {
 
   /* v7 — 물·갯벌이 도로·옛 길 위를 덮도록 레이어 순서를 올린다 (물 위로 옛 길이 지나가 보이지 않게).
      옛 갯벌·바다(rec-*)와 그 경계 페더도 함께 올려, 1930년 화면에 지금 도로가 물을 가로지르던 선을 없앤다. */
-  for (const id of ['brg-mask', 'wtr-edge', 'wtr-glow', 'wtr-tex', 'wtr-fill',
+  for (const id of ['brg-mask', 'brg-river-fill', 'brg-river-tex', 'brg-river-feather',
+    'wtr-edge', 'wtr-glow', 'wtr-tex', 'wtr-fill',
     'sea-edge', 'sea-glow', 'sea-tex', 'sea-fill', 'sm-mask',
     'rec-lake', 'rec-sea', 'rec-flat', 'rec-tidal', 'rec-feather', 'rec-shore']) {
     if (map.getLayer(id) && map.getLayer('shadow')) map.moveLayer(id, 'shadow');

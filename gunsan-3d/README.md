@@ -1,4 +1,4 @@
-# 군산 3D 타임맵 v7 · 1899—2026
+# 군산 3D 타임맵 v7.1 · 1899—2026
 
 군산시 실제 건물 27,548채(OpenStreetMap)와 **현재·과거 위성 실사**, 5년 주기로 바뀌는
 **시대별 바닥 지도**를 3D로 겹쳐, 1899년 개항부터 2026년까지 **바다가 땅이 되어온 127년**을
@@ -7,6 +7,13 @@
 - 라이브: https://node-point.github.io/gunsan-3d/
 - 이전 버전(v6): https://node-point.github.io/gunsan-3d/v6/ · (v5): /gunsan-3d/v5/ · (v4): /gunsan-3d/v4/ · (v3): /gunsan-3d/v3/ · (v2): /gunsan-3d/v2/
 - 단독실행 파일: `downloads/군산_3D_타임맵_단독실행.html` (더블클릭, 위성 타일만 인터넷 필요)
+
+## v7.1에서 새로 바뀐 것 (2026-12-14, 옥에 티 2가지 정밀 보정)
+
+| 항목 | 내용 |
+|---|---|
+| **금강 위 다리 마스크 물빛 맞춤** | 동백대교·금강 하굿둑을 완공 전 화면에서 덮던 마스크가 깊은 바다색(`#0a2631`)이라, 옅은 청회색 금강 위에 **검은 막대기 2개**로 튀었다. 두 마스크를 바다색 무리에서 떼어(`brg-river-*` 레이어) **마스크가 놓인 자리의 금강 물 픽셀을 직접 재서** 맞춘 물빛(동백대교 `#4E6C92` · 금강 하굿둑 `#4C5E89`)으로 칠하고, 경계는 같은 물빛이 번지는 페더(`line-blur` 1.4~4px)로 이었다. 마스크를 켠 화면과 끈 화면의 같은 픽셀 차이 **2~3단계** — 1930·1975년 화면에서 막대기 0건. 표면 타일은 `img/v7_river.png`(금강 물 판본, 생성기 `scripts/build_v71_textures.py`). |
+| **갯벌 덩어리 톤 자연화** | 1930년 미성평야 갯벌이 짙고 칙칙한 갈색 단색 덩어리였다. 드러난 갯벌 표면을 **군산시 옥도면 선유도 앞 실제 갯벌(현재 위성)** 표본에서 잰 톤(`#7E8173`)으로 만든 밝은 회갈색 모래 타일(`img/v7_tidal.png`)로 바꾸고, 조수 골·모래 능선·마른/젖은 덩어리를 넣어 큰 면이 밋밋하지 않게 했다. 경계 페더 색도 갯벌 톤으로 맞췄다. |
 
 ## v7에서 새로 생긴 것 (2026-12-14, 유저 관점 전면 개선)
 
@@ -73,6 +80,8 @@ data/gunsan_infra.geojson      시대 인프라 6개
 img/v4_field*.png              실제 논밭 항공사진 타일 3종 (현대 시가지 덮개)
 img/v4_paper.png, v4_grain.png 한지 섬유·필름 그레인
 img/sea_tile.png, mud_tile.png 바다·갯벌 표면 타일
+img/v7_sea.png, v7_flat.png, v7_mud.png  v7 표면 타일 (실측 물빛·갯벌톤)
+img/v7_river.png, v7_tidal.png  v7.1 금강 물빛·갯벌 질감 타일 (scripts/build_v71_textures.py)
 vendor/                        MapLibre GL JS 4.7.1
 scripts/                       데이터·빌드 스크립트
 qa/                            검수 스크립트와 스크린샷
@@ -86,6 +95,8 @@ python3 scripts/build_roof_colors.py   # 건물 자리 위성색 → rc (지붕�
 python3 scripts/make_v4_textures.py    # 논밭·한지·그레인 타일 (Esri 위성에서 추출)
 python3 scripts/build_v6_saemangeum.py # 새만금 길 era(2010) 수정 + 방조제 넓은 물마스크
 python3 scripts/build_v6_sea_extend.py # 수면 폴리곤 잘린 가장자리 확장 (이음매 제거)
+python3 scripts/build_v7_textures.py   # v7 바다·갯벌 표면 타일 (Esri 위성 표본 톤)
+python3 scripts/build_v71_textures.py  # v7.1 금강 물빛·갯벌 질감 타일 (위성 픽셀 실측)
 python3 scripts/build_standalone.py    # 단독실행 HTML 빌드
 ```
 

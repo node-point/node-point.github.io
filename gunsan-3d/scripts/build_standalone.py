@@ -40,6 +40,8 @@ IMG_FILES = [
     "img/v7_sea.png",
     "img/v7_flat.png",
     "img/v7_mud.png",
+    "img/v7_river.png",
+    "img/v7_tidal.png",
     "img/v4_sea.png",
     "img/v4_mud.png",
     "img/v4_field.png",
