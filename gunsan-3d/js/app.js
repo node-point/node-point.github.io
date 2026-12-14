@@ -98,8 +98,8 @@ const ERAS = [
     accent: '#c9a24a',
     grade: 'grayscale(0.55) sepia(0.5) contrast(1.2) brightness(0.94)',
     paper: 0.18, grain: 0.14, vig: 0.26,
-    photo: { sat: 0.04, con: 0.18, bmin: 0.02, bmax: 0.78, hue: 18 },
-    tint: { color: '#4a3722', opacity: 0.2 },
+    photo: { sat: 0.04, con: 0.16, bmin: 0.04, bmax: 0.9, hue: 18 },
+    tint: { color: '#4a3722', opacity: 0.1 },
     road: { grid: '#3b2f1e', minor: '#4a3c28', major: '#5a4931', width: 0.85, opacity: 0.62 },
     water: 0.9,
   },
@@ -152,8 +152,8 @@ function snapYear(y) {
 
 /* 매립 레이어 스타일 */
 const REC_STYLE = {
-  sea: { color: '#0b2a3d', opacity: 0.92, edge: '#4d9ad0', tex: '#06182a' },
-  tidal: { color: '#4a4130', opacity: 0.84, edge: '#b09a62', tex: '#2b2517' },
+  sea: { color: '#1d3648', opacity: 0.94, edge: '#4d9ad0', tex: '#06182a' },
+  tidal: { color: '#544a37', opacity: 0.9, edge: '#b09a62', tex: '#2b2517' },
   lake: { color: '#1d5a50', opacity: 0.36, edge: '#3fae97', tex: '#12544a' },
 };
 
@@ -625,7 +625,7 @@ function luAlphaAt(dev, snap) {
   return clamp((dev - snap) / 8, 0, 1);
 }
 function applyLanduse(snap) {
-  const peak = 0.86;
+  const peak = 0.84;
   const era = eraAt(snap).id;
   // 한지·고지도 시대: 근대 시가지 핵심(당시 읍성·항구)만 사진으로 남기고 나머지는 논밭으로 덮는다
   // 이후 시대: 그 땅이 시가지가 된 해(dev)를 지나면 서서히 걷힌다
@@ -648,12 +648,12 @@ function applyLanduse(snap) {
     }
   }
   if (map.getLayer('lu-shade')) {
-    map.setPaintProperty('lu-shade', 'fill-opacity', ['*', expr, era === 'hani' ? 0.12 : 0.18]);
+    map.setPaintProperty('lu-shade', 'fill-opacity', ['*', expr, era === 'hani' ? 0 : 0.16]);
     map.setPaintProperty('lu-shade', 'fill-color', ['match', ['%', ['get', 'dev'], 15],
       0, '#3f4a34', 5, '#48523b', 10, '#37432e', 15, '#414d37', '#3f4a34']);
   }
   if (map.getLayer('core-veil')) {
-    map.setPaintProperty('core-veil', 'fill-opacity', era === 'hani' ? 0.42 : 0);
+    map.setPaintProperty('core-veil', 'fill-opacity', era === 'hani' ? 0.3 : 0);
   }
 }
 
@@ -1375,16 +1375,32 @@ async function addLayers() {
     id: 'rec-tidal', type: 'fill', source: 'rec',
     filter: ['==', ['get', 'kind'], 'tidal'],
     paint: {
+      'fill-color': REC_STYLE.tidal.color,
+      'fill-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.9],
+    },
+  });
+  map.addLayer({
+    id: 'rec-tidal-tex', type: 'fill', source: 'rec',
+    filter: ['==', ['get', 'kind'], 'tidal'],
+    paint: {
       'fill-pattern': 'tex-tidal',
-      'fill-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], REC_STYLE.tidal.opacity],
+      'fill-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.28],
     },
   });
   map.addLayer({
     id: 'rec-sea', type: 'fill', source: 'rec',
     filter: ['==', ['get', 'kind'], 'sea'],
     paint: {
+      'fill-color': REC_STYLE.sea.color,
+      'fill-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.94],
+    },
+  });
+  map.addLayer({
+    id: 'rec-sea-tex', type: 'fill', source: 'rec',
+    filter: ['==', ['get', 'kind'], 'sea'],
+    paint: {
       'fill-pattern': 'tex-sea',
-      'fill-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], REC_STYLE.sea.opacity],
+      'fill-opacity': ['*', ['coalesce', ['feature-state', 'a'], 1], 0.3],
     },
   });
   map.addLayer({
