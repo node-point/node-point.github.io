@@ -189,15 +189,15 @@ const REC_KINDS = ['tidal', 'flat', 'sea', 'lake'];
 
 /* v7.1 — 금강을 가로지르는 다리 2곳(동백대교·금강 하굿둑)은 바다색이 아니라 금강 물빛으로 덮는다.
    이 두 곳의 마스크가 깊은 바다색(#0a2631)이라 옅은 청회색 강물 위에 검은 막대기처럼 튀던 것을,
-   그 자리 강물 픽셀을 직접 재서 맞춘 물빛으로 바꾸고 경계를 넓게 번지게 했다.
-   (색은 1930년 화면에서 바 높이를 받침으로 두고, 각 마스크 고리 주변 물빛 중앙값을 잰 값이다) */
+   마스크가 놓인 자리의 강물 픽셀을 직접 재서 맞춘 물빛으로 바꾸고 경계를 넓게 번지게 했다.
+   (마스크를 켠 화면과 끈 화면의 같은 픽셀을 비교해 차이 2~3단계 이내로 맞춘 값) */
 const RIVER = {
   pat: 'tex-v7-river',
   color: '#597294',
   // 마스크마다 주변 금강 물빛이 조금 다르므로 그 자리 물빛을 따로 쓴다
   byName: ['match', ['get', 'name'],
-    '동백대교', '#5F7994',
-    '금강 하굿둑', '#4E6B91',
+    '동백대교', '#4E6C92',
+    '금강 하굿둑', '#4C5E89',
     '#597294'],
 };
 const RIVER_BRIDGES = ['동백대교', '금강 하굿둑'];
@@ -785,8 +785,8 @@ function applyWater(era, snap) {
     setP('sm-mask', 'fill-opacity', 1);
     // v7.1 — 금강 교량 마스크는 위성 모드에서만 쓴다(다크 모드에는 위성사진이 없어 지울 것이 없다)
     setP('brg-river-fill', 'fill-opacity', dark ? 0 : 1);
-    setP('brg-river-tex', 'fill-opacity', dark ? 0 : 0.18);
-    setP('brg-river-feather', 'line-opacity', dark ? 0 : 0.5);
+    setP('brg-river-tex', 'fill-opacity', dark ? 0 : 0.10);
+    setP('brg-river-feather', 'line-opacity', dark ? 0 : 0.45);
   }
 }
 
@@ -1511,7 +1511,7 @@ async function addLayers() {
   else map.addImage('tex-v7-mud', makeTexture('#6f6555', 'tidal'), { pixelRatio: 2 });
   if (riverTex) map.addImage('tex-v7-river', riverTex, { pixelRatio: 2.2 });
   else map.addImage('tex-v7-river', makeTexture(RIVER.color, 'sea'), { pixelRatio: 2 });
-  if (tidalTex) map.addImage('tex-v7-tidal', tidalTex, { pixelRatio: 2.2 });
+  if (tidalTex) map.addImage('tex-v7-tidal', tidalTex, { pixelRatio: 3.4 });
   else map.addImage('tex-v7-tidal', makeTexture('#8c8878', 'tidal'), { pixelRatio: 2 });
   // 다크(벡터) 모드의 수면 채우기에 쓰는 예전 타일
   if (legacySea) map.addImage('tex-sea', legacySea, { pixelRatio: 1 });
@@ -1631,7 +1631,7 @@ async function addLayers() {
   map.addLayer({
     id: 'brg-river-tex', type: 'fill', source: 'brg',
     filter: ['all', ['>', ['get', 'year'], START_YEAR], isRiverBridge],
-    paint: { 'fill-pattern': RIVER.pat, 'fill-opacity': 0.18 },
+    paint: { 'fill-pattern': RIVER.pat, 'fill-opacity': 0.10 },
   });
   map.addLayer({
     id: 'brg-river-feather', type: 'line', source: 'brg',
@@ -1641,7 +1641,7 @@ async function addLayers() {
       'line-color': RIVER.byName,
       'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 13, 2.4, 16, 5],
       'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 13, 2.2, 16, 4],
-      'line-opacity': 0.5,
+      'line-opacity': 0.45,
     },
   });
   /* 새만금 방조제·북로 33.9km 전 구간 — 해안선 스트로크·위성사진에 찍힌 방조제까지
