@@ -360,7 +360,7 @@ const map = new maplibregl.Map({
   maxZoom: 19,
   attributionControl: false,
   antialias: true,
-  maxTileCacheSize: 60,
+  maxTileCacheSize: 40,
   refreshExpiredTiles: false,
   fadeDuration: 200,
 });
@@ -1454,7 +1454,7 @@ async function addLayers() {
   map.addSource('shadow', {
     type: 'geojson',
     data: state.shadows,
-    tolerance: 1.2, buffer: 16,
+    tolerance: 1.2, buffer: 16, maxzoom: 15,
   });
   map.addLayer({
     id: 'shadow', type: 'fill', source: 'shadow',
@@ -1502,7 +1502,7 @@ async function addLayers() {
   });
 
   /* 옥탑 — 고층·아파트의 2단 압출 */
-  map.addSource('roof', { type: 'geojson', data: state.roofs, tolerance: 0.6 });
+  map.addSource('roof', { type: 'geojson', data: state.roofs, tolerance: 0.6, maxzoom: 15 });
   map.addLayer({
     id: 'roof', type: 'fill-extrusion', source: 'roof',
     filter: ['<=', ['get', 'eyear'], START_YEAR],
