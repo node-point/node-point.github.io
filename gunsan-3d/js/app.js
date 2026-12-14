@@ -432,11 +432,11 @@ function buildInfraLabels() {
 }
 function syncLabels() {
   const z = map.getZoom();
-  // 옥탑·바닥 그림자는 확대했을 때만 보이는 크기 — 조감도(zoom<13)에서는 꺼서 재생을 가볍게 한다
-  for (const id of ['roof', 'shadow']) {
-    if (!map.getLayer(id)) continue;
-    const want = z >= 13 ? 'visible' : 'none';
-    if (map.getLayoutProperty(id, 'visibility') !== want) map.setLayoutProperty(id, 'visibility', want);
+  // 옥탑·바닥 그림자는 확대했을 때만 보이는 크기 — 조감도(zoom<13)에서는 투명하게 둔다.
+  // (레이어 visibility 를 껐다 켜면 타일을 다시 깔면서 렌더러가 죽는 사례가 있어 투명도로 처리한다)
+  if (map.getLayer('shadow')) map.setPaintProperty('shadow', 'fill-opacity', z >= 13 ? 0.26 : 0);
+  if (map.getLayer('roof')) {
+    map.setPaintProperty('roof', 'fill-extrusion-opacity', z >= 13 ? 0.98 : 0);
   }
   for (const el of landmarkEls) el.style.display = z >= 13.3 ? '' : 'none';
   for (const it of infraEls) {
@@ -603,28 +603,31 @@ function tileUrlFor(srcId, z, x, y) {
   const w = WAYBACK.find((it) => `sat-wb${it.year}` === srcId);
   return w ? wbTiles(w.id).replace('{z}', z).replace('{y}', y).replace('{x}', x) : null;
 }
-function viewTiles(z, cap) {
-  const b = map.getBounds();
+/* 화면 중심 주변 타일만 골라 낸다.
+   예전에는 map.getBounds() 전체를 돌았는데, 기울인(pitch) 화면에서는 경계가 지평선 너머까지
+   넓어져 타일 수가 수천 개로 늘고 그 배열을 만드는 도중 페이지가 죽었다(폰에서 흰 화면).
+   중심 타일 + 앞뒤 한 칸(3×3)로 못 박아 두면 어떤 화면에서도 안전하다. */
+function viewTiles(z) {
+  const c = map.getCenter();
   const n = 2 ** z;
-  const lng2x = (lng) => Math.floor(((lng + 180) / 360) * n);
-  const lat2y = (lat) => {
-    const r = (lat * Math.PI) / 180;
-    return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
-  };
-  const x0 = lng2x(b.getWest()), x1 = lng2x(b.getEast());
-  const y0 = lat2y(b.getNorth()), y1 = lat2y(b.getSouth());
+  const cx = Math.floor(((c.lng + 180) / 360) * n);
+  const r = (c.lat * Math.PI) / 180;
+  const cy = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
   const out = [];
-  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push([z, x, y]);
-  if (out.length <= cap) return out;
-  // 너무 많으면 고르게 솎아 낸다
-  const step = out.length / cap;
-  const thin = [];
-  for (let i = 0; i < cap; i++) thin.push(out[Math.floor(i * step)]);
-  return thin;
+  const span = z <= 12 ? 1 : 2; // 3×3 (z12) · 5×5 (z13)
+  for (let dx = -span; dx <= span; dx++) {
+    for (let dy = -span; dy <= span; dy++) out.push([z, cx + dx, cy + dy]);
+  }
+  return out;
 }
 function prefetchSource(srcId) {
   if (!srcId) return;
-  const tiles = [...viewTiles(12, 10), ...viewTiles(13, 12)];
+  let tiles;
+  try {
+    tiles = [...viewTiles(12), ...viewTiles(13)];
+  } catch (e) {
+    return; // 지도 준비 전이면 조용히 건너뛴다
+  }
   let i = 0,
     active = 0;
   prefetchStats.sources.push(srcId);
@@ -645,6 +648,9 @@ function prefetchSource(srcId) {
 }
 let prefetched = new Set();
 function prefetchAhead() {
+  try {
+    if (!map.getCenter()) return;
+  } catch (e) { return; }
   const cur = state.photo;
   if (cur && !prefetched.has(cur)) { prefetched.add(cur); prefetchSource(cur); }
   // 다음 시대에 쓸 위성 타일도 미리

@@ -164,6 +164,34 @@ def main():
         add("시대 경계(1946·1990·2010) 이동 후에도 살아 있음", alive,
             f"에러 +{len(report['console_errors']) + len(report['page_errors']) - err0}")
 
+        # 새만금 방조제: 2009년에는 마스크로 덮이고, 2010년에 드러난다
+        page.evaluate("window.__gunsan.applyYear(2009,{animate:false,instant:true,forceSnap:true})")
+        page.wait_for_timeout(1200)
+        y09 = page.evaluate("""() => { const g = window.__gunsan, m = g.map;
+            return { inf: g.infraVisible(), sm: JSON.stringify(m.getFilter('sm-mask')),
+                     pat: m.getPaintProperty('sm-mask','fill-pattern') }; }""")
+        page.evaluate("window.__gunsan.applyYear(2010,{animate:false,instant:true,forceSnap:true})")
+        page.wait_for_timeout(1200)
+        y10 = page.evaluate("() => window.__gunsan.infraVisible()")
+        add("2009 화면: 방조제 마스크 켜짐(같은 바다 텍스처)", y09["pat"] == "tex-v7-sea"
+            and "get\",\"year\"],2005" in y09["sm"].replace(" ", "")
+            and "새만금 방조제" not in y09["inf"],
+            f"filter {y09['sm'][:70]} · pat {y09['pat']} · infra {y09['inf']}")
+        add("2010 화면: 방조제 드러남", "새만금 방조제" in y10, str(y10))
+
+        # 다크(벡터) 보기 — 위성 모드와 오가도 에러 없이 유지
+        page.evaluate("window.__gunsan.setMode('dark',{silent:true})")
+        page.wait_for_timeout(1200)
+        darkok = page.evaluate("""() => {
+            const m = window.__gunsan.map;
+            return m.getPaintProperty('sea-fill','fill-opacity');
+        }""")
+        add("다크 보기에서 수면 채움 복원", darkok and darkok > 0.5, f"sea-fill opacity {darkok}")
+        page.evaluate("window.__gunsan.setMode('sat',{silent:true})")
+        page.wait_for_timeout(800)
+        satok = page.evaluate("() => window.__gunsan.map.getPaintProperty('sea-fill','fill-opacity')")
+        add("위성 보기로 돌아오면 수면 채움 0", satok == 0, f"{satok}")
+
         # 미리 받기
         page.wait_for_timeout(3000)
         pf = page.evaluate("window.__gunsan.prefetch()")
