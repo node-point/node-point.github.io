@@ -675,7 +675,7 @@ function pulseInfra() {
 }
 
 /* ---------------- 연도 반영 ---------------- */
-function goldExpr(y) {
+function goldExpr(y) {  // (호환용)
   const lo = y - 2;
   return ['case',
     ['all', ['>=', ['get', 'eyear'], lo], ['<=', ['get', 'eyear'], y]], '#ffe6a3',
@@ -683,20 +683,26 @@ function goldExpr(y) {
   ];
 }
 
+function freshFilter(lo, hi) {
+  return ['all', ['>=', ['get', 'eyear'], lo], ['<=', ['get', 'eyear'], hi]];
+}
+
 function setYearFilters(y) {
   cancelAnimationFrame(state.animId);
   if (!map.getLayer('bld-old')) return;
-  map.setFilter('bld-old', ['<=', ['get', 'eyear'], y]);
+  map.setFilter('bld-old', ['<', ['get', 'eyear'], y - 2]);
+  if (map.getLayer('bld-fresh')) map.setFilter('bld-fresh', freshFilter(y - 2, y));
   map.setFilter('bld-new', ['==', ['get', 'eyear'], -1]);
   map.setPaintProperty('bld-new', 'fill-extrusion-height', ['max', 0.8, ['*', ['get', 'h'], HEIGHT_SCALE]]);
-  map.setPaintProperty('bld-old', 'fill-extrusion-color', goldExpr(y));
+  map.setPaintProperty('bld-old', 'fill-extrusion-color', state.mode === 'sat' ? ERA_COLOR_SAT : ERA_COLOR);
 }
 
 function animateRise(prev, y) {
   if (!map.getLayer('bld-new')) { setYearFilters(y); return; }
   const lo = prev + 1;
   cancelAnimationFrame(state.animId);
-  map.setFilter('bld-old', ['<=', ['get', 'eyear'], prev]);
+  map.setFilter('bld-old', ['<', ['get', 'eyear'], prev - 2]);
+  if (map.getLayer('bld-fresh')) map.setFilter('bld-fresh', freshFilter(prev - 2, prev));
   map.setFilter('bld-new', ['all', ['>=', ['get', 'eyear'], lo], ['<=', ['get', 'eyear'], y]]);
 
   const dur = clamp(state.pace * 0.92, 170, 420);
@@ -709,11 +715,12 @@ function animateRise(prev, y) {
     if (p < 1) {
       state.animId = requestAnimationFrame(tick);
     } else {
-      map.setFilter('bld-old', ['<=', ['get', 'eyear'], y]);
+      map.setFilter('bld-old', ['<', ['get', 'eyear'], y - 2]);
+      if (map.getLayer('bld-fresh')) map.setFilter('bld-fresh', freshFilter(y - 2, y));
       map.setFilter('bld-new', ['==', ['get', 'eyear'], -1]);
       map.setPaintProperty('bld-new', 'fill-extrusion-height',
         ['max', 0.8, ['*', ['get', 'h'], HEIGHT_SCALE]]);
-      map.setPaintProperty('bld-old', 'fill-extrusion-color', goldExpr(y));
+      map.setPaintProperty('bld-old', 'fill-extrusion-color', state.mode === 'sat' ? ERA_COLOR_SAT : ERA_COLOR);
     }
   };
   state.animId = requestAnimationFrame(tick);
@@ -922,8 +929,11 @@ function setMode(mode, opts = {}) {
     : ['interpolate', ['linear'], ['zoom'], 11, 0.62, 13, 0.82, 15, 0.97];
   for (const id of ['bld-old', 'bld-new']) {
     if (!map.getLayer(id)) continue;
-    map.setPaintProperty(id, 'fill-extrusion-color', id === 'bld-new' ? '#ffe6a3' : goldExpr(state.year));
+    map.setPaintProperty(id, 'fill-extrusion-color', id === 'bld-new' ? '#ffe6a3' : colorExpr);
     map.setPaintProperty(id, 'fill-extrusion-opacity', opExpr);
+  }
+  if (map.getLayer('bld-fresh')) {
+    map.setPaintProperty('bld-fresh', 'fill-extrusion-opacity', sat ? 0.98 : 0.9);
   }
   // 매립 레이어는 다크 뷰에서 더 불투명하게
   if (map.getLayer('rec-tidal')) {
@@ -1270,6 +1280,18 @@ async function boot() {
       'fill-extrusion-vertical-gradient': true,
     },
   });
+  // 최근 2년 신축 — 금빛 하이라이트
+  map.addLayer({
+    id: 'bld-fresh', type: 'fill-extrusion', source: 'bld',
+    filter: freshFilter(START_YEAR - 2, START_YEAR),
+    paint: {
+      'fill-extrusion-height': heightExpr,
+      'fill-extrusion-base': 0,
+      'fill-extrusion-color': '#ffc93c',
+      'fill-extrusion-opacity': 0.98,
+      'fill-extrusion-vertical-gradient': true,
+    },
+  });
   // 새로 등장한 건물 — 금빛으로 솟아오름
   map.addLayer({
     id: 'bld-new', type: 'fill-extrusion', source: 'bld',
@@ -1290,7 +1312,7 @@ async function boot() {
   });
 
   const onLeave = () => { map.getCanvas().style.cursor = ''; };
-  for (const layer of ['bld-old', 'bld-new']) {
+  for (const layer of ['bld-old', 'bld-fresh', 'bld-new']) {
     map.on('mousemove', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', layer, onLeave);
     map.on('click', layer, (e) => {
