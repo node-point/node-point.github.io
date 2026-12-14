@@ -50,6 +50,7 @@ def http(url):
 def check_files():
     for rel in ("index.html", "js/app.js", "css/style.css", "vendor/maplibre-gl.js",
                 "img/v7_sea.png", "img/v7_flat.png", "img/v7_mud.png",
+                "img/v7_river.png", "img/v7_tidal.png",
                 "data/gunsan_reclamation.geojson", "data/v5_sea.geojson"):
         try:
             st, _ = http(URL + rel)
@@ -113,6 +114,20 @@ def main():
         add("위성 모드 바다 단색 덮개 0", seaop["sea"] == 0 and seaop["wtr"] == 0, str(seaop))
         add("갯벌 표면 텍스처·페더 레이어", seaop["pat"] and seaop["feather"] and seaop["feather"] >= 3,
             f"feather blur {seaop['feather']}")
+
+        # v7.1 — 금강 위 교량 2곳은 바다색이 아니라 자리별 금강 물빛으로 덮는다
+        river = page.evaluate("""() => {
+            const m = window.__gunsan.map;
+            const g = (l, k) => (m.getLayer(l) ? m.getPaintProperty(l, k) : null);
+            return { fill: JSON.stringify(g('brg-river-fill', 'fill-color')),
+                     feather: m.getLayer('brg-river-feather') ? m.getPaintProperty('brg-river-feather', 'line-blur') : null,
+                     tex: m.getLayer('brg-river-tex') ? m.getPaintProperty('brg-river-tex', 'fill-pattern') : null };
+        }""")
+        add("금강 교량 마스크가 자리별 물빛(동백대교·금강 하굿둑)",
+            all(k in (river["fill"] or "") for k in ("동백대교", "금강 하굿둑", "#4E6C92", "#4C5E89")),
+            (river["fill"] or "")[:90])
+        add("금강 교량 마스크 경계 페더", bool(river["feather"]) and river["tex"] == "tex-v7-river",
+            f"blur {river['feather']} · tex {river['tex']}")
 
         # 카메라 고정
         page.evaluate("window.__gunsan.applyYear(1899,{animate:false,instant:true,forceSnap:true});"
