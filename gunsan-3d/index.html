@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#04070c">
 <meta name="color-scheme" content="dark">
-<title>군산 3D 타임맵 · 1899—2026 시네마틱</title>
-<meta name="description" content="군산시 실제 건물 27,548채(OpenStreetMap)와 위성 실사 영상을 3D로 겹쳐, 1899년 개항부터 2026년까지 도시가 자라난 과정을 자동 시네마틱으로 보여주는 지도">
+<title>군산 3D 타임맵 · 1899—2026 바다가 땅이 된 127년</title>
+<meta name="description" content="군산시 실제 건물 27,548채(OpenStreetMap), 위성 실사, 연도별 매립·간척 레이어를 3D로 겹쳐 1899년 개항부터 2026년까지 바다가 땅이 되어온 과정을 보여주는 지도">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -36,6 +36,7 @@
         <option value="jochon">조촌·시청</option>
         <option value="susong">수송·미장</option>
         <option value="port">군산항·새만금</option>
+        <option value="reclaim">매립·간척 지대</option>
       </select>
       <svg class="zone-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>
     </label>
@@ -72,23 +73,44 @@
       <p class="hud-count"><b id="hudCount">0</b>채 표시<span class="hud-delta" id="hudDelta"></span></p>
     </div>
   </div>
-  <p class="hud-line" id="hudLine">금강 하구에 항구가 열리고, 격자 골목과 붉은 벽돌 창고가 들어섭니다.</p>
+  <p class="hud-line" id="hudLine">금강 하구 갯벌 위에 항구가 열리고, 격자 골목과 붉은 벽돌 창고가 들어섭니다.</p>
+  <p class="hud-rec" id="hudRec" hidden></p>
 </section>
 
-<!-- ── 최하단: 1줄 슬림 타임라인 ── -->
+<!-- ── 최하단: 타임라인 (연도 칩 + 조작 + 슬라이더) ── -->
 <footer class="dock" id="dock">
-  <button id="btn-play" class="ctl ctl--play" type="button" aria-label="시네마틱 재생" aria-pressed="false">
-    <svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>
-    <svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>
-  </button>
-  <button id="btn-restart" class="ctl" type="button" aria-label="처음부터 다시">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 12a7.4 7.4 0 1 0 2.2-5.2"/><path d="M4.3 4.6v4.8h4.8"/></svg>
-  </button>
-  <button id="btn-speed" class="ctl ctl--speed" type="button" aria-label="재생 속도 1배">1×</button>
-  <div class="scrub">
-    <span class="scrub-year" aria-hidden="true">1899</span>
-    <input id="yearRange" class="scrub-input" type="range" min="1899" max="2026" step="1" value="1899" aria-label="연도 선택">
-    <span class="scrub-year" aria-hidden="true">2026</span>
+  <div class="dock-row dock-row--chips">
+    <div class="chips" id="chips" role="group" aria-label="빠른 연도">
+      <button class="chip" type="button" data-year="1899">1899</button>
+      <button class="chip" type="button" data-year="1930">1930</button>
+      <button class="chip" type="button" data-year="1979">1979</button>
+      <button class="chip" type="button" data-year="1995">1995</button>
+      <button class="chip" type="button" data-year="2010">2010</button>
+      <button class="chip" type="button" data-year="2026">2026</button>
+    </div>
+    <p class="dock-badge" id="stateBadge" aria-live="polite"><i aria-hidden="true"></i><span>고정</span></p>
+  </div>
+
+  <div class="dock-row dock-row--main">
+    <button id="btn-play" class="ctl ctl--play" type="button" aria-label="시네마틱 재생" aria-pressed="false">
+      <svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>
+      <svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg>
+    </button>
+    <button id="btn-prev" class="ctl ctl--step" type="button" aria-label="1년 앞으로">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/><path d="M6.6 6v12"/></svg>
+    </button>
+    <button id="btn-next" class="ctl ctl--step" type="button" aria-label="1년 뒤로">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/><path d="M17.4 6v12"/></svg>
+    </button>
+    <button id="btn-speed" class="ctl ctl--speed" type="button" aria-label="재생 속도 1배">1×</button>
+    <button id="btn-restart" class="ctl ctl--restart" type="button" aria-label="처음부터 다시">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 12a7.4 7.4 0 1 0 2.2-5.2"/><path d="M4.3 4.6v4.8h4.8"/></svg>
+    </button>
+    <div class="scrub">
+      <span class="scrub-year" aria-hidden="true">1899</span>
+      <input id="yearRange" class="scrub-input" type="range" min="1899" max="2026" step="1" value="1899" aria-label="연도 선택">
+      <span class="scrub-year" aria-hidden="true">2026</span>
+    </div>
   </div>
 </footer>
 
@@ -110,7 +132,8 @@
       <ul>
         <li><b>건물 3D</b> — OpenStreetMap 실제 건물 폴리곤 <b id="mCount">27,548</b>채를 로컬 GeoJSON 하나로 내장. 이름·용도·층수 태그를 그대로 사용했습니다.</li>
         <li><b>위성 실사</b> — Esri World Imagery 위성 타일을 지도 위에 겹쳐 표시합니다.</li>
-        <li><b>지형·도로·수계</b> — 다크 3D 뷰의 도로·철도·물·공원은 OpenStreetMap 벡터 데이터입니다.</li>
+        <li><b>바다·갯벌 레이어</b> — 매립·간척 완료 연도가 붙은 폴리곤 8개. 그 해 이전에는 위성 위를 바다·갯벌 색으로 덮고, 해가 지나면 서서히 걷힙니다.</li>
+        <li><b>시대 인프라</b> — 군산선 철도(1912), 내항 부잔교(1928), 금강 하굿둑(1990), 군산외항 연결로(1995), 새만금 방조제(2010), 동백대교(2018)가 완공 연도에 맞춰 그려집니다.</li>
       </ul>
       <h3>정직하게 밝히는 한계</h3>
       <ul>
@@ -118,22 +141,25 @@
         <li><b>이미 철거된 옛 건물은 없습니다.</b> 지금 남아 있는 건물만 과거 연도로 되돌려 보여줍니다. 그래서 1900년 화면은 “그때 있었던 도시”가 아니라 “지금 남은 것 중 그 시기로 추정되는 건물”입니다.</li>
         <li>층수 태그가 있는 건물은 <span id="mLv">505</span>채뿐이고, 나머지는 용도·면적으로 계산한 <b>추정 높이</b>입니다. 입체감을 위해 높이는 <b>1.6배 과장</b>해 그렸습니다.</li>
         <li>개별 건물 준공연도는 공개 데이터에 거의 없습니다(확인된 값 <span id="mYear">1</span>건). 나머지는 <b>권역별 도시개발 시기 기반 추정 연도</b>이며, 건물을 누르면 “추정”으로 표시됩니다.</li>
+        <li><b>매립·간척 경계는 개략선입니다.</b> 완료 연도는 문헌(디지털군산문화대전 간척사·국가산단 고시)을 따랐지만, 옛 해안선 폴리곤은 현재 위성영상의 육지·수역 경계를 눈으로 대조해 그린 <b>추정 경계</b>이며 측량 성과가 아닙니다.</li>
+        <li>인프라 라인은 철도·도로·교량은 OSM 실제 정렬을, 새만금 방조제·금강 하굿둑은 위성영상 정렬을 따라 그린 <b>개략선</b>입니다.</li>
       </ul>
-      <h3>연혁 매핑 기준</h3>
+      <h3>간척 연혁 (연도 근거)</h3>
       <ul>
-        <li>원도심·근대역사지구 — 1899 개항 ~ 일제강점기 근대건축, 이후 전후 복구</li>
-        <li>나운동·은파 — 1970~80년대 택지·아파트 시대</li>
-        <li>조촌동·시청 — 1990년대 택지개발과 행정타운</li>
-        <li>수송동·미장동 — 1990년대 말~2010년대 신도심</li>
-        <li>군산항·국가산단 — 1970년대 이후 항만·산업단지</li>
-        <li>새만금 — 2010년대 이후 매립·산업단지 조성</li>
+        <li>1920~30년대 — 내항·연안 갯벌 매축, 부잔교(1928), 군산선 철도(1912)</li>
+        <li>1950~60년대 — 미성평야 등 서부 농지 간척</li>
+        <li>1975~1995 — 군산외항, 1978~1985 소룡 지방산단</li>
+        <li>1988~1994 — 군장 국가산단(오식도), 1990 금강 하굿둑</li>
+        <li>1993~2006 — 군산2 국가산단(비응도·내초도)</li>
+        <li>1991~2010 — 새만금 방조제 33.9km (401㎢ 내부 간척)</li>
       </ul>
       <h3>조작</h3>
       <ul>
-        <li>지도를 드래그·줌·클릭하면 자동 비행이 멈추고 <b>자유 탐색</b>으로 바뀝니다. ▶ 를 누르면 이어서 재생합니다.</li>
+        <li><b>연도 칩</b>을 누르면 그 해로 즉시 고정되고, <b>◀ ▶</b>는 1년씩 이동합니다.</li>
+        <li>슬라이더를 움직이거나 지도를 드래그·확대·회전하면 <b>재생이 즉시 멈추고 고정</b>됩니다. ▶ 를 누르면 그 해부터 이어서 재생합니다.</li>
         <li><b>Space</b> 재생/정지 · <b>←/→</b> 1년 이동 · <b>R</b> 처음부터 · <b>S/D</b> 위성/다크 · <b>H</b> UI 숨김 · <b>Esc</b> 닫기</li>
       </ul>
-      <p class="modal-src">출처 · 건물·도로·수계: © OpenStreetMap contributors (ODbL) · 위성영상: Esri World Imagery · 지도 엔진: MapLibre GL JS</p>
+      <p class="modal-src">출처 · 건물·도로·수계·철도: © OpenStreetMap contributors (ODbL) · 위성영상: Esri World Imagery · 간척 연혁: 디지털군산문화대전(한국학중앙연구원) · 지도 엔진: MapLibre GL JS</p>
     </div>
   </div>
 </div>
@@ -143,7 +169,7 @@
   <div class="loading-box">
     <span class="loading-mark" aria-hidden="true"></span>
     <p class="loading-title">군산 3D 타임맵</p>
-    <p class="loading-sub">1899 — 2026 · 도시가 자라난 127년</p>
+    <p class="loading-sub">1899 — 2026 · 바다가 땅이 된 127년</p>
     <div class="loading-track" aria-hidden="true"><i id="loadBar"></i></div>
     <p class="loading-pct" id="loadPct">0%</p>
     <p class="loading-hint" id="loadHint">건물 27,548채를 불러오는 중…</p>
