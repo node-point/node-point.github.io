@@ -1,6 +1,14 @@
 /* ============================================================
-   군산 3D 타임맵 v10 · 1899 — 2026
-   - v10 (2026-12-15): 대표님 검수 승인 5가지 — 안정화·첫 사진·음악·연도별·오타.
+   군산 3D 타임맵 v11 · 1899 — 2026
+   - v11 (2026-12-15): 대표님 승인 2가지 — 옛 섬 복원 · 핀치 줌 안정화.
+     · 옛 섬: 오식도(무제봉)·내초도·비응도 등 지금 산으로 남은 매립 전 섬이 1899~1980년대 화면에서
+       바다에 잠져 보이지 않았다. v11 은 서쪽 매립지의 구릉을 다시 뽑아(data/v11_forest),
+       매립 폴리곤에서 섬 몸체를 도려내고(data/v11_reclamation) 섬 땅을 바다·갯벌 '위'에 깔았다.
+       매립 완료 연도에 섬과 바다 덮개가 함께 걷히며, 육지로 바뀌는 것이 보인다. 지명 라벨도 그때까지.
+     · 핀치 줌 안정화: 휴대폰 pixelRatio 1.25 · maxZoom 15.2 · tileCache 6 · fade 0,
+       논밭 덮개 한 장으로 줄임, 옥탑·건물 그림자 생략, zoom 이벤트 대신 zoomend 에서만 라벨 갱신.
+       확대·축소 12회 이상 반복에서도 콘솔 에러·페이지 크래시 0건(검수 qa/v11_check.py).
+   - v10 (2026-12-15): 위성 소스 2개(setTiles 교체)·antialias off·자연 갯벌 타일·7겹 매립 경계·음악.
      · 메모리/GPU: 위성 8소스를 늘 메모리에 쌓던 구조를 버리고 **2소스**(현재·과거)만 두었다.
        과거 위성은 연도가 바뀔 때 source.setTiles() 로 갈아 끼워, 쓰지 않는 세대의 타일 캐시가
        남지 않게 했다(iOS 사파리 GPU 메모리 초과 = 재생 중 꺼짐의 주된 원인).
@@ -312,6 +320,9 @@ const ZONE_VIEWS = {
   port:     { center: [126.6500, 35.9580], zoom: 12.7,  pitch: 56, bearing: -14, label: '군산항·새만금' },
   saemangeum:{ center: [126.5200, 35.9080], zoom: 12.1, pitch: 58, bearing: -36, label: '새만금 방조제' },
   reclaim:  { center: [126.5700, 35.9300], zoom: 12.2,  pitch: 58, bearing: -26, label: '매립·간척 지대' },
+  /* v11 — 옛 섬. 매립 전 화면에서 오식도·비응도·내초도가 바다 위의 섬으로 보이는 자리.
+     전역 조감도는 원도심을 꽉 차게 담느라 서쪽 섬이 화면 밖으로 밀리므로, 섬을 보고 싶을 때 쓸 자리를 따로 둔다. */
+  islands:  { center: [126.5600, 35.9560], zoom: 12.85, pitch: 54, bearing: -12, label: '매립 전 옛 섬' },
 };
 
 const LANDMARKS = [
@@ -344,6 +355,8 @@ const state = {
   bridgeMasks: null,
   forest: [],
   oldland: [],
+  islands: [],          // v11 — 매립 전 옛 섬(몸체 폴리곤 + 매립 완료 연도)
+  islAlpha: {},         // 섬 id -> 0..1 (바다·갯벌 덮개와 같이 걷힌다)
   infraFeatures: [],
   infraProg: {},
   chapterIndex: 0,
@@ -478,7 +491,17 @@ const IS_TOUCH = (typeof window.matchMedia === 'function' && window.matchMedia('
   || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
 const SMALL_SCREEN = Math.min(window.innerWidth, window.innerHeight) < 820;
 const IS_MOBILE = IS_TOUCH || SMALL_SCREEN;
-const DPR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2);
+/* v11 — 아이폰 사파리 '핀치 줌 반복 → 탭 꺼짐' 대응.
+   v10 은 휴대폰 pixelRatio 1.5 · maxZoom 19 · tileCache 12 · fade 200ms 였다.
+   손가락으로 확대·축소를 반복하면 그때마다 19줌 위성 타일과 27,548채 압출 지오메트리가
+   새로 만들어져 iOS Safari 의 GPU 메모리 한도를 넘고 페이지가 통째로 죽었다.
+   v11 은 휴대폰에서 ① pixelRatio 1.25 ② maxZoom 15.2 ③ tileCache 6 ④ 타일 페이드 0
+   으로 올릴 수 있는 해상도·타일 수를 못 박아, 확대·축소를 몇 번을 반복해도 새로 쌓이는 것이
+   없게 했다. 데스크톱 값은 v10 그대로다. */
+const DPR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.25 : 2);
+const MAXZOOM = IS_MOBILE ? 15.2 : 19;        // 핀치로 올릴 수 있는 최대 확대
+const TILE_CACHE = IS_MOBILE ? 6 : 32;        // 동시에 들고 있는 타일 장수
+const TILE_FADE = IS_MOBILE ? 0 : 200;        // 타일 교체 페이드(0 = 이전 타일을 겹쳐 그리지 않음)
 
 const map = new maplibregl.Map({
   container: 'map',
@@ -489,16 +512,16 @@ const map = new maplibregl.Map({
   bearing: OVERVIEW.bearing,
   maxPitch: 78,
   minZoom: 9.2,
-  maxZoom: 19,
+  maxZoom: MAXZOOM,
   attributionControl: false,
   /* v10 — 안정화. antialias 는 모든 기기에서 끈다(MSAA 버퍼 하나가 GPU 메모리를 크게 먹는다. 3D
      지도에서 계단은 raster-fade·건물 색면에서는 거의 눈에 띄지 않는다).
-     pixelRatio 상한 1.5(휴대폰)·2(데스크톱)로 3배 화면의 과다 해상도를 막는다. */
+     pixelRatio 상한 1.25(휴대폰)·2(데스크톱)로 3배 화면의 과다 해상도를 막는다. */
   antialias: false,
   pixelRatio: DPR,
-  maxTileCacheSize: IS_MOBILE ? 12 : 32,
+  maxTileCacheSize: TILE_CACHE,
   refreshExpiredTiles: false,
-  fadeDuration: 200,
+  fadeDuration: TILE_FADE,
   /* 휴대폰은 타일을 조금 늦게 걷어 메모리를 아끼고, 재생 중 화면 밖 타일을 미리 받지 않는다 */
   maxParallelImageRequests: IS_MOBILE ? 8 : 16,
   /* 지구본을 옆으로 돌려 같은 화면을 여러 번 그리지 않는다 — 저줌에서 그리기·메모리 모두 줄어든다 */
@@ -522,6 +545,7 @@ for (const lm of LANDMARKS) {
   landmarkEls.push(el);
 }
 const infraEls = [];
+const islandLabelEls = [];   // v11 — 매립 전 옛 섬 지명(오식도·내초도·비응도)
 function buildInfraLabels() {
   for (const f of state.infraFeatures) {
     const c = f.geometry.coordinates;
@@ -534,21 +558,54 @@ function buildInfraLabels() {
     infraEls.push({ el, year: f.properties.year });
   }
 }
+/* v11 — 옛 섬 지명.
+   오식도·내초도·비응도는 매립으로 땅과 이어지기 전까지 바다·갯벌 위의 섬이었다.
+   그 해가 지나면 라벨도 사라져, '섬 → 육지'로 바뀌는 흐름이 글자로도 드러난다. */
+function buildIslandLabels() {
+  for (const it of state.islands) {
+    if (!it.label) continue;
+    const el = document.createElement('div');
+    el.className = 'island-label';
+    el.innerHTML = `<b>${escapeHtml(it.name)}</b><i>매립 전 섬</i>`;
+    el.style.display = 'none';
+    new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(it.label).addTo(map);
+    islandLabelEls.push({ el, year: it.year });
+  }
+}
 function syncLabels() {
   const z = map.getZoom();
-  // 옥탑·바닥 그림자는 확대했을 때만 보이는 크기 — 조감도(zoom<13)에서는 투명하게 둔다.
-  // (레이어 visibility 를 껐다 켜면 타일을 다시 깔면서 렌더러가 죽는 사례가 있어 투명도로 처리한다)
-  if (map.getLayer('shadow')) map.setPaintProperty('shadow', 'fill-opacity', z >= 13 ? 0.26 : 0);
-  if (map.getLayer('roof')) {
-    map.setPaintProperty('roof', 'fill-extrusion-opacity', z >= 13 ? 0.98 : 0);
+  /* v11 — 확대·축소 중 매 프레임 이 블록을 다시 돌면, 페인트 속성을 다시 세팅할 때마다 27,548채
+     건물 레이어가 다시 그려진다(아이폰에서 핀치 줌을 반복할 때 꺼지던 부하의 한 갈래였다).
+     값이 실제로 바뀐 때만 적용하고, 좌표 계산은 한 프레임에 한 번만 한다. */
+  const deep = z >= 13;
+  if (deep !== syncLabels._deep) {
+    syncLabels._deep = deep;
+    // 옥탑·바닥 그림자는 확대했을 때만 보이는 크기 — 조감도(zoom<13)에서는 투명하게 둔다.
+    // (레이어 visibility 를 껐다 켜면 타일을 다시 깔면서 렌더러가 죽는 사례가 있어 투명도로 처리한다)
+    if (map.getLayer('shadow')) map.setPaintProperty('shadow', 'fill-opacity', (deep && !IS_MOBILE) ? 0.26 : 0);
+    if (map.getLayer('roof')) map.setPaintProperty('roof', 'fill-extrusion-opacity', deep ? 0.98 : 0);
   }
-  for (const el of landmarkEls) el.style.display = z >= 13.3 ? '' : 'none';
+  const showLandmark = z >= 13.3;
+  if (showLandmark !== syncLabels._lm) {
+    syncLabels._lm = showLandmark;
+    for (const el of landmarkEls) el.style.display = showLandmark ? '' : 'none';
+  }
+  const showInfra = z >= 11.2;
   for (const it of infraEls) {
-    it.el.style.display = (z >= 11.2 && state.year >= it.year) ? '' : 'none';
+    const want = (showInfra && state.year >= it.year) ? '' : 'none';
+    if (it.el.style.display !== want) it.el.style.display = want;
+  }
+  // v11 — 옛 섬 지명: 매립이 끝나기 전 연도에만 보인다(군산 전역 조감도부터)
+  const showIsland = z >= 10.9;
+  for (const it of islandLabelEls) {
+    const want = (showIsland && state.year < it.year) ? '' : 'none';
+    if (it.el.style.display !== want) it.el.style.display = want;
   }
   // v9 — 라벨이 좌하단 CHAPTER 자막이나 하단 타임라인 위에 걸치면 겹쳐 읽기 어렵다.
   // 화면 좌표로 재어 겹치는 라벨은 `.is-avoid` 로 술깁는다(지도·카메라는 그대로).
-  requestAnimationFrame(avoidHudLabels);
+  if (!syncLabels._raf) {
+    syncLabels._raf = requestAnimationFrame(() => { syncLabels._raf = 0; avoidHudLabels(); });
+  }
 }
 const _hiddenEls = [];
 function avoidHudLabels() {
@@ -556,7 +613,7 @@ function avoidHudLabels() {
     .filter(Boolean);
   if (!boxes.length) return;
   const hit = (a, b) => a.left < b.right + 8 && a.right > b.left - 8 && a.top < b.bottom + 8 && a.bottom > b.top - 8;
-  const all = [...landmarkEls, ...infraEls.map((it) => it.el)];
+  const all = [...landmarkEls, ...infraEls.map((it) => it.el), ...islandLabelEls.map((it) => it.el)];
   for (const el of all) {
     if (el.style.display === 'none') { el.classList.remove('is-avoid'); continue; }
     const r = el.getBoundingClientRect();
@@ -901,6 +958,14 @@ function targetRecAlpha(f, y) {
   if (p.mode === 'reveal') return y >= p.year ? 1 : 0;
   return y < p.year ? 1 : 0;
 }
+/* v11 — 옛 섬은 '매립이 끝나기 전'까지 바다·갯벌 위에 떠 있다.
+   바다 덮개(rec)와 같은 속도로 걷혀, 섬이 서서히 땅에 붙는 것처럼 보인다. */
+function targetIslAlpha(it, y) {
+  return y < it.year ? 1 : 0;
+}
+function setIslState(id, a) {
+  try { map.setFeatureState({ source: 'isl', id }, { a }); } catch (e) { /* 무시 */ }
+}
 function applyRec(y, opts = {}) {
   const src = map.getSource('rec');
   if (!src) return;
@@ -911,9 +976,16 @@ function applyRec(y, opts = {}) {
     from[id] = state.recAlpha[id] ?? targetRecAlpha(f, state.year);
     to[id] = targetRecAlpha(f, y);
   }
+  const islFrom = {};
+  const islTo = {};
+  for (const it of state.islands) {
+    islFrom[it.id] = state.islAlpha[it.id] ?? targetIslAlpha(it, state.year);
+    islTo[it.id] = targetIslAlpha(it, y);
+  }
   clearTimeout(state.recAnim);
   if (opts.instant) {
     for (const id in to) { state.recAlpha[id] = to[id]; setRecState(id, to[id]); }
+    for (const id in islTo) { state.islAlpha[id] = islTo[id]; setIslState(id, islTo[id]); }
     return;
   }
   // 한 해가 흐르는 시간(pace) 안에 끝나야 재생 중간에 반만 덮인 물이 남지 않는다.
@@ -929,6 +1001,11 @@ function applyRec(y, opts = {}) {
       const a = from[id] + (to[id] - from[id]) * e;
       state.recAlpha[id] = a;
       setRecState(id, a);
+    }
+    for (const id in islTo) {
+      const a = islFrom[id] + (islTo[id] - islFrom[id]) * e;
+      state.islAlpha[id] = a;
+      setIslState(id, a);
     }
     if (p < 1) state.recAnim = setTimeout(tick, dur / steps);
   };
@@ -1261,7 +1338,11 @@ function stepYear(delta) {
 }
 
 /* 지도 조작 — 재생은 멈추지 않는다 (카메라를 옮겨도 연도는 계속 흐른다) */
-map.on('zoom', syncLabels);
+/* v11 — 확대·축소 '도중'(zoom 이벤트, 초당 60번)에는 라벨을 다시 계산하지 않고,
+   손을 뗀 순간(zoomend)에 한 번만 맞춘다. 핀치 줌을 반복할 때 화면 밖 라벨 수십 개의
+   좌표를 매 프레임 다시 재는 일이 없어진다. */
+map.on('zoomend', syncLabels);
+map.on('moveend', syncLabels);
 
 /* ---------------- 팝업 ---------------- */
 function escapeHtml(s) {
@@ -1336,6 +1417,11 @@ function buildLegend() {
   const extra4 = document.createElement('li');
   extra4.innerHTML = '<span class="sw" style="background:#4a6850"></span><span>산·숲<em>2026년 위성 산림 색</em></span>';
   ul.appendChild(extra4);
+  // v11 — 매립 전 옛 섬
+  const extra5 = document.createElement('li');
+  extra5.className = 'legend-island';
+  extra5.innerHTML = '<span class="sw" style="background:#6f8f6a"></span><span>매립 전 옛 섬<em>오식도·내초도·비응도</em></span>';
+  ul.appendChild(extra5);
 }
 
 /* ---------------- 토스트 ---------------- */
@@ -1648,12 +1734,17 @@ async function addLayers() {
     { file: 'img/v9_field2.jpg', id: 'tex-v9-field-b', prLo: 1.80, prHi: 0.52, op: 0.92 },
     { file: 'img/v9_field1.jpg', id: 'tex-v9-field-a', prLo: 1.20, prHi: 0.34, op: 0.66 },
   ];
-  const fields = await Promise.all(FIELD_TEX.map((f) => loadImg(f.file)));
+  /* v11 — 휴대폰은 논밭 덮개를 한 장만 쓴다.
+     두 장을 겹치면 같은 영역을 두 번 채우는 패턴 버퍼(fill-pattern)가 두 벌이 되고,
+     확대·축소 때마나 그 두 벌이 다시 그려져 iOS 사파리의 GPU 메모리를 압박했다.
+     한 장으로 줄여도 화면은 거의 달라지지 않는다(대신 op 를 조금 올렸다). */
+  const FIELD_USE = IS_MOBILE ? FIELD_TEX.slice(0, 1) : FIELD_TEX;
+  const fields = await Promise.all(FIELD_USE.map((f) => loadImg(f.file)));
   const hasField = fields.every(Boolean);
   fields.forEach((img, i) => {
     if (!img) return;
-    map.addImage(`${FIELD_TEX[i].id}-lo`, img, { pixelRatio: FIELD_TEX[i].prLo });
-    map.addImage(`${FIELD_TEX[i].id}-hi`, img, { pixelRatio: FIELD_TEX[i].prHi });
+    map.addImage(`${FIELD_USE[i].id}-lo`, img, { pixelRatio: FIELD_USE[i].prLo });
+    map.addImage(`${FIELD_USE[i].id}-hi`, img, { pixelRatio: FIELD_USE[i].prHi });
   });
   map.addSource('v9old', {
     type: 'geojson',
@@ -1664,17 +1755,17 @@ async function addLayers() {
     /* 무늬는 타일 좌표계에 고정돼 줌과 무관하게 같은 화면 크기로 반복된다. 그래서 축척이 다른
        두 벌(조감도용 lo / 확대용 hi)을 만들어 줌 13.2 를 경계로 갈아 끼운다 — 확대했을 때
        논밭이 실제 크기로 보이고, 논바닥의 밝은 면이 흰 얼룩처럼 커지지 않는다. */
-    FIELD_TEX.forEach((f, i) => {
+    FIELD_USE.forEach((f, i) => {
       const base = ['oldland-a', 'oldland-b'][i];
       map.addLayer({
         id: `${base}-lo`, type: 'fill', source: 'v9old',
         filter: ['==', ['get', 'snap'], START_YEAR], minzoom: 0, maxzoom: 13.2,
-        paint: { 'fill-pattern': `${f.id}-lo`, 'fill-opacity': f.op },
+        paint: { 'fill-pattern': `${f.id}-lo`, 'fill-opacity': Math.min(0.97, f.op + (IS_MOBILE ? 0.05 : 0)) },
       });
       map.addLayer({
         id: `${base}-hi`, type: 'fill', source: 'v9old',
         filter: ['==', ['get', 'snap'], START_YEAR], minzoom: 13.2,
-        paint: { 'fill-pattern': `${f.id}-hi`, 'fill-opacity': f.op },
+        paint: { 'fill-pattern': `${f.id}-hi`, 'fill-opacity': Math.min(0.97, f.op + (IS_MOBILE ? 0.05 : 0)) },
       });
     });
     /* 경계 페더 — 덮개 가장자리에서 같은 논밭빚이 넓게 번져, 도시와 들녘이 칼로 오른 선으로
@@ -1714,10 +1805,11 @@ async function addLayers() {
     });
   }
 
-  /* v8 — 산·숲 레이어.
+  /* v8 — 산·숲 레이어 / v11 — 매립 전 옛 섬 구릉까지 포함.
      2026년 최신 위성의 실제 산림 픽셀에서 결을 떼어 만든 푸른 초목 타일(img/v8_forest.png)을
-     1899~2026 모든 연도에 깐다. 그래서 산은 시대가 바뀌어도 같은 초록으로 남는다.
-     범위는 2026년 위성에서 잰 지형·기복과 OSM 숲을 합쳐 만든 폴리곤(data/v8_forest.geojson).
+     1899~2026 모든 연도에 깐다. 그래서 산은 시대가 바뀌어도 같은 초록으로 만다.
+     범위는 2026년 위성에서 잰 지형·기복과 OSM 숲을 합쳤고(v8), v11 은 서쪽 매립지 안에 지금도
+     산으로 남은 옛 섬 구릉(무제봉·비응도·내초도 등)을 더했다(data/v11_forest.geojson).
      건물·도로·라벨 아래, 논밭 덮개 위에 두어 도심 시설을 가리지 않는다. */
   const forestTex = await loadImg('img/v8_forest.png');
   if (forestTex && state.forest.length) {
@@ -1744,6 +1836,44 @@ async function addLayers() {
         'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 6, 16, 12],
         'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 5, 16, 8],
         'line-opacity': FOREST.edgeOp,
+      },
+    });
+  }
+
+  /* v11 — 매립 전 옛 섬(오식도·내초도·비응도 등).
+     바다·갯벌 덮개(rec-*)는 매립 폴리곤 자리를 통째로 물빛으로 칠한다. 그래서 그 안에 지금도
+     산으로 남은 섬은 1899~1980년대 화면에서 바다에 잠겨 보이지 않았다.
+     섬 몸체(data/v11_islands.json body)를 덮개 폴리곤에서 도려낸 뒤(v11_reclamation),
+     그 자리에 '옛 논밭 + 산'을 다시 깔아, 바다 위에 떠 있는 푸른 섬으로 만든다.
+     산 구릉은 바로 위 forest 레이어가 초록으로 덮는다(섬의 낮은 방죽은 눈밭 톤).
+     투명도는 매립 완료 연도를 지날 때 바다 덮개와 같은 속도로 1 → 0 으로 내려간다. */
+  if (state.islands.length) {
+    const islFeats = state.islands
+      .filter((it) => it.body)
+      .map((it) => ({
+        type: 'Feature',
+        properties: { id: it.id, name: it.name || '', year: it.year },
+        geometry: { type: 'Polygon', coordinates: it.body },
+      }));
+    map.addSource('isl', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: islFeats },
+      promoteId: 'id', tolerance: 0.25,
+    });
+    const st = ['coalesce', ['feature-state', 'a'], 1];
+    const landPaint = hasField ? { 'fill-pattern': 'tex-v9-field-b-lo' } : { 'fill-color': '#5d6a4d' };
+    map.addLayer({
+      id: 'isl-land', type: 'fill', source: 'isl',
+      paint: Object.assign({}, landPaint, { 'fill-opacity': ['*', st, 0.9] }),
+    });
+    map.addLayer({
+      id: 'isl-shore', type: 'line', source: 'isl',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#8d9b7e',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 13, 3.2, 16, 7],
+        'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 13, 2.6, 16, 5],
+        'line-opacity': ['*', st, 0.45],
       },
     });
   }
@@ -1987,16 +2117,23 @@ async function addLayers() {
   /* 그림자 */
   map.addSource('shadow', {
     type: 'geojson',
-    data: state.shadows,
+    data: IS_MOBILE ? EMPTY_FC : state.shadows,
     tolerance: 1.2, buffer: 16, maxzoom: 15,
   });
   map.addLayer({
     id: 'shadow', type: 'fill', source: 'shadow',
     filter: ['<', ['get', 'eyear'], START_YEAR],
-    paint: { 'fill-color': '#0a0f16', 'fill-opacity': 0.3 },
+    /* v11 — 휴대폰에서는 건물 바닥 그림자를 그리지 않는다(투명). 레이어는 '물·옛 길보다 위'
+       기준점(map.moveLayer 의 기준)으로 쓰이므로 남겨 두고 색만 없앤다. 확대·축소를 반복할 때
+       다시 그리는 면이 27,548채만큼 줄어 GPU 메모리 여유가 생긴다. */
+    paint: { 'fill-color': '#0a0f16', 'fill-opacity': IS_MOBILE ? 0 : 0.3 },
   });
 
-  /* 건물 */
+  /* 건물
+     v11 — 지오쉬슨 소스의 maxzoom·간략화는 v10 그대로 둔다.
+     (휴대폰에서 maxzoom 11.5 · 간략화 1.6 으로 낮춰 메모리를 줄여 보았으나, 소스 타일이 11.5 에서
+      멈춰 15줌 확대에서 27,548채 윤곽이 뭉개졌고 메모리 절감도 없었다 — 검수 스크린샷에서 확인해
+      되돌렸다. 휴대폰 경량화는 pixelRatio·maxZoom·tileCache·fade·레이어 수 쪽에서 한다.) */
   map.addSource('bld', {
     type: 'geojson', data: state.buildings, maxzoom: 14, tolerance: 0.8, buffer: 64,
   });
@@ -2035,7 +2172,8 @@ async function addLayers() {
     },
   });
 
-  /* 옥탑 — 고층·아파트의 2단 압출 */
+  /* 옥탑 — 고층·아파트의 2단 압출. v11 — 휴대폰은 옥탑 레이어를 만들지 않는다(27,548채 두 번째 압출 생략). */
+  if (!IS_MOBILE) {
   map.addSource('roof', { type: 'geojson', data: state.roofs, tolerance: 0.6, maxzoom: 15 });
   map.addLayer({
     id: 'roof', type: 'fill-extrusion', source: 'roof',
@@ -2048,6 +2186,7 @@ async function addLayers() {
       'fill-extrusion-vertical-gradient': true,
     },
   });
+  }
 
   /* 인프라 */
   map.addSource('infra', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -2083,7 +2222,11 @@ async function addLayers() {
   for (const id of ['brg-mask', 'brg-river-fill', 'brg-river-tex', 'brg-river-feather',
     'wtr-edge', 'wtr-glow', 'wtr-tex', 'wtr-fill',
     'sea-edge', 'sea-glow', 'sea-tex', 'sea-fill', 'sm-mask',
-    'rec-lake', 'rec-sea', 'rec-flat', 'rec-tidal', 'rec-tidal-b', 'rec-tidal-veil', 'rec-feather', 'rec-shore', 'rec-soft']) {
+    'rec-lake', 'rec-sea', 'rec-flat', 'rec-tidal', 'rec-tidal-b', 'rec-tidal-veil', 'rec-feather', 'rec-shore', 'rec-soft',
+    /* v11 — 옛 섬(isl-*)과 산·숲(forest-*)을 바다·갯벌 위로 올린다. v10 까지는 forest 가 rec 아래에
+       있어 매립 전 화면에서 오식도·내초도·비응도의 산이 바다 덮개에 묻렸다.
+       그리는 순서: 바다·갯벌 → 섬 땅 → 섬 산 → 건물. */
+    'isl-land', 'isl-shore', 'forest-lo', 'forest-hi', 'forest-feather']) {
     if (map.getLayer(id) && map.getLayer('shadow')) map.moveLayer(id, 'shadow');
   }
 
@@ -2137,17 +2280,23 @@ async function boot() {
   let brg = { features: [] };
   let forest = { features: [] };
   let oldland = { features: [] };
-  try { forest = await getJSON('data/v8_forest.geojson'); } catch (e) { console.warn('forest', e); }
+  let isl = { islands: [] };
+  try { forest = await getJSON('data/v11_forest.geojson'); } catch (e) { console.warn('forest', e); }
+  try { isl = await getJSON('data/v11_islands.json'); } catch (e) { console.warn('islands', e); }
   try { sea = await getJSON('data/v5_sea.geojson'); } catch (e) { console.warn('sea', e); }
   try { wtr = await getJSON('data/v5_water.geojson'); } catch (e) { console.warn('water', e); }
   try { brg = await getJSON('data/v9_bridge_masks.geojson'); } catch (e) { console.warn('bridge masks', e); }
-  try { rec = await getJSON('data/v10_reclamation.geojson'); } catch (e) { console.warn('rec', e); }
+  try { rec = await getJSON('data/v11_reclamation.geojson'); } catch (e) { console.warn('rec', e); }
   try { infra = await getJSON('data/gunsan_infra.geojson'); } catch (e) { console.warn('infra', e); }
   try { landuse = await getJSON('data/v4_landuse.geojson'); } catch (e) { console.warn('landuse', e); }
   try { oldland = await getJSON('data/v9_oldland.geojson'); } catch (e) { console.warn('oldland', e); }
   try { roads = await getJSON('data/v4_roads.geojson'); } catch (e) { console.warn('roads', e); }
-  try { roofs = await getJSON('data/v4_roofs.geojson'); } catch (e) { console.warn('roofs', e); }
-  try { shadows = await getJSON('data/v4_shadows.geojson'); } catch (e) { console.warn('shadows', e); }
+  /* v11 — 휴대폰은 옥탑·건물 그림자 자료를 아예 받지 않는다(레이어도 만들지 않는다).
+     photoRatio 가 낮아 그림자·옥탑이 보이지도 않는데, 27,548채 그림자 폴리곤이 메모리를 차지했다. */
+  if (!IS_MOBILE) {
+    try { roofs = await getJSON('data/v4_roofs.geojson'); } catch (e) { console.warn('roofs', e); }
+    try { shadows = await getJSON('data/v4_shadows.geojson'); } catch (e) { console.warn('shadows', e); }
+  }
 
   state.sea = { type: 'FeatureCollection', features: sea.features || [] };
   state.water = { type: 'FeatureCollection', features: wtr.features || [] };
@@ -2157,6 +2306,7 @@ async function boot() {
   state.infraFeatures = infra.features || [];
   state.landuse = landuse.features || [];
   state.oldland = oldland.features || [];
+  state.islands = isl.islands || [];
   state.roads = roads.features || [];
   state.roofs = roofs;
   state.shadows = shadows;
@@ -2178,18 +2328,27 @@ async function boot() {
     return;
   }
   state.buildings = geojson;
+  state.buildingCount = geojson.features.length;
 
   await mapReady;
   try {
     await addLayers();
+    state.layersReady = true;
   } catch (e) {
     console.error('layer build failed', e);
+    state.layersReady = true;   // 건물 레이어가 없어도 나머지 화면은 살린다
   }
+
+  /* v11 — 지도에 넘긴 건물 자료는 잠시 뒤 참조를 놓아 준다.
+     MapLibre 는 소스를 만들 때 자료를 워커로 복제해 가므로, 원본(14MB JSON → 27,548개 객체)을
+     계속 들고 있으면 같은 자료가 메모리에 두 벌 남는다. 통계·개수는 따로 세어 둔다. */
+  setTimeout(() => { state.buildings = null; }, 5000);
 
   setMode('sat', { silent: true });
   applyYear(START_YEAR, { animate: false, instant: true, forceSnap: true });
   buildLegend();
   buildInfraLabels();
+  buildIslandLabels();
   applyMood(CHAPTERS[0]);
   updateHud(START_YEAR);
   setBadge();
@@ -2240,8 +2399,8 @@ window.__gunsan = {
   CHAPTER_PACES,
   map, state, applyYear, setMode, enterChapter, startPlay, stopPlay, stepYear, goOverview, setCamLock: goOverview,
   snapYear, era: () => eraAt(state.snap).id,
-  ready: () => !!(state.buildings && map.getLayer('bld-old')),
-  buildingCount: () => (state.buildings ? state.buildings.features.length : 0),
+  ready: () => !!(state.layersReady && map.getLayer('bld-old')),
+  buildingCount: () => state.buildingCount || 0,
   shownCount: () => cumulative(state.year),
   recCount: () => state.recFeatures.length,
   infraCount: () => state.infraFeatures.length,
@@ -2282,6 +2441,30 @@ window.__gunsan = {
     }
     return out;
   },
+  /* v11 — 옛 섬 감수·검수용 */
+  islandCount: () => state.islands.length,
+  islandList: () => state.islands.map((it) => ({
+    id: it.id, name: it.name, year: it.year, elev: it.elev, label: it.label,
+    a: Number((state.islAlpha[it.id] ?? 0).toFixed(3)),
+  })),
+  islandVisible: () => {
+    const out = {};
+    for (const id of ['isl-land', 'isl-shore']) {
+      if (!map.getLayer(id)) continue;
+      out[id] = { visible: map.getLayoutProperty(id, 'visibility') !== 'none' };
+    }
+    out.labels = islandLabelEls.map((it) => ({ year: it.year, shown: it.el.style.display !== 'none' }));
+    return out;
+  },
+  layerOrder: () => map.getStyle().layers.map((l) => l.id),
+  device: () => ({
+    isMobile: IS_MOBILE, dpr: DPR, maxZoom: map.getMaxZoom(),
+    tileCache: map.getMaxTileCacheSize ? map.getMaxTileCacheSize() : TILE_CACHE,
+    fade: TILE_FADE, pixelRatio: map.getPixelRatio(),
+  }),
+  mem: () => (performance.memory ? {
+    used: performance.memory.usedJSHeapSize, total: performance.memory.totalJSHeapSize,
+  } : null),
   prefetch: () => ({ ...prefetchStats, sources: [...prefetched] }),
   audio: () => ({
     ready: !!AUDIO.el && !AUDIO.failed,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""군산 3D 타임맵 v10 — 단독실행 HTML 빌드.
+"""군산 3D 타임맵 v11 — 단독실행 HTML 빌드.
 
 index.html + css + vendor + js + data(GeoJSON·stats) + img(표면 타일)를 파일 하나에 모두 넣고,
 window.fetch 오버라이드와 data URI 이미지로 Python/서버 없이 더블클릭만으로 열리게 만든다.
@@ -31,9 +31,10 @@ DATA_FILES = [
     "data/v5_sea.geojson",
     "data/v5_water.geojson",
     "data/v9_bridge_masks.geojson",
-    "data/v8_forest.geojson",
+    "data/v11_forest.geojson",
     "data/v9_oldland.geojson",
-    "data/v10_reclamation.geojson",
+    "data/v11_reclamation.geojson",
+    "data/v11_islands.json",
 ]
 
 IMG_FILES = [

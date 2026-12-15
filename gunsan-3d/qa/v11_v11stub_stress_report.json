@@ -1,0 +1,117 @@
+{
+ "url": "http://127.0.0.1:8880/",
+ "tag": "v11stub",
+ "iterations": 12,
+ "steps": [
+  {
+   "iter": 1,
+   "heap": 656406592,
+   "year": 1901,
+   "zoom": 12.5
+  },
+  {
+   "iter": 2,
+   "heap": 515517662,
+   "year": 1913,
+   "zoom": 12.5
+  },
+  {
+   "iter": 3,
+   "heap": 550141191,
+   "year": 1923,
+   "zoom": 12.5
+  },
+  {
+   "iter": 4,
+   "heap": 680410562,
+   "year": 1935,
+   "zoom": 12.5
+  },
+  {
+   "iter": 5,
+   "heap": 696133627,
+   "year": 1945,
+   "zoom": 12.5
+  },
+  {
+   "iter": 6,
+   "heap": 627431132,
+   "year": 1957,
+   "zoom": 12.5
+  },
+  {
+   "iter": 7,
+   "heap": 692371190,
+   "year": 1968,
+   "zoom": 12.5
+  },
+  {
+   "iter": 8,
+   "heap": 557933919,
+   "year": 1978,
+   "zoom": 12.5
+  },
+  {
+   "iter": 9,
+   "heap": 637336169,
+   "year": 1990,
+   "zoom": 12.5
+  },
+  {
+   "iter": 10,
+   "heap": 778446952,
+   "year": 2000,
+   "zoom": 12.5
+  },
+  {
+   "iter": 11,
+   "heap": 515360981,
+   "year": 2012,
+   "zoom": 12.5
+  },
+  {
+   "iter": 12,
+   "heap": 672970280,
+   "year": 2021,
+   "zoom": 12.5
+  }
+ ],
+ "errors": [
+  "final shot failed: Page.evaluate: Target crashed "
+ ],
+ "crashed": true,
+ "context_lost": 0,
+ "array_buffer_errors": 0,
+ "shot": null,
+ "stub": true,
+ "device": {
+  "isMobile": true,
+  "dpr": 1.25,
+  "maxZoom": 15.2,
+  "tileCache": 6,
+  "fade": 0,
+  "pixelRatio": 1.25
+ },
+ "info0": {
+  "playing": false,
+  "free": false,
+  "year": 1899,
+  "snap": 1899,
+  "era": "hani",
+  "photo": "sat-wb2014",
+  "chapter": 0,
+  "phase": "chapter",
+  "autoStarted": true,
+  "mode": "sat",
+  "speed": 1,
+  "playGen": 2,
+  "recVisible": 7,
+  "mask": 2257
+ },
+ "heap_start": 334774293,
+ "heap_end": 672970280,
+ "heap_min": 515360981,
+ "heap_max": 778446952,
+ "heap_growth_mb": 322.5,
+ "ok": false
+}
