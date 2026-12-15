@@ -143,7 +143,7 @@ def build(kind, label, lon0, lat0, dx, dy, target, keep, out_name, size=WIN):
         arr = np.asarray(img.crop((dx, dy, dx + size, dy + size)).convert('RGB')).astype(np.float32)
         s = stats(arr)
     a = np.asarray(Image.fromarray(arr.astype(np.uint8)).resize((OUT, OUT), Image.LANCZOS)).astype(np.float32)
-    a = seamless(a, band=170)
+    a = seamless(a, band=170 if kind == 'field' else 44)
     a = colour_match(a, target, keep)
     a = np.asarray(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(
         ImageFilter.GaussianBlur(0.45 if kind == 'field' else 1.1)))
@@ -182,10 +182,10 @@ def main():
         report['field'] = [build('field', *sp[:5], t, 0.92, sp[5]) for sp in spots]
 
     if only in ('all', 'tidal'):
-        t = [118, 114, 100]       # 드러난 갯벌의 회갈색(주변 바다·땅과 이어지는 톤)
+        t = [109, 111, 101]       # 드러난 갯벌의 회녹색 회갈색(주변 바다·땅과 이어지는 톤)
         spots = [
-            ('새만금 하구 갯골', 126.560, 35.760, 150, 300, 'img/v9_tidal1.png', 320),
-            ('선유도 앞 갯벌', 126.480, 35.790, 860, 780, 'img/v9_tidal2.png', 320),
+            ('새만금 하구 갯골', 126.560, 35.760, 0, 0, 'img/v9_tidal1.png', 1024),
+            ('선유도 앞 갯벌', 126.480, 35.790, 512, 640, 'img/v9_tidal2.png', 1024),
         ]
         report['tidal'] = [build('tidal', *sp[:5], t, 0.82, sp[5], sp[6]) for sp in spots]
 

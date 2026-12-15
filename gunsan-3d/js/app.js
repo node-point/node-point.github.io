@@ -1654,9 +1654,9 @@ async function addLayers() {
   /* v9 — 갯벌 타일: 2048px 이 2.96km 를 덮으므로 1:1 축척은 pixelRatio ≈ 12.6.
      너무 잘게 반복되면 같은 갯골이 격자처럼 보이므로 9로 낮춰(약 1.4배 확대) 227px 마다 한 장이 되게 하고,
      둘째 타일을 다른 축척으로 옅게 결쳐 반복감을 흐린다. */
-  if (tidalTex) map.addImage('tex-v9-tidal', tidalTex, { pixelRatio: 6.4 });
+  if (tidalTex) map.addImage('tex-v9-tidal', tidalTex, { pixelRatio: 1.9 });
   else map.addImage('tex-v9-tidal', makeTexture('#8c8878', 'tidal'), { pixelRatio: 2 });
-  if (tidalTex2) map.addImage('tex-v9-tidal-b', tidalTex2, { pixelRatio: 9.6 });
+  if (tidalTex2) map.addImage('tex-v9-tidal-b', tidalTex2, { pixelRatio: 2.7 });
   // 다크(벡터) 모드의 수면 채우기에 쓰는 예전 타일
   if (legacySea) map.addImage('tex-sea', legacySea, { pixelRatio: 1 });
   else map.addImage('tex-sea', makeTexture('#0d2b37', 'sea'), { pixelRatio: 2 });
