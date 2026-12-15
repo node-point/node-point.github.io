@@ -118,13 +118,16 @@ def main():
     report['farm'] = median_color(a, farm).round(1).tolist()
     print('2026 위성 측정', json.dumps(report, ensure_ascii=False), flush=True)
 
+    # 갯벌: 2026년 실제 갯벌(군산 옥도면 선유도 앞) 표본 톤 #7E8173 을 기준으로, 화면에서 혼자
+    # 밝게 뜨지 않도록 한 단계 가라앉힌 값(118,118,105)을 쓴다.
+    report['tidal_target'] = [118.0, 118.0, 105.0]
     jobs = [
         ('img/v4_field.png', report['farm'], 'img/v8_field1.png'),
         ('img/v4_field2.png', report['farm'], 'img/v8_field2.png'),
         ('img/v4_field3.png', report['farm'], 'img/v8_field3.png'),
         ('img/v7_sea.png', report['sea'], 'img/v8_sea.png'),
         ('img/v7_flat.png', report['saemangeum_flat'], 'img/v8_flat.png'),
-        ('img/v7_river.png', report['river'], 'img/v8_river.png'),
+        ('img/v7_tidal.png', report['tidal_target'], 'img/v8_tidal.png'),
     ]
     out_report = {'targets': report, 'tiles': {}}
     for src, target, dst in jobs:

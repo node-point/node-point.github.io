@@ -207,7 +207,7 @@ const SURF = {
   flat:  { pat: 'tex-v7-flat', edge: '#31423b', patOp: 0.97 },
   /* v7.1 — 드러난 갯벌: 실제 갯벌(군산 옥도면 선유도 앞) 표본 톤으로 만든 회갈색 모래 타일.
      짙고 칙칙한 갈색 단색 덩어리로 보이던 것을 밝은 모래·회갈색 질감으로 바꿨다. */
-  tidal: { pat: 'tex-v7-tidal', edge: '#6f6b5b', patOp: 0.95 },
+  tidal: { pat: 'tex-v8-tidal', edge: '#6f6b5b', patOp: 0.92 },   // v8 — 2026 갯벌 표본 톤으로 한 단계 가라앉힌 타일
   lake:  { pat: 'tex-v7-sea',  edge: '#123b3b', patOp: 0.95 },
 };
 const REC_KINDS = ['tidal', 'flat', 'sea', 'lake'];
@@ -1581,7 +1581,7 @@ async function addLayers() {
   const flatTex = await loadImg('img/v7_flat.png');
   const mudTex = await loadImg('img/v7_mud.png');
   const riverTex = await loadImg('img/v7_river.png');
-  const tidalTex = await loadImg('img/v7_tidal.png');
+  const tidalTex = await loadImg('img/v8_tidal.png');
   const legacySea = await loadImg('img/v4_sea.png');
   if (seaTex) map.addImage('tex-v7-sea', seaTex, { pixelRatio: 2.2 });
   else map.addImage('tex-v7-sea', makeTexture('#0d2b37', 'sea'), { pixelRatio: 2 });
@@ -1591,8 +1591,8 @@ async function addLayers() {
   else map.addImage('tex-v7-mud', makeTexture('#6f6555', 'tidal'), { pixelRatio: 2 });
   if (riverTex) map.addImage('tex-v7-river', riverTex, { pixelRatio: 2.2 });
   else map.addImage('tex-v7-river', makeTexture(RIVER.color, 'sea'), { pixelRatio: 2 });
-  if (tidalTex) map.addImage('tex-v7-tidal', tidalTex, { pixelRatio: 3.4 });
-  else map.addImage('tex-v7-tidal', makeTexture('#8c8878', 'tidal'), { pixelRatio: 2 });
+  if (tidalTex) map.addImage('tex-v8-tidal', tidalTex, { pixelRatio: 3.4 });
+  else map.addImage('tex-v8-tidal', makeTexture('#8c8878', 'tidal'), { pixelRatio: 2 });
   // 다크(벡터) 모드의 수면 채우기에 쓰는 예전 타일
   if (legacySea) map.addImage('tex-sea', legacySea, { pixelRatio: 1 });
   else map.addImage('tex-sea', makeTexture('#0d2b37', 'sea'), { pixelRatio: 2 });

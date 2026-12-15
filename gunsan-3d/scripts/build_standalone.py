@@ -32,6 +32,7 @@ DATA_FILES = [
     "data/v5_sea.geojson",
     "data/v5_water.geojson",
     "data/v5_bridge_masks.geojson",
+    "data/v8_forest.geojson",
 ]
 
 IMG_FILES = [
@@ -47,6 +48,11 @@ IMG_FILES = [
     "img/v4_field.png",
     "img/v4_field2.png",
     "img/v4_field3.png",
+    "img/v8_field1.png",
+    "img/v8_field2.png",
+    "img/v8_field3.png",
+    "img/v8_forest.png",
+    "img/v8_tidal.png",
     "img/v4_paper.png",
     "img/v4_grain.png",
 ]
