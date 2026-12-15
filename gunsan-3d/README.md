@@ -1,12 +1,25 @@
-# 군산 3D 타임맵 v7.2 · 1899—2026
+# 군산 3D 타임맵 v8 · 1899—2026
 
 군산시 실제 건물 27,548채(OpenStreetMap)와 **현재·과거 위성 실사**, 5년 주기로 바뀌는
 **시대별 바닥 지도**를 3D로 겹쳐, 1899년 개항부터 2026년까지 **바다가 땅이 되어온 127년**을
-보여주는 지도입니다.
+보여주는 지도입니다. v8 은 **2026년 위성을 기준**으로 산·숲과 지도 색감을 모든 연도에 통일했습니다.
 
 - 라이브: https://node-point.github.io/gunsan-3d/
-- 이전 버전(v6): https://node-point.github.io/gunsan-3d/v6/ · (v5): /gunsan-3d/v5/ · (v4): /gunsan-3d/v4/ · (v3): /gunsan-3d/v3/ · (v2): /gunsan-3d/v2/
+- 이전 버전(v7.2): https://node-point.github.io/gunsan-3d/v7_2/ · (v6): /gunsan-3d/v6/ · (v5): /gunsan-3d/v5/ · (v4): /gunsan-3d/v4/ · (v3): /gunsan-3d/v3/ · (v2): /gunsan-3d/v2/
 - 단독실행 파일: `downloads/군산_3D_타임맵_단독실행.html` (더블클릭, 위성 타일만 인터넷 필요)
+
+## v8에서 새로 바뀐 것 (2026-12-15, 산 푸른빛·2026년 기준 색감 통일)
+
+| 항목 | 내용 |
+|---|---|
+| **산·숲은 모든 연도에서 같은 초록** | 2026년 최신 위성(Esri World Imagery)의 **실제 산림 픽셀**(z=17, 월명산 북사면·오성산 능선·은파 서쪽 구릉)에서 결만 떼어 만든 푸른 초목 타일 `img/v8_forest.png` 를 1899~2026 **모든 연도에 같은 자리·같은 농도**로 깐다. 시대를 바꿔도 산 색이 튀지 않는다. |
+| **산 범위 데이터 `data/v8_forest.geojson`** | 2026년 위성에서 잰 Terrain RGB 고도(20m 이상)·기복(300m 창 18m 이상)에 OSM 숲(`natural=wood/scrub/heath`, `landuse=forest` 286개)을 더해 **66개 폴리곤·약 51.7㎢**. 시가지(고도 25m 미만의 `urban`)·논밭·건물 자리·바다·호수는 빼서 도심·농지가 초록으로 덮이지 않는다. OSM 만으로는 8.1㎢·월명산·오성산·청암산이 모두 빠져 있어 위성 지형으로 보강했다. |
+| **건물·도로 아래에 배치** | 산 레이어는 논밭 덮개 위, 도로·건물·라벨·수면 아래에 둔다. 산 위에 선 건물·도로가 가려지지 않고, 경계는 같은 초록이 번지는 페더(`line-blur`)로 이어 칼로 오린 도형처럼 보이지 않게 했다(면 0.80, 페더 0.30). |
+| **위성 소스별 색 보정 `PHOTO_ADJUST`** | 2014~2025 Wayback 7개 + 최신 위성의 밝기·대비·채도·색조를 **2026년 기준**으로 각각 맞췄다(`scripts/build_v8_color.py`, MapLibre raster 셰이더와 같은 순서로 계산, 원자료 `data/v8_photo_adjust.json`). 1960년대와 2026년을 오가도 평균 색이 (100,103,83) 근처로 유지된다. 화면이 흐려지지 않도록 보정량은 좁게 잡고 공통 선명도(+0.15 채도·+0.03 대비)를 더했다. |
+| **조명 순백 통일** | `CHAPTERS`·`FINALE` 의 조명을 모두 `#ffffff`·강도 0.58~0.60 으로 바꿔, 옛 시대에 노란빛·주황빛이 돌지 않는다. |
+| **논밭 덮개 색** | 1899~2009년 화면의 논밭 타일(`img/v8_field1~3.png`)을 2026년 위성 논밭에서 잰 색(중앙값 102,100,79)으로 옮겨, 쨍한 초록 판처럼 뜨지 않게 했다(`scripts/build_v8_textures.py`, 기록 `data/v8_texture_color.json`). |
+| **v7.2 보존** | 직전 버전은 `/gunsan-3d/v7_2/` 와 `downloads/gunsan-3d-versions/v7_2/` 에 그대로 남겼다(데이터·이미지·vendor 는 `../` 공유). |
+| **유지된 기능** | 동백대교·금강 하굿둑 실제 좌표 가림, 새만금 방조제 가림, 전역 고정 뷰, 화면 고정(L), 0.5×/1×/2× 속도, 다크 보기, 건물 클릭 팝업 — 모두 그대로다. |
 
 ## v7.2에서 새로 바뀐 것 (2026-12-14, 금강 다리 마스크를 실제 다리 자리로)
 
@@ -108,7 +121,12 @@ python3 scripts/build_v6_sea_extend.py # 수면 폴리곤 잘린 가장자리 �
 python3 scripts/build_v7_textures.py   # v7 바다·갯벌 표면 타일 (Esri 위성 표본 톤)
 python3 scripts/build_v71_textures.py  # v7.1 금강 물빛·갯벌 질감 타일 (위성 픽셀 실측)
 python3 scripts/build_v72_bridge_masks.py # v7.2 동백대교·금강 하굿둑 마스크 (위성 실측 좌표)
-python3 scripts/build_standalone.py    # 단독실행 HTML 빌드
+python3 scripts/build_v8_osm_forest.py  # v8 OSM 숲 폴리곤 추출 (원본 XML 에서)
+python3 scripts/build_v8_forest.py      # v8 산·숲 폴리곤 + 2026 산림 표본 푸른 초목 타일 (위성·고도 타일 수집)
+python3 scripts/build_v8_color.py       # v8 위성 소스별 색 보정값 (2026 기준, data/v8_photo_adjust.json)
+python3 scripts/build_v8_textures.py    # v8 논밭 타일 색을 2026 위성 논밭 색으로
+python3 scripts/build_standalone.py     # 단독실행 HTML 빌드
+python3 qa/v8_check.py local local      # v8 검수 (산 색 일관·조명·교량 가림·모바일)
 ```
 
 `scripts/build_v3_layers.py`·`tag_land_year.py` 는 v3 의 매립·인프라·연도 배정 스크립트입니다.
@@ -126,6 +144,13 @@ python3 scripts/build_standalone.py    # 단독실행 HTML 빌드
   - 철거된 옛 건물은 없다. 지금 남은 건물을 그 시기로 되돌려 보여줄 뿐이다.
   - 개별 건물 준공연도는 공개 데이터에 거의 없다. 권역 개발시기 기반 추정값이다.
   - 논밭 덮개는 실제 논밭 사진을 반복해 쓰므로 확대하면 같은 무늬가 반복된다.
+  - **산·숲 타일은 2026년 모자이크에서 결만 가져오고 색은 여름 숲 초록으로 되돌린 것이다.** 2026년
+    Esri 모자이크는 군산에 겨울·건기 촬영분이 섞여 있어 활엽수 능선이 적갈색으로 찍혀 있다. 그대로 쓰면
+    '산이 푸르게 보이게' 할 수 없어, 질감(나뭇잎 결·능선 음영)은 실제 산림 픽셀 그대로 두고 색만
+    여름 숲으로 옮겼다. 고도 25m 미만의 낮은 구릉·방풍림은 OSM 숲 자료가 있는 곳만 칠해진다.
+  - **Esri Wayback 2014·2015·2017 은 군산 지역 촬영본이 같은 타일이다**(서비스가 그해까지의 최신
+    촬영본을 돌려주는 구조). 그래서 이 세 연도의 바닥 사진은 같게 보인다. 색 보정은 세 소스 모두 같은
+    값을 쓴다.
   - 매립 구역 경계는 문헌 위치 설명과 현재 위성영상을 대조해 그린 **개략선**이며 측량 성과가 아니다.
   - 건물 높이는 입체감을 위해 화면에서 1.6배 과장했다.
 

@@ -1,0 +1,134 @@
+{
+ "targets": {
+  "sea": [
+   5.0,
+   43.0,
+   35.0
+  ],
+  "river": [
+   69.0,
+   86.0,
+   74.0
+  ],
+  "saemangeum_flat": [
+   86.0,
+   87.0,
+   72.0
+  ],
+  "farm": [
+   102.0,
+   100.0,
+   79.0
+  ]
+ },
+ "tiles": {
+  "img/v8_field1.png": {
+   "source": "img/v4_field.png",
+   "before": [
+    82.0,
+    104.0,
+    59.0
+   ],
+   "after": [
+    99.0,
+    99.0,
+    78.0
+   ],
+   "target": [
+    102.0,
+    100.0,
+    79.0
+   ]
+  },
+  "img/v8_field2.png": {
+   "source": "img/v4_field2.png",
+   "before": [
+    85.0,
+    105.0,
+    60.0
+   ],
+   "after": [
+    99.0,
+    99.0,
+    78.0
+   ],
+   "target": [
+    102.0,
+    100.0,
+    79.0
+   ]
+  },
+  "img/v8_field3.png": {
+   "source": "img/v4_field3.png",
+   "before": [
+    82.0,
+    104.0,
+    59.0
+   ],
+   "after": [
+    99.0,
+    99.0,
+    78.0
+   ],
+   "target": [
+    102.0,
+    100.0,
+    79.0
+   ]
+  },
+  "img/v8_sea.png": {
+   "source": "img/v7_sea.png",
+   "before": [
+    10.0,
+    36.0,
+    46.0
+   ],
+   "after": [
+    7.0,
+    41.0,
+    35.0
+   ],
+   "target": [
+    5.0,
+    43.0,
+    35.0
+   ]
+  },
+  "img/v8_flat.png": {
+   "source": "img/v7_flat.png",
+   "before": [
+    45.0,
+    60.0,
+    56.0
+   ],
+   "after": [
+    81.0,
+    83.0,
+    71.0
+   ],
+   "target": [
+    86.0,
+    87.0,
+    72.0
+   ]
+  },
+  "img/v8_river.png": {
+   "source": "img/v7_river.png",
+   "before": [
+    88.0,
+    113.0,
+    147.0
+   ],
+   "after": [
+    71.0,
+    88.0,
+    81.0
+   ],
+   "target": [
+    69.0,
+    86.0,
+    74.0
+   ]
+  }
+ }
+}

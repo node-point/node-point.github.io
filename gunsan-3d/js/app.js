@@ -1,4 +1,14 @@
 /* ============================================================
+   군산 3D 타임맵 v8 · 1899 — 2026
+   - v8 (2026-12-15): 연도가 바뀌어도 색감이 튀지 않게 2026년 위성을 기준으로 통일했다.
+     · 산·숲 레이어(v8_forest): 2026년 위성의 실제 산림 픽셀로 만든 푸른 초목 타일을
+       1899~2026 모든 연도에 깔아, 시대와 상관없이 산이 같은 초록으로 보인다.
+     · 위성 소스별 색 보정(PHOTO_ADJUST): 2014~2025 Wayback 7개 + 최신 위성의
+       밝기·대비·채도·색조를 2026년 기준으로 각각 맞췄다(scripts/build_v8_color.py).
+     · 조명은 모든 시대 순백(#ffffff, 0.58~0.60) — 옛 시대에 노란빛·주황빛이 돌지 않는다.
+     · 논밭 덮개·물 타일도 2026년 위성에서 잰 색으로 맞췄다(scripts/build_v8_textures.py).
+   아래는 v7.1 까지의 기록이다.
+   ------------------------------------------------------------
    군산 3D 타임맵 v7.1 · 1899 — 2026
    - v7.1: 금강을 가로지르는 다리 2곳(동백대교·금강 하굿둑)의 덮개를 바다색에서 '금강 물빛'으로 바꿨다.
      실제 위성사진에서 잰 물빛 타일(#597294)과 넓은 페더로 덮어, 강물 위 검은 막대기처럼 보이던 자국을 지웠다.
@@ -64,37 +74,37 @@ const CHAPTERS = [
     from: 1899, to: 1945, pace: 470, accent: '#c9a24a',
     label: '개항 · 일제강점기', title: '개항과 근대 항구도시',
     line: '금강 하구 갯벌 위에 항구가 열리고, 격자 골목과 붉은 벽돌 창고가 들어섭니다.',
-    light: { anchor: 'viewport', color: '#ffe0b8', intensity: 0.66, position: [1.05, 222, 30] },
+    light: { anchor: 'viewport', color: '#ffffff', intensity: 0.60, position: [1.05, 222, 30] },
   },
   {
     from: 1946, to: 1969, pace: 500, accent: '#b08a5e',
     label: '전후 복구 · 간척', title: '전후 복구와 서부 갯벌 간척',
     line: '전쟁의 자국 위로 벽돌집이 다시 올라가고, 서쪽 갯벌이 농지로 바뀝니다.',
-    light: { anchor: 'viewport', color: '#ffe3bd', intensity: 0.58, position: [1.15, 214, 36] },
+    light: { anchor: 'viewport', color: '#ffffff', intensity: 0.58, position: [1.15, 214, 36] },
   },
   {
     from: 1970, to: 1989, pace: 510, accent: '#c2793c',
     label: '산업화 · 외항', title: '외항과 산업단지의 시대',
     line: '바다를 막아 외항을 쌓고, 소룡동에 공장이 들어섭니다. 나운동에 첫 아파트가 섭니다.',
-    light: { anchor: 'viewport', color: '#ffdcaa', intensity: 0.6, position: [1.12, 220, 33] },
+    light: { anchor: 'viewport', color: '#ffffff', intensity: 0.60, position: [1.12, 220, 33] },
   },
   {
     from: 1990, to: 1999, pace: 520, accent: '#5f9a86',
     label: '택지개발 · 하굿둑', title: '금강 하굿둑과 택지개발',
     line: '금강 하구가 민물호수로 바뀌고, 수송·나운에 새 택지가 열립니다.',
-    light: { anchor: 'viewport', color: '#ffe6c8', intensity: 0.58, position: [1.15, 216, 34] },
+    light: { anchor: 'viewport', color: '#ffffff', intensity: 0.58, position: [1.15, 216, 34] },
   },
   {
     from: 2000, to: 2014, pace: 545, accent: '#6b93b8',
     label: '새만금 방조제', title: '새만금, 바다를 가두다',
     line: '33.9km 방조제가 닫히며 401㎢ 갯벌이 땅이 됩니다. 세계에서 가장 긴 방조제입니다.',
-    light: { anchor: 'viewport', color: '#e8f0ff', intensity: 0.56, position: [1.15, 210, 32] },
+    light: { anchor: 'viewport', color: '#ffffff', intensity: 0.59, position: [1.15, 210, 32] },
   },
   {
     from: 2015, to: 2026, pace: 560, accent: '#8fb0c9',
     label: '신도심 · 현대', title: '신도심과 현대 군산',
     line: '수송·미장으로 도시의 무게중심이 옮겨가고, 새만금이 새 무대가 됩니다.',
-    light: { anchor: 'viewport', color: '#fff2df', intensity: 0.62, position: [1.05, 220, 30] },
+    light: { anchor: 'viewport', color: '#ffffff', intensity: 0.60, position: [1.05, 220, 30] },
   },
 ];
 CHAPTERS.forEach((c, i) => { c.index = i; c.range = `${c.from} – ${c.to}`; });
@@ -111,6 +121,21 @@ const FINALE = {
 /* v5 — 네 시대 모두 최근 위성사진과 같은 자연색. 색 보정은 공통값 하나로 통일하고,
    바랜 필름·한지 질감은 없앴다. 시대 차이는 '바닥에 깔리는 내용'(논밭 덮개·옛 도로·물)으로만 낸다. */
 const PHOTO_PAINT = { sat: 0.18, con: 0.03, bmin: 0.0, bmax: 1.0, hue: 0 };
+
+/* v8 — 위성 소스별 색 보정값.
+   2026년 최신 위성(sat-cur)을 기준으로 삼아, 같은 지역의 2014~2025 Wayback 타일을 받아
+   밝기·대비·채도·색조 통계를 맞췄다(scripts/build_v8_color.py, 원자료 data/v8_photo_adjust.json).
+   연도가 바뀌어도 평균 색이 2026년과 같아지므로, 시대 전환 때 화면이 노랗거나 파랗게 튀지 않는다. */
+const PHOTO_ADJUST = {
+  'sat-cur': { sat: 0.15, con: 0.03, bmin: 0.0, bmax: 1.0, hue: 0.0 },
+  'sat-wb2014': { sat: -0.025, con: -0.03, bmin: 0.021, bmax: 0.95, hue: 0.0 },
+  'sat-wb2015': { sat: -0.025, con: -0.03, bmin: 0.021, bmax: 0.95, hue: 0.0 },
+  'sat-wb2017': { sat: -0.025, con: -0.03, bmin: 0.021, bmax: 0.95, hue: 0.0 },
+  'sat-wb2019': { sat: 0.102, con: -0.002, bmin: 0.046, bmax: 0.983, hue: 0.0 },
+  'sat-wb2021': { sat: 0.112, con: -0.016, bmin: 0.031, bmax: 0.953, hue: 0.0 },
+  'sat-wb2023': { sat: 0.117, con: -0.017, bmin: 0.035, bmax: 0.958, hue: 0.0 },
+  'sat-wb2025': { sat: 0.103, con: -0.014, bmin: 0.021, bmax: 0.95, hue: 0.0 },
+};
 
 const ERAS = [
   {
@@ -206,6 +231,11 @@ const RIVER_OP = ['match', ['get', 'band'], 2, 0.13, 1, 0.34, RIVER.fillOp];
 const RIVER_BRIDGES = ['동백대교', '금강 하굿둑'];
 const isRiverBridge = ['in', ['get', 'name'], ['literal', RIVER_BRIDGES]];
 
+/* v8 — 산·숲 레이어 스타일.
+   2026년 위성 산림 표본 타일을 그대로 쓰므로 색은 타일이 갖고 있고, 여기서는 농도와 경계만 잡는다.
+   op 0.84 — 아래 위성사진의 결이 조금 비쳐 보여 2026년 본연의 위성과 이질감이 없다. */
+const FOREST = { op: 0.8, opDark: 0.42, edge: '#4a6850', edgeOp: 0.3, edgeOpDark: 0.24 };
+
 /* 현재 수면(바다·금강·호수) 레이어 스타일 — 밝은 위성 모드에서는 위성사진 물빛을 그대로 쓰고(투명),
    다크(벡터) 모드에서만 이 색으로 채운다. */
 const WATER = {
@@ -281,6 +311,7 @@ const state = {
   sea: null,
   water: null,
   bridgeMasks: null,
+  forest: [],
   infraFeatures: [],
   infraProg: {},
   chapterIndex: 0,
@@ -686,12 +717,14 @@ function prefetchAhead() {
 function applyPhotoPaint(era) {
   for (const id of PHOTO_LAYERS) {
     if (!map.getLayer(id)) continue;
+    // v8 — 연도(소스)마다 다른 보정값을 쓴다. 없으면 시대 공통값.
+    const p = PHOTO_ADJUST[id] || era.photo;
     try {
-      map.setPaintProperty(id, 'raster-saturation', era.photo.sat);
-      map.setPaintProperty(id, 'raster-contrast', era.photo.con);
-      map.setPaintProperty(id, 'raster-brightness-min', era.photo.bmin);
-      map.setPaintProperty(id, 'raster-brightness-max', era.photo.bmax);
-      map.setPaintProperty(id, 'raster-hue-rotate', era.photo.hue);
+      map.setPaintProperty(id, 'raster-saturation', p.sat);
+      map.setPaintProperty(id, 'raster-contrast', p.con);
+      map.setPaintProperty(id, 'raster-brightness-min', p.bmin);
+      map.setPaintProperty(id, 'raster-brightness-max', p.bmax);
+      map.setPaintProperty(id, 'raster-hue-rotate', p.hue);
     } catch (e) { /* 무시 */ }
   }
 }
@@ -1230,6 +1263,9 @@ function buildLegend() {
   const extra3 = document.createElement('li');
   extra3.innerHTML = '<span class="sw" style="background:#4f6b3f"></span><span>옛 논밭<em>시가지가 되기 전 땅</em></span>';
   ul.appendChild(extra3);
+  const extra4 = document.createElement('li');
+  extra4.innerHTML = '<span class="sw" style="background:#4a6850"></span><span>산·숲<em>2026년 위성 산림 색</em></span>';
+  ul.appendChild(extra4);
 }
 
 /* ---------------- 토스트 ---------------- */
@@ -1408,6 +1444,13 @@ function setMode(mode, opts = {}) {
   vec('boundary-line', sat ? 'none' : 'visible');
   vec('tone', sat ? 'visible' : 'none');
   for (const id of ['lu-shade', 'core-veil']) vec(id, sat ? 'visible' : 'none');
+  // v8 — 산·숲은 두 보기 모두에서 보이되, 다크(벡터) 보기에서는 눈에 튀지 않게 낮춘다
+  for (const id of ['forest-lo', 'forest-hi']) {
+    if (map.getLayer(id)) map.setPaintProperty(id, 'fill-opacity', sat ? FOREST.op : FOREST.opDark);
+  }
+  if (map.getLayer('forest-feather')) {
+    map.setPaintProperty('forest-feather', 'line-opacity', sat ? FOREST.edgeOp : FOREST.edgeOpDark);
+  }
   for (let v = 0; v < 3; v++) {
     vec(`lu-mask-${v}-lo`, sat ? 'visible' : 'none');
     vec(`lu-mask-${v}-hi`, sat ? 'visible' : 'none');
@@ -1459,7 +1502,7 @@ function closePopups() {
 async function addLayers() {
   /* 논밭 덮개 — 실제 논밭 항공사진 타일 (무늬 3종 × 줌 2단 = 반복을 흐린다) */
   const fields = await Promise.all([
-    loadImg('img/v4_field.png'), loadImg('img/v4_field2.png'), loadImg('img/v4_field3.png'),
+    loadImg('img/v8_field1.png'), loadImg('img/v8_field2.png'), loadImg('img/v8_field3.png'),
   ]);
   const hasField = fields.every(Boolean);
   if (hasField) {
@@ -1467,7 +1510,40 @@ async function addLayers() {
       map.addImage(`tex-field-${v}-lo`, fields[v], { pixelRatio: 0.6 });
       map.addImage(`tex-field-${v}-hi`, fields[v], { pixelRatio: 2 });
     }
+  }  /* v8 — 산·숲 레이어.
+     2026년 최신 위성의 실제 산림 픽셀에서 결을 떼어 만든 푸른 초목 타일(img/v8_forest.png)을
+     1899~2026 모든 연도에 깐다. 그래서 산은 시대가 바뀌어도 같은 초록으로 남는다.
+     범위는 2026년 위성에서 잰 지형·기복과 OSM 숲을 합쳐 만든 폴리곤(data/v8_forest.geojson).
+     건물·도로·라벨 아래, 논밭 덮개 위에 두어 도심 시설을 가리지 않는다. */
+  const forestTex = await loadImg('img/v8_forest.png');
+  if (forestTex && state.forest.length) {
+    // 패턴 이미지는 한 번만 아틀라스에 올린다(두 번 올리면 저사양·단독실행에서 렌더러가 죽는 사례가 있었다)
+    map.addImage('tex-v8-forest', forestTex, { pixelRatio: 2.0 });
+    map.addSource('v8f', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: state.forest },
+      tolerance: 0.5,
+    });
+    map.addLayer({
+      id: 'forest-lo', type: 'fill', source: 'v8f', minzoom: 8, maxzoom: 13.2,
+      paint: { 'fill-pattern': 'tex-v8-forest', 'fill-opacity': FOREST.op },
+    });
+    map.addLayer({
+      id: 'forest-hi', type: 'fill', source: 'v8f', minzoom: 13.2,
+      paint: { 'fill-pattern': 'tex-v8-forest', 'fill-opacity': FOREST.op },
+    });
+    map.addLayer({
+      id: 'forest-feather', type: 'line', source: 'v8f',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': FOREST.edge,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 6, 16, 12],
+        'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 5, 16, 8],
+        'line-opacity': FOREST.edgeOp,
+      },
+    });
   }
+
   const luData = { type: 'FeatureCollection', features: state.landuse };
   map.addSource('lu', { type: 'geojson', data: luData });
   const LU_FILTER = ['==', ['get', 'kind'], 'urban'];
@@ -1859,6 +1935,8 @@ async function boot() {
   let sea = { features: [] };
   let wtr = { features: [] };
   let brg = { features: [] };
+  let forest = { features: [] };
+  try { forest = await getJSON('data/v8_forest.geojson'); } catch (e) { console.warn('forest', e); }
   try { sea = await getJSON('data/v5_sea.geojson'); } catch (e) { console.warn('sea', e); }
   try { wtr = await getJSON('data/v5_water.geojson'); } catch (e) { console.warn('water', e); }
   try { brg = await getJSON('data/v5_bridge_masks.geojson'); } catch (e) { console.warn('bridge masks', e); }
@@ -1872,6 +1950,7 @@ async function boot() {
   state.sea = { type: 'FeatureCollection', features: sea.features || [] };
   state.water = { type: 'FeatureCollection', features: wtr.features || [] };
   state.bridgeMasks = { type: 'FeatureCollection', features: brg.features || [] };
+  state.forest = forest.features || [];
   state.recFeatures = rec.features || [];
   state.infraFeatures = infra.features || [];
   state.landuse = landuse.features || [];
@@ -1983,6 +2062,21 @@ window.__gunsan = {
     return n;
   },
   landuseCount: () => state.landuse.length,
+  // v8 — 시대별 조명이 순백으로 통일됐는지 검수에서 확인한다
+  lights: () => CHAPTERS.map((c) => ({ label: c.label, color: c.light.color, intensity: c.light.intensity }))
+    .concat([{ label: 'FINALE', color: FINALE.light.color, intensity: FINALE.light.intensity }]),
+  forestCount: () => state.forest.length,
+  forestVisible: () => {
+    const out = {};
+    for (const id of ['forest-lo', 'forest-hi', 'forest-feather']) {
+      if (!map.getLayer(id)) continue;
+      out[id] = {
+        visible: map.getLayoutProperty(id, 'visibility') !== 'none',
+        opacity: map.getPaintProperty(id, id === 'forest-feather' ? 'line-opacity' : 'fill-opacity'),
+      };
+    }
+    return out;
+  },
   prefetch: () => ({ ...prefetchStats, sources: [...prefetched] }),
   info: () => ({
     playing: state.playing, free: state.free, year: state.year,
