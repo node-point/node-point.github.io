@@ -64,6 +64,19 @@ def straight_share(path):
 
 
 def main():
+  try:
+    _main()
+  except Exception as e:  # noqa: BLE001
+    add('검수 도중 중단(환경)', False, str(e)[:200])
+  ok = sum(1 for c in report['checks'] if c['ok'])
+  total = len(report['checks'])
+  report['summary'] = {'ok': ok, 'total': total}
+  print(f'\n{ok}/{total} 통과', flush=True)
+  json.dump(report, open(os.path.join(QA, f'v10_{TAG}_report.json'), 'w', encoding='utf-8'),
+            ensure_ascii=False, indent=1)
+
+
+def _main():
     for rel in ['data/v10_reclamation.geojson', 'data/v9_oldland.geojson',
                 'img/v10_tidal1.jpg', 'img/v10_tidal2.jpg', 'img/v10_sea.png',
                 'audio/theme.mp3']:
@@ -92,7 +105,7 @@ def main():
 
     with sync_playwright() as p:
         b = p.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader'])
-        ctx = b.new_context(viewport={'width': 1440, 'height': 900}, locale='ko-KR')
+        ctx = b.new_context(viewport={'width': 1280, 'height': 800}, locale='ko-KR')
         page = ctx.new_page()
         def _cerr(m):
             if m.type != 'error':
@@ -130,7 +143,9 @@ def main():
         add('통합 옛 땅 폴리곤 26개', page.evaluate('window.__gunsan.state.oldland.length') == 26,
             page.evaluate('window.__gunsan.state.oldland.length'))
 
-        # 음악
+        # 음악 — 첫 시네마틱 자동재생이 켜져 있으면 첫 클릭은 '정지'가 되므로 먼저 멈춰 둔다
+        page.evaluate('window.__gunsan.stopPlay(); window.__gunsan.state.playing = false;')
+        page.wait_for_timeout(600)
         page.click('#btn-play')
         page.wait_for_timeout(2500)
         au = page.evaluate('window.__gunsan.audio()')
@@ -256,13 +271,6 @@ def main():
     add('콘솔 에러 0', not report['console_errors'], report['console_errors'][:4])
     add('페이지 에러 0', not report['page_errors'], report['page_errors'][:4])
     add('실패한 요청(4xx·5xx) 0', not report['bad_requests'], report['bad_requests'][:5])
-
-    ok = sum(1 for c in report['checks'] if c['ok'])
-    total = len(report['checks'])
-    report['summary'] = {'ok': ok, 'total': total}
-    print(f'\n{ok}/{total} 통과', flush=True)
-    json.dump(report, open(os.path.join(QA, f'v10_{TAG}_report.json'), 'w', encoding='utf-8'),
-              ensure_ascii=False, indent=1)
 
 
 if __name__ == '__main__':

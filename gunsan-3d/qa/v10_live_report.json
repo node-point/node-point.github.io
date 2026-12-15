@@ -1,0 +1,459 @@
+{
+ "url": "https://node-point.github.io/gunsan-3d/",
+ "tag": "live",
+ "checks": [
+  {
+   "check": "GET data/v10_reclamation.geojson",
+   "ok": true,
+   "detail": {
+    "status": 200,
+    "bytes": "210304"
+   }
+  },
+  {
+   "check": "GET data/v9_oldland.geojson",
+   "ok": true,
+   "detail": {
+    "status": 200,
+    "bytes": "1143827"
+   }
+  },
+  {
+   "check": "GET img/v10_tidal1.jpg",
+   "ok": true,
+   "detail": {
+    "status": 200,
+    "bytes": "58144"
+   }
+  },
+  {
+   "check": "GET img/v10_tidal2.jpg",
+   "ok": true,
+   "detail": {
+    "status": 200,
+    "bytes": "61097"
+   }
+  },
+  {
+   "check": "GET img/v10_sea.png",
+   "ok": true,
+   "detail": {
+    "status": 200,
+    "bytes": "287616"
+   }
+  },
+  {
+   "check": "GET audio/theme.mp3",
+   "ok": true,
+   "detail": {
+    "status": 200,
+    "bytes": "696886"
+   }
+  },
+  {
+   "check": "오타 '일제감점기' 0건 (index.html)",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "check": "오타 '일제감점기' 0건 (js/app.js)",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "check": "오타 '일제감점기' 0건 (css/style.css)",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "check": "자막 정본 '일제강점기' 표기",
+   "ok": true,
+   "detail": "js/app.js CHAPTERS[0].label"
+  },
+  {
+   "check": "img/v10_tidal1.jpg 직선 성분 낮음(인공 제방·사각 논 0)",
+   "ok": true,
+   "detail": {
+    "gx>26": 0.0,
+    "gy>26": 0.0
+   }
+  },
+  {
+   "check": "img/v10_tidal1.jpg 물(청록) 성분 0 — 마른 갯벌 톤",
+   "ok": true,
+   "detail": 0.0
+  },
+  {
+   "check": "img/v10_tidal2.jpg 직선 성분 낮음(인공 제방·사각 논 0)",
+   "ok": true,
+   "detail": {
+    "gx>26": 0.0,
+    "gy>26": 0.0
+   }
+  },
+  {
+   "check": "img/v10_tidal2.jpg 물(청록) 성분 0 — 마른 갯벌 톤",
+   "ok": true,
+   "detail": 0.0
+  },
+  {
+   "check": "위성 소스 2개(현재·과거)만 유지 — 메모리 절감",
+   "ok": true,
+   "detail": [
+    "sat",
+    "sat-wb"
+   ]
+  },
+  {
+   "check": "antialias 꺼짐",
+   "ok": true,
+   "detail": false
+  },
+  {
+   "check": "데스크톱 pixelRatio ≤ 2",
+   "ok": true,
+   "detail": 1
+  },
+  {
+   "check": "매립 폴리곤 band 0~6 일곱 겹",
+   "ok": true,
+   "detail": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ]
+  },
+  {
+   "check": "통합 옛 땅 폴리곤 26개",
+   "ok": true,
+   "detail": 26
+  },
+  {
+   "check": "▶ 누르면 음악 재생",
+   "ok": true,
+   "detail": {
+    "ready": true,
+    "failed": false,
+    "blocked": false,
+    "muted": false,
+    "playing": true,
+    "loop": true,
+    "volume": 0.55,
+    "time": 7.94,
+    "duration": 58,
+    "src": "https://node-point.github.io/gunsan-3d/audio/theme.mp3"
+   }
+  },
+  {
+   "check": "음악 loop 켜짐",
+   "ok": true,
+   "detail": true
+  },
+  {
+   "check": "음악 길이 30~60초",
+   "ok": true,
+   "detail": 58
+  },
+  {
+   "check": "❚❚ 누르면 음악 정지",
+   "ok": true,
+   "detail": {
+    "ready": true,
+    "failed": false,
+    "blocked": false,
+    "muted": false,
+    "playing": false,
+    "loop": true,
+    "volume": 0.55,
+    "time": 10.61,
+    "duration": 58,
+    "src": "https://node-point.github.io/gunsan-3d/audio/theme.mp3"
+   }
+  },
+  {
+   "check": "🔇 음소거 토글",
+   "ok": true,
+   "detail": {
+    "ready": true,
+    "failed": false,
+    "blocked": false,
+    "muted": true,
+    "playing": false,
+    "loop": true,
+    "volume": 0.55,
+    "time": 10.61,
+    "duration": 58,
+    "src": "https://node-point.github.io/gunsan-3d/audio/theme.mp3"
+   }
+  },
+  {
+   "check": "🔊 음소거 해제",
+   "ok": true,
+   "detail": {
+    "ready": true,
+    "failed": false,
+    "blocked": false,
+    "muted": false,
+    "playing": false,
+    "loop": true,
+    "volume": 0.55,
+    "time": 10.61,
+    "duration": 58,
+    "src": "https://node-point.github.io/gunsan-3d/audio/theme.mp3"
+   }
+  },
+  {
+   "check": "1899년 — 덮개 필터=스냅샷",
+   "ok": true,
+   "detail": {
+    "state": {
+     "y": 1899,
+     "snap": 1899,
+     "photo": "sat-wb2014",
+     "era": "hani"
+    },
+    "filter": [
+     "==",
+     [
+      "get",
+      "snap"
+     ],
+     1899
+    ]
+   }
+  },
+  {
+   "check": "1930년 — 덮개 필터=스냅샷",
+   "ok": true,
+   "detail": {
+    "state": {
+     "y": 1930,
+     "snap": 1930,
+     "photo": "sat-wb2014",
+     "era": "hani"
+    },
+    "filter": [
+     "==",
+     [
+      "get",
+      "snap"
+     ],
+     1930
+    ]
+   }
+  },
+  {
+   "check": "1965년 — 덮개 필터=스냅샷",
+   "ok": true,
+   "detail": {
+    "state": {
+     "y": 1965,
+     "snap": 1965,
+     "photo": "sat-wb2014",
+     "era": "print"
+    },
+    "filter": [
+     "==",
+     [
+      "get",
+      "snap"
+     ],
+     1965
+    ]
+   }
+  },
+  {
+   "check": "1975년 — 덮개 필터=스냅샷",
+   "ok": true,
+   "detail": {
+    "state": {
+     "y": 1975,
+     "snap": 1975,
+     "photo": "sat-wb2014",
+     "era": "print"
+    },
+    "filter": [
+     "==",
+     [
+      "get",
+      "snap"
+     ],
+     1975
+    ]
+   }
+  },
+  {
+   "check": "1995년 — 덮개 필터=스냅샷",
+   "ok": true,
+   "detail": {
+    "state": {
+     "y": 1995,
+     "snap": 1995,
+     "photo": "sat-wb2014",
+     "era": "digital"
+    },
+    "filter": [
+     "==",
+     [
+      "get",
+      "snap"
+     ],
+     1995
+    ]
+   }
+  },
+  {
+   "check": "2014년 — 덮개 필터=스냅샷",
+   "ok": true,
+   "detail": {
+    "state": {
+     "y": 2014,
+     "snap": 2010,
+     "photo": "sat-wb2014",
+     "era": "photo"
+    },
+    "filter": [
+     "==",
+     [
+      "get",
+      "snap"
+     ],
+     2010
+    ]
+   }
+  },
+  {
+   "check": "2026년 — 덮개 필터=스냅샷",
+   "ok": true,
+   "detail": {
+    "state": {
+     "y": 2026,
+     "snap": 2026,
+     "photo": "sat-cur",
+     "era": "photo"
+    },
+    "filter": [
+     "==",
+     [
+      "get",
+      "snap"
+     ],
+     2026
+    ]
+   }
+  },
+  {
+   "check": "동백대교 가림/노출 차이(1930 vs 2026)",
+   "ok": true,
+   "detail": 67.3
+  },
+  {
+   "check": "금강하굿둑 가림/노출 차이(1930 vs 2026)",
+   "ok": true,
+   "detail": 55.6
+  },
+  {
+   "check": "반복 재생 1회차 — 화면 살아 있음(콘솔 0)",
+   "ok": true,
+   "detail": {
+    "heapMB": 905.0,
+    "playing": true
+   }
+  },
+  {
+   "check": "반복 재생 2회차 — 화면 살아 있음(콘솔 0)",
+   "ok": true,
+   "detail": {
+    "heapMB": 905.0,
+    "playing": true
+   }
+  },
+  {
+   "check": "반복 재생 3회차 — 화면 살아 있음(콘솔 0)",
+   "ok": true,
+   "detail": {
+    "heapMB": 905.0,
+    "playing": true
+   }
+  },
+  {
+   "check": "3회 반복 후 JS 힙 증가 25% 이하",
+   "ok": true,
+   "detail": 0.0
+  },
+  {
+   "check": "화면 글자에 '일제감점기' 없음",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "check": "휴대폰 pixelRatio ≤ 1.5",
+   "ok": true,
+   "detail": 1.5
+  },
+  {
+   "check": "모바일 390px 화면",
+   "ok": true,
+   "detail": "/workspace/repo-node-point/gunsan-3d/qa/v10_live_mobile.png"
+  },
+  {
+   "check": "콘솔 에러 0",
+   "ok": false,
+   "detail": [
+    "Error :: Array buffer allocation failed",
+    "Error :: Array buffer allocation failed",
+    "Error :: Array buffer allocation failed",
+    "Error :: Array buffer allocation failed"
+   ]
+  },
+  {
+   "check": "페이지 에러 0",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "check": "실패한 요청(4xx·5xx) 0",
+   "ok": true,
+   "detail": []
+  }
+ ],
+ "shots": [
+  "/workspace/repo-node-point/gunsan-3d/qa/v10_live_1899.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v10_live_1930.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v10_live_1965.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v10_live_1975.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v10_live_1995.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v10_live_2014.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v10_live_2026.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v10_live_miseong.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v10_live_oldtown.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v10_live_caption.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v10_live_mobile.png"
+ ],
+ "console_errors": [
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed",
+  "Error :: Array buffer allocation failed"
+ ],
+ "page_errors": [],
+ "bad_requests": [],
+ "summary": {
+  "ok": 43,
+  "total": 44
+ }
+}
