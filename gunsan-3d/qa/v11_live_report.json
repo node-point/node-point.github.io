@@ -1,0 +1,339 @@
+{
+ "url": "https://node-point.github.io/gunsan-3d/",
+ "tag": "live",
+ "checks": [
+  {
+   "check": "HTTP data/v11_forest.geojson",
+   "ok": true,
+   "detail": "200 · 122119"
+  },
+  {
+   "check": "HTTP data/v11_reclamation.geojson",
+   "ok": true,
+   "detail": "200 · 254516"
+  },
+  {
+   "check": "HTTP data/v11_islands.json",
+   "ok": true,
+   "detail": "200 · 14162"
+  },
+  {
+   "check": "HTTP img/v10_tidal1.jpg",
+   "ok": true,
+   "detail": "200 · 58144"
+  },
+  {
+   "check": "HTTP img/v10_tidal2.jpg",
+   "ok": true,
+   "detail": "200 · 61097"
+  },
+  {
+   "check": "HTTP img/v10_sea.png",
+   "ok": true,
+   "detail": "200 · 287616"
+  },
+  {
+   "check": "HTTP audio/theme.mp3",
+   "ok": true,
+   "detail": "200 · 696886"
+  },
+  {
+   "check": "HTTP js/app.js",
+   "ok": true,
+   "detail": "200 · 115758"
+  },
+  {
+   "check": "HTTP css/style.css",
+   "ok": true,
+   "detail": "200 · 27914"
+  },
+  {
+   "check": "HTTP vendor/maplibre-gl.js",
+   "ok": true,
+   "detail": "200 · 803086"
+  },
+  {
+   "check": "콘솔·페이지 에러 0",
+   "ok": true,
+   "detail": {
+    "console": [],
+    "page": []
+   }
+  },
+  {
+   "check": "실패 요청 0",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "check": "화면 글자 일제감점기 0건",
+   "ok": true,
+   "detail": "0건"
+  },
+  {
+   "check": "일제강점기 표기 있음",
+   "ok": true,
+   "detail": "본문 확인"
+  },
+  {
+   "check": "섬·산 레이어가 바다·갯벌 위",
+   "ok": true,
+   "detail": {
+    "rec-tidal": 33,
+    "isl-land": 39,
+    "forest-lo": 41
+   }
+  },
+  {
+   "check": "섬·산 레이어가 건물 아래",
+   "ok": true,
+   "detail": {
+    "isl-land": 39,
+    "bld-old": 45
+   }
+  },
+  {
+   "check": "옛 섬 11곳 생성",
+   "ok": true,
+   "detail": 11
+  },
+  {
+   "check": "오식도·내초도·비응도 있음",
+   "ok": true,
+   "detail": [
+    "오식도",
+    "비응도",
+    "내초도"
+   ]
+  },
+  {
+   "check": "섬 매립 연도",
+   "ok": true,
+   "detail": {
+    "오식도": 1994,
+    "비응도": 1994,
+    "내초도": 1985
+   }
+  },
+  {
+   "check": "1930년 섬 알파 1",
+   "ok": true,
+   "detail": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "check": "1930년 라벨 3개 표시",
+   "ok": true,
+   "detail": [
+    "",
+    "",
+    ""
+   ]
+  },
+  {
+   "check": "1930년 오식도 자리가 초록 섬",
+   "ok": true,
+   "detail": {
+    "섬": 0.577,
+    "주변바다": 0.002
+   }
+  },
+  {
+   "check": "1930년 섬 픽셀과 1995년 픽셀이 다름",
+   "ok": true,
+   "detail": {
+    "1930": [
+     26,
+     52,
+     44
+    ],
+    "1995": [
+     73,
+     95,
+     76
+    ]
+   }
+  },
+  {
+   "check": "2026년 섬 알파 0",
+   "ok": true,
+   "detail": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "check": "2026년 라벨 숨김",
+   "ok": true,
+   "detail": [
+    "none",
+    "none",
+    "none"
+   ]
+  },
+  {
+   "check": "새만금 방조제 가림 필터 유지",
+   "ok": true,
+   "detail": [
+    "all",
+    [
+     "==",
+     [
+      "get",
+      "name"
+     ],
+     "새만금 방조제"
+    ],
+    [
+     ">",
+     [
+      "get",
+      "year"
+     ],
+     1930
+    ]
+   ]
+  },
+  {
+   "check": "금강 교량 물빛 가림 유지",
+   "ok": true,
+   "detail": [
+    "all",
+    [
+     ">",
+     [
+      "get",
+      "year"
+     ],
+     1930
+    ],
+    [
+     "in",
+     [
+      "get",
+      "name"
+     ],
+     [
+      "literal",
+      [
+       "동백대교",
+       "금강 하굿둑"
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "check": "2026년 방조제 필터 연도 적용",
+   "ok": true,
+   "detail": [
+    "all",
+    [
+     "==",
+     [
+      "get",
+      "name"
+     ],
+     "새만금 방조제"
+    ],
+    [
+     ">",
+     [
+      "get",
+      "year"
+     ],
+     2026
+    ]
+   ]
+  },
+  {
+   "check": "속도 3단 순환",
+   "ok": true,
+   "detail": [
+    "0.5×",
+    "2×",
+    "1×"
+   ]
+  },
+  {
+   "check": "음악 재생/정지",
+   "ok": true,
+   "detail": {
+    "play": true,
+    "pause": false,
+    "dur": 58
+   }
+  },
+  {
+   "check": "음악 길이 30~60초",
+   "ok": true,
+   "detail": 58
+  },
+  {
+   "check": "휴대폰 pixelRatio 1.25",
+   "ok": true,
+   "detail": 1.25
+  },
+  {
+   "check": "휴대폰 maxZoom 15.2",
+   "ok": true,
+   "detail": 15.2
+  },
+  {
+   "check": "휴대폰 tileCache 6",
+   "ok": true,
+   "detail": 6
+  },
+  {
+   "check": "휴대폰 fade 0",
+   "ok": true,
+   "detail": 0
+  },
+  {
+   "check": "휴대폰 옥탑 레이어 없음",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "check": "휴대폰 콘솔 에러 0",
+   "ok": true,
+   "detail": []
+  }
+ ],
+ "shots": [
+  "/workspace/repo-node-point/gunsan-3d/qa/v11_live_1930_all.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v11_live_1930_osikdo.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v11_live_1995_osikdo.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v11_live_2026_osikdo.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v11_live_1930_naecho.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v11_live_2026_naecho.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v11_live_1930_bieung.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v11_live_2026_bieung.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v11_live_2026_all.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v11_live_mobile_1930.png"
+ ],
+ "console_errors": [],
+ "page_errors": [],
+ "bad_requests": [],
+ "score": "37/37"
+}

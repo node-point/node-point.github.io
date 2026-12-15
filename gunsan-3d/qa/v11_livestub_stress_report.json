@@ -1,0 +1,122 @@
+{
+ "url": "https://node-point.github.io/gunsan-3d/",
+ "tag": "livestub",
+ "iterations": 12,
+ "steps": [
+  {
+   "iter": 1,
+   "heap": 641135958,
+   "year": 1902,
+   "zoom": 12.5
+  },
+  {
+   "iter": 2,
+   "heap": 395972185,
+   "year": 1912,
+   "zoom": 12.5
+  },
+  {
+   "iter": 3,
+   "heap": 372635814,
+   "year": 1923,
+   "zoom": 12.5
+  },
+  {
+   "iter": 4,
+   "heap": 324964702,
+   "year": 1934,
+   "zoom": 12.5
+  },
+  {
+   "iter": 5,
+   "heap": 782126526,
+   "year": 1945,
+   "zoom": 12.5
+  },
+  {
+   "iter": 6,
+   "heap": 367453095,
+   "year": 1957,
+   "zoom": 12.5
+  },
+  {
+   "iter": 7,
+   "heap": 284481696,
+   "year": 1967,
+   "zoom": 12.5
+  },
+  {
+   "iter": 8,
+   "heap": 488319345,
+   "year": 1978,
+   "zoom": 12.5
+  },
+  {
+   "iter": 9,
+   "heap": 604094101,
+   "year": 1990,
+   "zoom": 12.5
+  },
+  {
+   "iter": 10,
+   "heap": 465973124,
+   "year": 2000,
+   "zoom": 12.5
+  },
+  {
+   "iter": 11,
+   "heap": 607203514,
+   "year": 2011,
+   "zoom": 12.5
+  },
+  {
+   "iter": 12,
+   "heap": 329914174,
+   "year": 2023,
+   "zoom": 12.5
+  }
+ ],
+ "errors": [],
+ "crashed": false,
+ "context_lost": 0,
+ "array_buffer_errors": 0,
+ "shot": null,
+ "stub": true,
+ "device": {
+  "isMobile": true,
+  "dpr": 1.25,
+  "maxZoom": 15.2,
+  "tileCache": 6,
+  "fade": 0,
+  "pixelRatio": 1.25
+ },
+ "info0": {
+  "playing": false,
+  "free": false,
+  "year": 1899,
+  "snap": 1899,
+  "era": "hani",
+  "photo": "sat-wb2014",
+  "chapter": 0,
+  "phase": "chapter",
+  "autoStarted": true,
+  "mode": "sat",
+  "speed": 1,
+  "playGen": 2,
+  "recVisible": 7,
+  "mask": 2257
+ },
+ "heap_start": 334137165,
+ "loop_iters": 12,
+ "final": {
+  "y": 2024,
+  "z": 12.5,
+  "playing": true
+ },
+ "heap_end": 329914174,
+ "heap_min": 284481696,
+ "heap_max": 782126526,
+ "heap_growth_mb": -4.0,
+ "build": "github-pages",
+ "ok": true
+}

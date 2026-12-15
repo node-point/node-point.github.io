@@ -1,0 +1,56 @@
+{
+ "url": "https://node-point.github.io/gunsan-3d/",
+ "tag": "livefull",
+ "iterations": 12,
+ "steps": [
+  {
+   "iter": 1,
+   "heap": 389004163,
+   "year": 1901,
+   "zoom": 12.5
+  }
+ ],
+ "errors": [
+  "zoom failed: Page.evaluate: Target crashed "
+ ],
+ "crashed": true,
+ "context_lost": 0,
+ "array_buffer_errors": 0,
+ "shot": null,
+ "device": {
+  "isMobile": true,
+  "dpr": 1.25,
+  "maxZoom": 15.2,
+  "tileCache": 6,
+  "fade": 0,
+  "pixelRatio": 1.25
+ },
+ "info0": {
+  "playing": false,
+  "free": false,
+  "year": 1899,
+  "snap": 1899,
+  "era": "hani",
+  "photo": "sat-wb2014",
+  "chapter": 0,
+  "phase": "chapter",
+  "autoStarted": true,
+  "mode": "sat",
+  "speed": 1,
+  "playGen": 2,
+  "recVisible": 7,
+  "mask": 2257
+ },
+ "heap_start": 352059132,
+ "crash_iter": 2,
+ "loop_iters": 1,
+ "final": {
+  "error": "Page.evaluate: Target crashed "
+ },
+ "heap_end": 389004163,
+ "heap_min": 389004163,
+ "heap_max": 389004163,
+ "heap_growth_mb": 35.2,
+ "build": "github-pages",
+ "ok": false
+}
