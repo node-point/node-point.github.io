@@ -47,7 +47,7 @@
    "ok": true,
    "detail": {
     "status": 200,
-    "bytes": "86650"
+    "bytes": "109233"
    }
   },
   {
@@ -55,7 +55,7 @@
    "ok": true,
    "detail": {
     "status": 200,
-    "bytes": "84903"
+    "bytes": "93337"
    }
   },
   {
@@ -294,7 +294,7 @@
    "check": "재생 단계 메모리 경고(환경 한계, 정보)",
    "ok": true,
    "detail": {
-    "count": 35,
+    "count": 33,
     "first": "Error"
    }
   },
@@ -448,20 +448,12 @@
   [
    "play",
    "Error"
-  ],
-  [
-   "play",
-   "Error"
-  ],
-  [
-   "play",
-   "Error"
   ]
  ],
  "page_errors": [],
  "bad_requests": [],
  "console_by_phase": {
-  "play": 35
+  "play": 33
  },
  "summary": {
   "ok": 34,

@@ -1,0 +1,27 @@
+{
+ "url": "https://node-point.github.io/gunsan-3d/",
+ "console_errors": [
+  "Error",
+  "Error",
+  "Error",
+  "Error",
+  "Error",
+  "Error",
+  "Error",
+  "Error",
+  "Error",
+  "Error"
+ ],
+ "page_errors": [],
+ "shots": [
+  "/workspace/repo-node-point/gunsan-3d/qa/v9_shots_1899.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v9_shots_1930.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v9_shots_1975.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v9_shots_2014.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v9_shots_2026.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v9_shots_oldtown.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v9_shots_miseong.png",
+  "/workspace/repo-node-point/gunsan-3d/qa/v9_shots_mobile.png"
+ ],
+ "rgb": {}
+}
