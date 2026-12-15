@@ -1,0 +1,139 @@
+{
+ "field": [
+  {
+   "file": "img/v9_field1.jpg",
+   "source": "김제평야",
+   "block": [
+    126.76,
+    35.9
+   ],
+   "window_px": [
+    0,
+    1024,
+    1024
+   ],
+   "ground_km": 7.9,
+   "size": 768,
+   "stats": {
+    "edge": 0.153,
+    "cloud": 0.001,
+    "bright": 0.025,
+    "water": 0.074,
+    "lum": 96.3
+   },
+   "mean": [
+    91.4,
+    103.5,
+    82.5
+   ]
+  },
+  {
+   "file": "img/v9_field2.jpg",
+   "source": "새만금 평야",
+   "block": [
+    126.62,
+    35.9
+   ],
+   "window_px": [
+    1024,
+    384,
+    1024
+   ],
+   "ground_km": 7.9,
+   "size": 768,
+   "stats": {
+    "edge": 0.137,
+    "cloud": 0.0005,
+    "bright": 0.046,
+    "water": 0.078,
+    "lum": 99.9
+   },
+   "mean": [
+    91.5,
+    103.5,
+    82.5
+   ]
+  },
+  {
+   "file": "img/v9_field3.jpg",
+   "source": "만경평야",
+   "block": [
+    126.7,
+    35.85
+   ],
+   "window_px": [
+    384,
+    384,
+    1024
+   ],
+   "ground_km": 7.9,
+   "size": 768,
+   "stats": {
+    "edge": 0.142,
+    "cloud": 0.0007,
+    "bright": 0.025,
+    "water": 0.06,
+    "lum": 97.2
+   },
+   "mean": [
+    91.4,
+    103.5,
+    82.5
+   ]
+  }
+ ],
+ "tidal": [
+  {
+   "file": "img/v9_tidal1.jpg",
+   "source": "새만금 하구 갯골",
+   "block": [
+    126.56,
+    35.76
+   ],
+   "window_px": [
+    150,
+    300,
+    320
+   ],
+   "ground_km": 2.5,
+   "size": 768,
+   "stats": {
+    "lum": 102.5,
+    "sat": 32.0,
+    "bright": 0.0,
+    "dark": 0.056
+   },
+   "mean": [
+    117.5,
+    113.5,
+    99.5
+   ]
+  },
+  {
+   "file": "img/v9_tidal2.jpg",
+   "source": "선유도 앞 갯벌",
+   "block": [
+    126.48,
+    35.79
+   ],
+   "window_px": [
+    860,
+    780,
+    320
+   ],
+   "ground_km": 2.5,
+   "size": 768,
+   "stats": {
+    "lum": 103.4,
+    "sat": 33.3,
+    "bright": 0.0,
+    "dark": 0.05
+   },
+   "mean": [
+    117.5,
+    113.5,
+    99.5
+   ]
+  }
+ ]
+}
