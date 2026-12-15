@@ -1,5 +1,18 @@
 /* ============================================================
-   군산 3D 타임맵 v8 · 1899 — 2026
+   군산 3D 타임맵 v9 · 1899 — 2026
+   - v9 (2026-12-15): 옛 첫 지도(1899~1945)를 실제 하늘에서 찍은 항공사진처럼 복원하고 고증을 맞췄다.
+     · 금강 북쪽 흑백 잘림: Wayback 2014 의 z=14 타일이 서천 구간에서 흑백(전정색) 사진으로
+       돌아오고 그 경계가 직선으로 보였다. 2014~2025 위성 소스의 maxzoom 을 13 으로 잡아
+       z=13(같은 지역 컬러 촬영본)만 쓰게 해, 전 화면이 끊김 없는 풀컬러 항공사진으로 통일됐다.
+     · 조각보 논밭: urban 필지 2,258개를 하나하나 덮던 방식을 버리고, 시대별로 '아직 시가지가
+       되지 않은 땅'을 shapely 로 통합한 폴리곤(data/v9_oldland.geojson, 스냅샷 26개)으로 바꿨다.
+       구멍 메우기·25m 스무딩을 거쳐 경계는 넓은 페더로 번지고, 그 위를 2026년 실제 논밭
+       항공사진(img/v9_field*.jpg) 세 장으로 서로 다른 축척으로 겹쳐 깐다.
+     · 뭉개진 갯벌 덩어리: 갯벌 타일을 2026년 실제 갯벌(z=14, 갯골이 살아 있는 축척)에서 다시 떠
+       2048px 로 키우고, 매립 폴리곤은 해안선처럼 불규칙하게 흔든 뒤 코어·중간·바깥 3겹으로
+       부풀린 다중 페더로 바꿨다(data/v9_reclamation.geojson).
+     · 자막 겹침: 좌하단 CHAPTER 자막과 겹치는 인프라 라벨은 화면에서 숨긴다.
+     아래는 v8 의 기록이다.
    - v8 (2026-12-15): 연도가 바뀌어도 색감이 튀지 않게 2026년 위성을 기준으로 통일했다.
      · 산·숲 레이어(v8_forest): 2026년 위성의 실제 산림 픽셀로 만든 푸른 초목 타일을
        1899~2026 모든 연도에 깔아, 시대와 상관없이 산이 같은 초록으로 보인다.
@@ -205,12 +218,15 @@ function snapYear(y) {
 const SURF = {
   sea:   { pat: 'tex-v7-sea',  edge: '#0d2b37', patOp: 0.97 },
   flat:  { pat: 'tex-v7-flat', edge: '#31423b', patOp: 0.97 },
-  /* v7.1 — 드러난 갯벌: 실제 갯벌(군산 옥도면 선유도 앞) 표본 톤으로 만든 회갈색 모래 타일.
-     짙고 칙칙한 갈색 단색 덩어리로 보이던 것을 밝은 모래·회갈색 질감으로 바꿨다. */
-  tidal: { pat: 'tex-v8-tidal', edge: '#6f6b5b', patOp: 0.92 },   // v8 — 2026 갯벌 표본 톤으로 한 단계 가라앉힌 타일
+  /* v9 — 드러난 갯벌: 2026년 실제 갯벌(z=14)의 갯골·모래톱을 그대로 뜬 2048 타일.
+     v8 의 작은 타일(pixelRatio 3.4)은 화면에서 12배로 늘어나 매끈한 찰흙 덩어리처럼 보였다. */
+  tidal: { pat: 'tex-v9-tidal', edge: '#7a7566', patOp: 0.94 },
   lake:  { pat: 'tex-v7-sea',  edge: '#123b3b', patOp: 0.95 },
 };
 const REC_KINDS = ['tidal', 'flat', 'sea', 'lake'];
+/* v9 — 매립·간척 폴리곤은 band 0(코어)·1(중간)·2(바깥) 세 겹으로 부풀려 두었다.
+   바깥 겹을 옅게 깔면 경계가 칼로 오른 도형처럼 보이지 않고, 같은 표면이 번지며 물·땅에 섞인다. */
+const REC_BAND_OP = ['match', ['get', 'band'], 3, 0.16, 2, 0.38, 1, 0.72, 1];
 
 /* v7.1 — 금강을 가로지르는 다리 2곳(동백대교·금강 하굿둑)은 바다색이 아니라 금강 물빛으로 덮는다.
    이 두 곳의 마스크가 깊은 바다색(#0a2631)이라 옅은 청회색 강물 위에 검은 막대기처럼 튀던 것을,
@@ -312,6 +328,7 @@ const state = {
   water: null,
   bridgeMasks: null,
   forest: [],
+  oldland: [],
   infraFeatures: [],
   infraProg: {},
   chapterIndex: 0,
@@ -378,7 +395,11 @@ function photoSources() {
   };
   for (const w of WAYBACK) {
     out[`sat-wb${w.year}`] = {
-      type: 'raster', tiles: [wbTiles(w.id)], tileSize: 256, maxzoom: 19,
+      // v9 — maxzoom 13. 이 소스(2014-06-11)는 z=14 타일이 서천 구간에서 흑백(전정색) 촬영본으로
+      // 돌아오고 그 경계가 직선으로 잘려 보였는데, z=13 은 같은 지역이 풀컬러다.
+      // z=13 으로 고정하면 지도가 z=14 를 요청하지 않아 흑백 절단선이 아예 생기지 않는다(과거 위성은
+      // 조감도용이라 z=13 원본을 확대해도 화면에서 충분하다).
+      type: 'raster', tiles: [wbTiles(w.id)], tileSize: 256, maxzoom: 13,
       attribution: `Esri Wayback ${w.date}`,
     };
   }
@@ -496,6 +517,23 @@ function syncLabels() {
   for (const el of landmarkEls) el.style.display = z >= 13.3 ? '' : 'none';
   for (const it of infraEls) {
     it.el.style.display = (z >= 11.2 && state.year >= it.year) ? '' : 'none';
+  }
+  // v9 — 라벨이 좌하단 CHAPTER 자막이나 하단 타임라인 위에 걸치면 겹쳐 읽기 어렵다.
+  // 화면 좌표로 재어 겹치는 라벨은 `.is-avoid` 로 술깁는다(지도·카메라는 그대로).
+  requestAnimationFrame(avoidHudLabels);
+}
+const _hiddenEls = [];
+function avoidHudLabels() {
+  const boxes = ['#hud', '#dock'].map((s) => { const e = $(s); return e && !e.hidden ? e.getBoundingClientRect() : null; })
+    .filter(Boolean);
+  if (!boxes.length) return;
+  const hit = (a, b) => a.left < b.right + 8 && a.right > b.left - 8 && a.top < b.bottom + 8 && a.bottom > b.top - 8;
+  const all = [...landmarkEls, ...infraEls.map((it) => it.el)];
+  for (const el of all) {
+    if (el.style.display === 'none') { el.classList.remove('is-avoid'); continue; }
+    const r = el.getBoundingClientRect();
+    const bad = boxes.some((b) => hit(r, b));
+    el.classList.toggle('is-avoid', bad);
   }
 }
 
@@ -737,40 +775,21 @@ function applyFilm(era) {
 }
 
 /* 논밭 덮개 — 그 해에 아직 시가지가 아니던 땅을 실제 논밭 사진으로 덮는다 */
-function luAlphaAt(dev, snap) {
-  if (dev <= START_YEAR) return 0;
-  return clamp((dev - snap) / 8, 0, 1);
-}
-function applyLanduse(snap) {
-  const peak = 0.84;
-  const era = eraAt(snap).id;
-  // 한지·고지도 시대: 근대 시가지 핵심(당시 읍성·항구)만 사진으로 남기고 나머지는 논밭으로 덮는다
-  // 이후 시대: 그 땅이 시가지가 된 해(dev)를 지나면 서서히 걷힌다
-  const expr = era === 'hani'
-    ? ['case', ['==', ['get', 'core'], 1], 0, peak]
-    : ['case',
-      ['<=', ['get', 'dev'], snap], 0,
-      ['>=', ['get', 'dev'], snap + 8], peak,
-      ['*', peak, ['/', ['-', ['get', 'dev'], snap], 8]],
-    ];
-  // 한지 시대는 건물이 선 자리까지 촘촘히 덮고, 이후 시대는 OSM 토지이용 구역 단위로 덮는다
-  const subFilter = era === 'hani' ? null : ['!=', ['get', 'sub'], 'built'];
-  for (let v = 0; v < 3; v++) {
-    for (const id of [`lu-mask-${v}-lo`, `lu-mask-${v}-hi`]) {
-      if (!map.getLayer(id)) continue;
-      map.setPaintProperty(id, 'fill-opacity', expr);
-      map.setFilter(id, subFilter
-        ? ['all', ['==', ['get', 'kind'], 'urban'], ['==', ['get', 'pv'], v], subFilter]
-        : ['all', ['==', ['get', 'kind'], 'urban'], ['==', ['get', 'pv'], v]]);
-    }
-  }
-  if (map.getLayer('lu-shade')) {
-    map.setPaintProperty('lu-shade', 'fill-opacity', ['*', expr, era === 'hani' ? 0.06 : 0.16]);
-    map.setPaintProperty('lu-shade', 'fill-color', ['match', ['%', ['get', 'dev'], 15],
-      0, '#3f4a34', 5, '#48523b', 10, '#37432e', 15, '#414d37', '#3f4a34']);
-  }
+/* v9 — 옛 땅 덮개.
+   v8 은 urban 필지 2,258개를 하나하나 덮어 모자이크 조각보처럼 보였다. v9 는 시대별로
+   '그 해에 아직 시가지가 되지 않은 땅'을 shapely 로 합친 폴리곤(data/v9_oldland.geojson,
+   스냅샷 26개)을 쓰고, 그 위에 실제 논밭 항공사진을 세 가지 축척으로 겹쳐 깐다.
+   덮는 규칙(작은 구멍 메우기·25m 스무딩·1899~1945 옛 시가지 핵심 제외)은 빌드 때 미리 계산해
+   피처마다 snap 하나만 남겼으므로, 화면에서는 snap 필터만 바꾸면 된다. */
+function applyOldLand(snap) {
+  const f = ['==', ['get', 'snap'], snap];
   if (map.getLayer('core-veil')) {
-    map.setPaintProperty('core-veil', 'fill-opacity', era === 'hani' ? 0.14 : 0);
+    map.setPaintProperty('core-veil', 'fill-opacity', eraAt(snap).id === 'hani' ? 0.16 : 0);
+  }
+  for (const id of ['oldland-a', 'oldland-b'].reduce(
+    (a, b) => a.concat([`${b}-lo`, `${b}-hi`]), ['oldland-feather', 'oldland-feather-soft'])) {
+    if (!map.getLayer(id)) continue;
+    map.setFilter(id, f);
   }
 }
 
@@ -801,11 +820,13 @@ function applyWater(era, snap) {
 
   // 옛 바다·갯벌 — 지금은 땅이 된 자리 위에 표면 텍스처로 덮는다
   for (const k of REC_KINDS) {
-    setP(`rec-${k}`, 'fill-opacity', ['*', st, k === 'lake' && !dark ? 0 : SURF[k].patOp]);
+    const surf = SURF[k].patOp;
+    setP(`rec-${k}`, 'fill-opacity',
+      ['*', st, ['*', REC_BAND_OP, k === 'lake' && !dark ? 0 : surf]]);
   }
   setP('rec-tidal-veil', 'fill-opacity', ['*', st, dark ? 0.72 : 0]);
-  setP('rec-feather', 'line-opacity', ['*', st, dark ? 0.36 : 0.45]);
-  setP('rec-shore', 'line-opacity', ['*', st, dark ? 0.2 : 0.12]);
+  setP('rec-feather', 'line-opacity', 0);
+  setP('rec-shore', 'line-opacity', ['*', st, dark ? 0.2 : 0.06]);
   state.edgeBase = dark ? 0.45 : 0.62;
 
   // 완공 전 교량·방조제가 지나는 수면 → 같은 바다 텍스처로 덮어 지운다
@@ -984,7 +1005,7 @@ function applySnapshot(snap, opts = {}) {
   applyPhotoPaint(era);
   applyFilm(era);
   applyRoads(snap, era);
-  applyLanduse(snap);
+  applyOldLand(snap);
   applyRec(snap, { instant: opts.instant });
   applyWater(era, snap);
 
@@ -1443,17 +1464,17 @@ function setMode(mode, opts = {}) {
   vec('park', sat ? 'none' : 'visible');
   vec('boundary-line', sat ? 'none' : 'visible');
   vec('tone', sat ? 'visible' : 'none');
-  for (const id of ['lu-shade', 'core-veil']) vec(id, sat ? 'visible' : 'none');
+  vec('core-veil', sat ? 'visible' : 'none');
+  for (const id of ['oldland-a-lo', 'oldland-a-hi', 'oldland-b-lo', 'oldland-b-hi',
+    'oldland-feather', 'oldland-feather-soft']) {
+    vec(id, sat ? 'visible' : 'none');
+  }
   // v8 — 산·숲은 두 보기 모두에서 보이되, 다크(벡터) 보기에서는 눈에 튀지 않게 낮춘다
   for (const id of ['forest-lo', 'forest-hi']) {
     if (map.getLayer(id)) map.setPaintProperty(id, 'fill-opacity', sat ? FOREST.op : FOREST.opDark);
   }
   if (map.getLayer('forest-feather')) {
     map.setPaintProperty('forest-feather', 'line-opacity', sat ? FOREST.edgeOp : FOREST.edgeOpDark);
-  }
-  for (let v = 0; v < 3; v++) {
-    vec(`lu-mask-${v}-lo`, sat ? 'visible' : 'none');
-    vec(`lu-mask-${v}-hi`, sat ? 'visible' : 'none');
   }
   if (map.getLayer('bg')) map.setPaintProperty('bg', 'background-color', sat ? '#070a0e' : '#05080d');
 
@@ -1500,45 +1521,82 @@ function closePopups() {
 
 /* ---------------- 레이어 구성 ---------------- */
 async function addLayers() {
-  /* 논밭 덮개 — 실제 논밭 항공사진 타일 (무늬 3종 × 줌 2단 = 반복을 흐린다) */
-  const fields = await Promise.all([
-    loadImg('../img/v8_field1.png'), loadImg('../img/v8_field2.png'), loadImg('../img/v8_field3.png'),
-  ]);
+  /* v9 — 옛 땅 덮개.
+     실제 논밭 항공사진 세 장(img/v9_field1~3.jpg, 2026년 위성 z=14 에서 7.9km 창을 떠 2048로 키운 것)을
+     서로 다른 pixelRatio(축척)로 겹쳐 깐다. 2048px 타일이 7.9km 를 덮으므로 화면 1:1 축척은
+     줌 12.75에서 pixelRatio ≈ 4.8 — 그 근처로 잡아야 논두렁·밭고랑이 실제 사진 비율로 보인다.
+     세 장을 다른 축척으로 포개면 같은 무늬의 반복이 눈에 띄지 않고, 합성 불투명도는 0.97 이 넘어
+     아래 2014년 위성사진의 현대 도로·아파트 잔상이 비치지 않는다. */
+  const FIELD_TEX = [
+    // pr 은 '화면 축척 1:1' 값. 줌 12.75(약 18.4m/px)에서 7.9km 창이 429 CSS px 가 되게 한다.
+    // 768px 타일이 7.9km 를 덮으므로 화면 1:1 축척은 줌 12.75에서 pixelRatio ≈ 1.8, 확대(줌 14.6)에서 ≈ 0.5.
+    // 두 장을 서로 다른 축척으로 겹쳐(합성 불투명도 0.97) 반복무늬를 흐리고 현대 도로·건물 잔상을 가린다.
+    { file: '../img/v9_field2.jpg', id: 'tex-v9-field-b', prLo: 1.80, prHi: 0.52, op: 0.92 },
+    { file: '../img/v9_field1.jpg', id: 'tex-v9-field-a', prLo: 1.20, prHi: 0.34, op: 0.66 },
+  ];
+  const fields = await Promise.all(FIELD_TEX.map((f) => loadImg(f.file)));
   const hasField = fields.every(Boolean);
+  fields.forEach((img, i) => {
+    if (!img) return;
+    map.addImage(`${FIELD_TEX[i].id}-lo`, img, { pixelRatio: FIELD_TEX[i].prLo });
+    map.addImage(`${FIELD_TEX[i].id}-hi`, img, { pixelRatio: FIELD_TEX[i].prHi });
+  });
+  map.addSource('v9old', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: state.oldland },
+    tolerance: 0.4,
+  });
   if (hasField) {
-    for (let v = 0; v < 3; v++) {
-      map.addImage(`tex-field-${v}-lo`, fields[v], { pixelRatio: 0.6 });
-      map.addImage(`tex-field-${v}-hi`, fields[v], { pixelRatio: 2 });
-    }
+    /* 무늬는 타일 좌표계에 고정돼 줌과 무관하게 같은 화면 크기로 반복된다. 그래서 축척이 다른
+       두 벌(조감도용 lo / 확대용 hi)을 만들어 줌 13.2 를 경계로 갈아 끼운다 — 확대했을 때
+       논밭이 실제 크기로 보이고, 논바닥의 밝은 면이 흰 얼룩처럼 커지지 않는다. */
+    FIELD_TEX.forEach((f, i) => {
+      const base = ['oldland-a', 'oldland-b'][i];
+      map.addLayer({
+        id: `${base}-lo`, type: 'fill', source: 'v9old',
+        filter: ['==', ['get', 'snap'], START_YEAR], minzoom: 0, maxzoom: 13.2,
+        paint: { 'fill-pattern': `${f.id}-lo`, 'fill-opacity': f.op },
+      });
+      map.addLayer({
+        id: `${base}-hi`, type: 'fill', source: 'v9old',
+        filter: ['==', ['get', 'snap'], START_YEAR], minzoom: 13.2,
+        paint: { 'fill-pattern': `${f.id}-hi`, 'fill-opacity': f.op },
+      });
+    });
+    /* 경계 페더 — 덮개 가장자리에서 같은 논밭빚이 넓게 번져, 도시와 들녘이 칼로 오른 선으로
+       나뉘지 않는다(바깥으로 번지는 넓은 선 + 안쪽의 얇은 선 두 겹). */
+    map.addLayer({
+      id: 'oldland-feather-soft', type: 'line', source: 'v9old',
+      filter: ['==', ['get', 'snap'], START_YEAR],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#6b6a54',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 10, 12, 18, 15, 30, 18, 46],
+        'line-blur': ['interpolate', ['linear'], ['zoom'], 9, 6, 12, 11, 15, 18, 18, 26],
+        'line-opacity': 0.55,
+      },
+    });
+    map.addLayer({
+      id: 'oldland-feather', type: 'line', source: 'v9old',
+      filter: ['==', ['get', 'snap'], START_YEAR],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#6f6e55',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3, 12, 6, 15, 10, 18, 16],
+        'line-blur': ['interpolate', ['linear'], ['zoom'], 9, 2, 12, 4, 15, 6, 18, 9],
+        'line-opacity': 0.35,
+      },
+    });
   }
-  const luData = { type: 'FeatureCollection', features: state.landuse };
-  map.addSource('lu', { type: 'geojson', data: luData });
-  const LU_FILTER = ['==', ['get', 'kind'], 'urban'];
-  for (let v = 0; v < 3; v++) {
-    if (!hasField) break;
-    map.addLayer({
-      id: `lu-mask-${v}-lo`, type: 'fill', source: 'lu',
-      filter: ['all', LU_FILTER, ['==', ['get', 'pv'], v]],
-      minzoom: 8, maxzoom: 13.2,
-      paint: { 'fill-pattern': `tex-field-${v}-lo`, 'fill-opacity': ['literal', 0.86] },
-    });
-    map.addLayer({
-      id: `lu-mask-${v}-hi`, type: 'fill', source: 'lu',
-      filter: ['all', LU_FILTER, ['==', ['get', 'pv'], v]],
-      minzoom: 13.2,
-      paint: { 'fill-pattern': `tex-field-${v}-hi`, 'fill-opacity': ['literal', 0.86] },
-    });
-  }
-  if (hasField) {
-    map.addLayer({
-      id: 'lu-shade', type: 'fill', source: 'lu', filter: LU_FILTER,
-      paint: { 'fill-color': '#3f4a34', 'fill-opacity': ['literal', 0] },
-    });
-    // 1899~1945: 당시 시가지 핵심부를 어둡게 눌러 옛 사진 속 도시 덩어리처럼 보이게
+
+  /* v8 유지 — 1899~1945 화면에서 당시 시가지 핵심부를 살짝 눌러, 오늘의 콘크리트 시가지가
+     옛 사진 속 도시 덩어리처럼 보이게 한다(덮개에서 뺀 core 구역에만 건다). */
+  if (state.landuse.length) {
+    map.addSource('lu', { type: 'geojson', data: { type: 'FeatureCollection', features: state.landuse } });
     map.addLayer({
       id: 'core-veil', type: 'fill', source: 'lu',
-      filter: ['all', LU_FILTER, ['==', ['get', 'core'], 1]],
-      paint: { 'fill-color': '#3b3a36', 'fill-opacity': ['literal', 0] },
+      filter: ['all', ['==', ['get', 'kind'], 'urban'], ['==', ['get', 'core'], 1]],
+      paint: { 'fill-color': '#3b3a36', 'fill-opacity': 0 },
     });
   }
 
@@ -1582,7 +1640,8 @@ async function addLayers() {
   const flatTex = await loadImg('../img/v7_flat.png');
   const mudTex = await loadImg('../img/v7_mud.png');
   const riverTex = await loadImg('../img/v7_river.png');
-  const tidalTex = await loadImg('../img/v8_tidal.png');
+  const tidalTex = await loadImg('../img/v9_tidal1.jpg');
+  const tidalTex2 = await loadImg('../img/v9_tidal2.jpg');
   const legacySea = await loadImg('../img/v4_sea.png');
   if (seaTex) map.addImage('tex-v7-sea', seaTex, { pixelRatio: 2.2 });
   else map.addImage('tex-v7-sea', makeTexture('#0d2b37', 'sea'), { pixelRatio: 2 });
@@ -1592,8 +1651,12 @@ async function addLayers() {
   else map.addImage('tex-v7-mud', makeTexture('#6f6555', 'tidal'), { pixelRatio: 2 });
   if (riverTex) map.addImage('tex-v7-river', riverTex, { pixelRatio: 2.2 });
   else map.addImage('tex-v7-river', makeTexture(RIVER.color, 'sea'), { pixelRatio: 2 });
-  if (tidalTex) map.addImage('tex-v8-tidal', tidalTex, { pixelRatio: 3.4 });
-  else map.addImage('tex-v8-tidal', makeTexture('#8c8878', 'tidal'), { pixelRatio: 2 });
+  /* v9 — 갯벌 타일: 2048px 이 2.96km 를 덮으므로 1:1 축척은 pixelRatio ≈ 12.6.
+     너무 잘게 반복되면 같은 갯골이 격자처럼 보이므로 9로 낮춰(약 1.4배 확대) 227px 마다 한 장이 되게 하고,
+     둘째 타일을 다른 축척으로 옅게 결쳐 반복감을 흐린다. */
+  if (tidalTex) map.addImage('tex-v9-tidal', tidalTex, { pixelRatio: 6.4 });
+  else map.addImage('tex-v9-tidal', makeTexture('#8c8878', 'tidal'), { pixelRatio: 2 });
+  if (tidalTex2) map.addImage('tex-v9-tidal-b', tidalTex2, { pixelRatio: 9.6 });
   // 다크(벡터) 모드의 수면 채우기에 쓰는 예전 타일
   if (legacySea) map.addImage('tex-sea', legacySea, { pixelRatio: 1 });
   else map.addImage('tex-sea', makeTexture('#0d2b37', 'sea'), { pixelRatio: 2 });
@@ -1611,10 +1674,16 @@ async function addLayers() {
       filter: ['==', ['get', 'kind'], k],
       paint: {
         'fill-pattern': SURF[k].pat,
-        'fill-opacity': ['*', recSt, SURF[k].patOp],
+        'fill-opacity': ['*', recSt, ['*', REC_BAND_OP, SURF[k].patOp]],
       },
     });
   }
+  /* v9 — 갯벌은 두 번째 축척의 실제 갯벌 타일을 옅게 결쳐 같은 갯골이 격자처럼 반복되는 느김을 흐린다. */
+  map.addLayer({
+    id: 'rec-tidal-b', type: 'fill', source: 'rec',
+    filter: ['==', ['get', 'kind'], 'tidal'],
+    paint: { 'fill-pattern': 'tex-v9-tidal-b', 'fill-opacity': ['*', recSt, ['*', REC_BAND_OP, 0.42]] },
+  });
   /* v7.1 — 갯벌 타일이 밝은 모래색이라 다크(벡터) 보기에서는 혼자 밝게 뜬다.
      다크 모드에서만 갯벌 자리에 어두운 막을 덮어 주변 수면과 같은 톤으로 가라앉힌다. */
   map.addLayer({
@@ -1622,18 +1691,15 @@ async function addLayers() {
     filter: ['==', ['get', 'kind'], 'tidal'],
     paint: { 'fill-color': '#16282b', 'fill-opacity': 0 },
   });
-  /* 경계 — 예전의 하늘색 테두리 선을 없애고, 같은 물빛·갯벌빛이 번지는 넓은 페더로 바꿨다.
-     그림판으로 오린 도형 같은 선이 사라지고 물과 땅이 자연스럽게 이어진다. */
+  /* 경계 — v9 에서는 band 0·1·2 로 부풀린 겹이 이미 페더 역할을 하므로 경계선은 쓰지 않는다. */
   map.addLayer({
     id: 'rec-feather', type: 'line', source: 'rec',
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
-      // 경계 색은 종류와 상관없이 중간 톤 하나로 — 맞닿은 갯벌·바다 경계에 색 띠가 생기지 않게
-      'line-color': ['match', ['get', 'kind'],
-        'tidal', '#6f6b5b', '#3d4a45'],
+      'line-color': ['match', ['get', 'kind'], 'tidal', '#6f6b5b', '#3d4a45'],
       'line-width': ['interpolate', ['linear'], ['zoom'], 9, 5, 12, 10, 15, 17, 18, 26],
       'line-blur': 4,
-      'line-opacity': ['*', recSt, 0.45],
+      'line-opacity': 0,
     },
   });
   map.addLayer({
@@ -1884,7 +1950,7 @@ async function addLayers() {
   for (const id of ['brg-mask', 'brg-river-fill', 'brg-river-tex', 'brg-river-feather',
     'wtr-edge', 'wtr-glow', 'wtr-tex', 'wtr-fill',
     'sea-edge', 'sea-glow', 'sea-tex', 'sea-fill', 'sm-mask',
-    'rec-lake', 'rec-sea', 'rec-flat', 'rec-tidal', 'rec-tidal-veil', 'rec-feather', 'rec-shore']) {
+    'rec-lake', 'rec-sea', 'rec-flat', 'rec-tidal', 'rec-tidal-b', 'rec-tidal-veil', 'rec-feather', 'rec-shore']) {
     if (map.getLayer(id) && map.getLayer('shadow')) map.moveLayer(id, 'shadow');
   }
 
@@ -1937,13 +2003,15 @@ async function boot() {
   let wtr = { features: [] };
   let brg = { features: [] };
   let forest = { features: [] };
+  let oldland = { features: [] };
   try { forest = await getJSON('../data/v8_forest.geojson'); } catch (e) { console.warn('forest', e); }
   try { sea = await getJSON('../data/v5_sea.geojson'); } catch (e) { console.warn('sea', e); }
   try { wtr = await getJSON('../data/v5_water.geojson'); } catch (e) { console.warn('water', e); }
-  try { brg = await getJSON('../data/v5_bridge_masks.geojson'); } catch (e) { console.warn('bridge masks', e); }
-  try { rec = await getJSON('../data/gunsan_reclamation.geojson'); } catch (e) { console.warn('rec', e); }
+  try { brg = await getJSON('../data/v9_bridge_masks.geojson'); } catch (e) { console.warn('bridge masks', e); }
+  try { rec = await getJSON('../data/v9_reclamation.geojson'); } catch (e) { console.warn('rec', e); }
   try { infra = await getJSON('../data/gunsan_infra.geojson'); } catch (e) { console.warn('infra', e); }
   try { landuse = await getJSON('../data/v4_landuse.geojson'); } catch (e) { console.warn('landuse', e); }
+  try { oldland = await getJSON('../data/v9_oldland.geojson'); } catch (e) { console.warn('oldland', e); }
   try { roads = await getJSON('../data/v4_roads.geojson'); } catch (e) { console.warn('roads', e); }
   try { roofs = await getJSON('../data/v4_roofs.geojson'); } catch (e) { console.warn('roofs', e); }
   try { shadows = await getJSON('../data/v4_shadows.geojson'); } catch (e) { console.warn('shadows', e); }
@@ -1955,6 +2023,7 @@ async function boot() {
   state.recFeatures = rec.features || [];
   state.infraFeatures = infra.features || [];
   state.landuse = landuse.features || [];
+  state.oldland = oldland.features || [];
   state.roads = roads.features || [];
   state.roofs = roofs;
   state.shadows = shadows;

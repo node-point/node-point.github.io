@@ -352,6 +352,9 @@ body.ui-hidden .maplibregl-ctrl-bottom-right{opacity:.18}
 }
 .infra-label i{font-style:normal;font-size:9.5px;font-weight:700;color:#ffcf6b;opacity:.9}
 .infra-label::after{content:"";position:absolute;left:50%;bottom:-6px;width:1px;height:5px;background:rgba(255,206,110,.5)}
+/* v9 — 좌하단 자막·타임라인과 겹치는 라벨은 순긴다(js avoidHudLabels) */
+.landmark.is-avoid,.infra-label.is-avoid{opacity:0;visibility:hidden}
+.landmark,.infra-label{transition:opacity .18s ease}
 
 /* ---------- 모달 ---------- */
 .modal{position:fixed;inset:0;z-index:44;display:grid;place-items:center;padding:18px}
@@ -470,11 +473,11 @@ body.ui-hidden .maplibregl-ctrl-bottom-right{opacity:.18}
 .film{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}
 .film > i{position:absolute;inset:0;display:block;opacity:0;transition:opacity .85s ease;will-change:opacity}
 .film > i.film-paper{
-  background-image:url(../img/v4_paper.png);background-size:512px 512px;background-repeat:repeat;
+  background-image:url(../../img/v4_paper.png);background-size:512px 512px;background-repeat:repeat;
   mix-blend-mode:multiply;opacity:var(--film-paper,0);
 }
 .film > i.film-grain{
-  background-image:url(../img/v4_grain.png);background-size:256px 256px;background-repeat:repeat;
+  background-image:url(../../img/v4_grain.png);background-size:256px 256px;background-repeat:repeat;
   mix-blend-mode:overlay;opacity:var(--film-grain,0);
 }
 /* v5 — 비네트는 누런 색을 빼고 아주 옅은 가장자리만 */
