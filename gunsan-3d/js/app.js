@@ -1510,7 +1510,39 @@ async function addLayers() {
       map.addImage(`tex-field-${v}-lo`, fields[v], { pixelRatio: 0.6 });
       map.addImage(`tex-field-${v}-hi`, fields[v], { pixelRatio: 2 });
     }
-  }  /* v8 — 산·숲 레이어.
+  }
+  const luData = { type: 'FeatureCollection', features: state.landuse };
+  map.addSource('lu', { type: 'geojson', data: luData });
+  const LU_FILTER = ['==', ['get', 'kind'], 'urban'];
+  for (let v = 0; v < 3; v++) {
+    if (!hasField) break;
+    map.addLayer({
+      id: `lu-mask-${v}-lo`, type: 'fill', source: 'lu',
+      filter: ['all', LU_FILTER, ['==', ['get', 'pv'], v]],
+      minzoom: 8, maxzoom: 13.2,
+      paint: { 'fill-pattern': `tex-field-${v}-lo`, 'fill-opacity': ['literal', 0.86] },
+    });
+    map.addLayer({
+      id: `lu-mask-${v}-hi`, type: 'fill', source: 'lu',
+      filter: ['all', LU_FILTER, ['==', ['get', 'pv'], v]],
+      minzoom: 13.2,
+      paint: { 'fill-pattern': `tex-field-${v}-hi`, 'fill-opacity': ['literal', 0.86] },
+    });
+  }
+  if (hasField) {
+    map.addLayer({
+      id: 'lu-shade', type: 'fill', source: 'lu', filter: LU_FILTER,
+      paint: { 'fill-color': '#3f4a34', 'fill-opacity': ['literal', 0] },
+    });
+    // 1899~1945: 당시 시가지 핵심부를 어둡게 눌러 옛 사진 속 도시 덩어리처럼 보이게
+    map.addLayer({
+      id: 'core-veil', type: 'fill', source: 'lu',
+      filter: ['all', LU_FILTER, ['==', ['get', 'core'], 1]],
+      paint: { 'fill-color': '#3b3a36', 'fill-opacity': ['literal', 0] },
+    });
+  }
+
+  /* v8 — 산·숲 레이어.
      2026년 최신 위성의 실제 산림 픽셀에서 결을 떼어 만든 푸른 초목 타일(img/v8_forest.png)을
      1899~2026 모든 연도에 깐다. 그래서 산은 시대가 바뀌어도 같은 초록으로 남는다.
      범위는 2026년 위성에서 잰 지형·기복과 OSM 숲을 합쳐 만든 폴리곤(data/v8_forest.geojson).
@@ -1541,37 +1573,6 @@ async function addLayers() {
         'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 5, 16, 8],
         'line-opacity': FOREST.edgeOp,
       },
-    });
-  }
-
-  const luData = { type: 'FeatureCollection', features: state.landuse };
-  map.addSource('lu', { type: 'geojson', data: luData });
-  const LU_FILTER = ['==', ['get', 'kind'], 'urban'];
-  for (let v = 0; v < 3; v++) {
-    if (!hasField) break;
-    map.addLayer({
-      id: `lu-mask-${v}-lo`, type: 'fill', source: 'lu',
-      filter: ['all', LU_FILTER, ['==', ['get', 'pv'], v]],
-      minzoom: 8, maxzoom: 13.2,
-      paint: { 'fill-pattern': `tex-field-${v}-lo`, 'fill-opacity': ['literal', 0.86] },
-    });
-    map.addLayer({
-      id: `lu-mask-${v}-hi`, type: 'fill', source: 'lu',
-      filter: ['all', LU_FILTER, ['==', ['get', 'pv'], v]],
-      minzoom: 13.2,
-      paint: { 'fill-pattern': `tex-field-${v}-hi`, 'fill-opacity': ['literal', 0.86] },
-    });
-  }
-  if (hasField) {
-    map.addLayer({
-      id: 'lu-shade', type: 'fill', source: 'lu', filter: LU_FILTER,
-      paint: { 'fill-color': '#3f4a34', 'fill-opacity': ['literal', 0] },
-    });
-    // 1899~1945: 당시 시가지 핵심부를 어둡게 눌러 옛 사진 속 도시 덩어리처럼 보이게
-    map.addLayer({
-      id: 'core-veil', type: 'fill', source: 'lu',
-      filter: ['all', LU_FILTER, ['==', ['get', 'core'], 1]],
-      paint: { 'fill-color': '#3b3a36', 'fill-opacity': ['literal', 0] },
     });
   }
 
