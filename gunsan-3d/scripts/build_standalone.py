@@ -36,25 +36,17 @@ DATA_FILES = [
 ]
 
 IMG_FILES = [
-    "img/sea_tile.png",
-    "img/mud_tile.png",
+    # v8 — 앱이 실제로 쓰는 표면 타일만 넣는다(안 쓰는 옛 타일은 빼서 단독실행 파일을 가볍게 유지)
     "img/v7_sea.png",
     "img/v7_flat.png",
     "img/v7_mud.png",
     "img/v7_river.png",
-    "img/v7_tidal.png",
-    "img/v4_sea.png",
-    "img/v4_mud.png",
-    "img/v4_field.png",
-    "img/v4_field2.png",
-    "img/v4_field3.png",
+    "img/v8_tidal.png",
+    "img/v8_forest.png",
     "img/v8_field1.png",
     "img/v8_field2.png",
     "img/v8_field3.png",
-    "img/v8_forest.png",
-    "img/v8_tidal.png",
-    "img/v4_paper.png",
-    "img/v4_grain.png",
+    "img/v4_sea.png",
 ]
 
 

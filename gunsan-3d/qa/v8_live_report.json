@@ -1,0 +1,365 @@
+{
+ "url": "https://node-point.github.io/gunsan-3d/",
+ "tag": "live",
+ "checks": [
+  {
+   "check": "GET data/v8_forest.geojson",
+   "ok": true,
+   "detail": {
+    "status": 200,
+    "bytes": "105966"
+   }
+  },
+  {
+   "check": "GET img/v8_forest.png",
+   "ok": true,
+   "detail": {
+    "status": 200,
+    "bytes": "219309"
+   }
+  },
+  {
+   "check": "GET img/v8_field1.png",
+   "ok": true,
+   "detail": {
+    "status": 200,
+    "bytes": "123120"
+   }
+  },
+  {
+   "check": "GET img/v8_field2.png",
+   "ok": true,
+   "detail": {
+    "status": 200,
+    "bytes": "126709"
+   }
+  },
+  {
+   "check": "GET img/v8_field3.png",
+   "ok": true,
+   "detail": {
+    "status": 200,
+    "bytes": "126602"
+   }
+  },
+  {
+   "check": "조명 순백·강도 0.58~0.60 (모든 시대)",
+   "ok": true,
+   "detail": [
+    {
+     "label": "개항 · 일제강점기",
+     "color": "#ffffff",
+     "intensity": 0.6
+    },
+    {
+     "label": "전후 복구 · 간척",
+     "color": "#ffffff",
+     "intensity": 0.58
+    },
+    {
+     "label": "산업화 · 외항",
+     "color": "#ffffff",
+     "intensity": 0.6
+    },
+    {
+     "label": "택지개발 · 하굿둑",
+     "color": "#ffffff",
+     "intensity": 0.58
+    },
+    {
+     "label": "새만금 방조제",
+     "color": "#ffffff",
+     "intensity": 0.59
+    },
+    {
+     "label": "신도심 · 현대",
+     "color": "#ffffff",
+     "intensity": 0.6
+    },
+    {
+     "label": "FINALE",
+     "color": "#ffffff",
+     "intensity": 0.58
+    }
+   ]
+  },
+  {
+   "check": "산·숲 폴리곤 로드",
+   "ok": true,
+   "detail": {
+    "polygons": 66
+   }
+  },
+  {
+   "check": "산·숲 레이어 표시",
+   "ok": true,
+   "detail": {
+    "forest-lo": {
+     "visible": true,
+     "opacity": 0.8
+    },
+    "forest-hi": {
+     "visible": true,
+     "opacity": 0.8
+    },
+    "forest-feather": {
+     "visible": true,
+     "opacity": 0.3
+    }
+   }
+  },
+  {
+   "check": "1930년 화면 상태",
+   "ok": true,
+   "detail": {
+    "y": 1930,
+    "photo": "sat-wb2014",
+    "era": "hani"
+   }
+  },
+  {
+   "check": "1975년 화면 상태",
+   "ok": true,
+   "detail": {
+    "y": 1975,
+    "photo": "sat-wb2014",
+    "era": "print"
+   }
+  },
+  {
+   "check": "2014년 화면 상태",
+   "ok": true,
+   "detail": {
+    "y": 2014,
+    "photo": "sat-wb2014",
+    "era": "photo"
+   }
+  },
+  {
+   "check": "2026년 화면 상태",
+   "ok": true,
+   "detail": {
+    "y": 2026,
+    "photo": "sat-cur",
+    "era": "photo"
+   }
+  },
+  {
+   "check": "산 색 월명산 초록·연도 일관",
+   "ok": true,
+   "detail": {
+    "rgb": [
+     [
+      84.9,
+      99.0,
+      83.6
+     ],
+     [
+      81.5,
+      102.3,
+      91.6
+     ],
+     [
+      81.3,
+      101.8,
+      91.0
+     ],
+     [
+      74.0,
+      88.5,
+      71.4
+     ]
+    ],
+    "max_spread": 13.0
+   }
+  },
+  {
+   "check": "산 색 오성산 초록·연도 일관",
+   "ok": true,
+   "detail": {
+    "rgb": [
+     [
+      81.8,
+      101.0,
+      85.6
+     ],
+     [
+      81.8,
+      101.0,
+      85.6
+     ],
+     [
+      81.5,
+      100.4,
+      85.2
+     ],
+     [
+      76.2,
+      97.1,
+      75.3
+     ]
+    ],
+    "max_spread": 7.6
+   }
+  },
+  {
+   "check": "산 색 은파구릉 초록·연도 일관",
+   "ok": true,
+   "detail": {
+    "rgb": [
+     [
+      77.1,
+      92.0,
+      78.6
+     ],
+     [
+      72.8,
+      91.7,
+      80.3
+     ],
+     [
+      72.8,
+      91.1,
+      80.6
+     ],
+     [
+      64.4,
+      81.6,
+      66.2
+     ]
+    ],
+    "max_spread": 10.2
+   }
+  },
+  {
+   "check": "동백대교 완공 전 가림 / 2026 노출",
+   "ok": true,
+   "detail": {
+    "1930": [
+     82.0,
+     106.3,
+     142.5
+    ],
+    "1975": [
+     82.0,
+     106.3,
+     142.5
+    ],
+    "2026": [
+     63.5,
+     56.8,
+     38.8
+    ],
+    "blue_minus_red": {
+     "1930": 60.5,
+     "1975": 60.5,
+     "2026": -24.7
+    }
+   }
+  },
+  {
+   "check": "금강하굿둑 완공 전 가림 / 2026 노출",
+   "ok": true,
+   "detail": {
+    "1930": [
+     90.2,
+     108.6,
+     141.4
+    ],
+    "1975": [
+     90.2,
+     108.6,
+     141.4
+    ],
+    "2026": [
+     62.8,
+     60.3,
+     42.8
+    ],
+    "blue_minus_red": {
+     "1930": 51.2,
+     "1975": 51.2,
+     "2026": -20.0
+    }
+   }
+  },
+  {
+   "check": "모바일 390px 가로 넘침 없음",
+   "ok": true,
+   "detail": {
+    "w": 390,
+    "overflow": false
+   }
+  },
+  {
+   "check": "콘솔 에러 0",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "check": "페이지 에러 0",
+   "ok": true,
+   "detail": []
+  }
+ ],
+ "shots": [
+  "/workspace/downloads/gunsan-3d-timemap/qa/v8_live_1930.png",
+  "/workspace/downloads/gunsan-3d-timemap/qa/v8_live_1975.png",
+  "/workspace/downloads/gunsan-3d-timemap/qa/v8_live_2014.png",
+  "/workspace/downloads/gunsan-3d-timemap/qa/v8_live_2026.png",
+  "/workspace/downloads/gunsan-3d-timemap/qa/v8_live_mobile.png"
+ ],
+ "console_errors": [],
+ "page_errors": [],
+ "bridge": {
+  "1930": {
+   "동백대교": [
+    82.0,
+    106.3,
+    142.5
+   ],
+   "금강하굿둑": [
+    90.2,
+    108.6,
+    141.4
+   ]
+  },
+  "1975": {
+   "동백대교": [
+    82.0,
+    106.3,
+    142.5
+   ],
+   "금강하굿둑": [
+    90.2,
+    108.6,
+    141.4
+   ]
+  },
+  "2014": {
+   "동백대교": [
+    82.0,
+    106.3,
+    142.5
+   ],
+   "금강하굿둑": [
+    65.0,
+    62.4,
+    56.7
+   ]
+  },
+  "2026": {
+   "동백대교": [
+    63.5,
+    56.8,
+    38.8
+   ],
+   "금강하굿둑": [
+    62.8,
+    60.3,
+    42.8
+   ]
+  }
+ },
+ "summary": "20/20"
+}
