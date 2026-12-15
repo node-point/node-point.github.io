@@ -1,5 +1,16 @@
 /* ============================================================
-   군산 3D 타임맵 v9 · 1899 — 2026
+   군산 3D 타임맵 v10 · 1899 — 2026
+   - v10 (2026-12-15): 대표님 검수 승인 5가지 — 안정화·첫 사진·음악·연도별·오타.
+     · 메모리/GPU: 위성 8소스를 늘 메모리에 쌓던 구조를 버리고 **2소스**(현재·과거)만 두었다.
+       과거 위성은 연도가 바뀔 때 source.setTiles() 로 갈아 끼워, 쓰지 않는 세대의 타일 캐시가
+       남지 않게 했다(iOS 사파리 GPU 메모리 초과 = 재생 중 꺼짐의 주된 원인).
+       antialias 끔 · 휴대폰은 pixelRatio 1.5 · maxTileCacheSize 축소 · 미리받기 부하 축소.
+     · 갯벌: v9 타일에는 새만금 도류제·직선 제방·사각 논이 찍혀 1930년 화면에 21세기 구조물이
+       보였다. v10 은 함평만 순수 자연 갯벌만으로 타일을 새로 만들었다(img/v10_tidal1~2).
+     · 매립 경계: band 7겹 + 60m 재표본 + 다중 파장 잡음 + Chaikin 스무딩(data/v10_reclamation)
+       으로 '계단 4겹'을 없앴다.
+     · 음악: 플레이(▶)와 함께 시네마틱 인스트루멘탈(audio/theme.mp3)이 흐르고 ❚❚ 에서 멈춘다.
+       🔊/🔇 토글로 언제든 끌 수 있고, 단독실행 HTML 에도 base64 로 들어간다.
    - v9 (2026-12-15): 옛 첫 지도(1899~1945)를 실제 하늘에서 찍은 항공사진처럼 복원하고 고증을 맞췄다.
      · 금강 북쪽 흑백 잘림: Wayback 2014 의 z=14 타일이 서천 구간에서 흑백(전정색) 사진으로
        돌아오고 그 경계가 직선으로 보였다. 2014~2025 위성 소스의 maxzoom 을 13 으로 잡아
@@ -216,17 +227,21 @@ function snapYear(y) {
      tidal: 드러난 갯벌 — 회갈색 모래 + 조수 골
      lake : 금강호 같은 담수호(밝은 모드에서만) */
 const SURF = {
-  sea:   { pat: 'tex-v7-sea',  edge: '#0d2b37', patOp: 0.97 },
+  /* v10 — 옛 바다: v7 의 깊은 남색 타일은 주변 해수(탁한 청록)와 톤이 너무 달라
+     경계에 검은 덩어리로 떠 보였다. 같은 결에 색만 주변 물빛(#46524e)으로 맞춘 타일을 쓴다. */
+  sea:   { pat: 'tex-v10-sea', edge: '#394742', patOp: 0.97 },
   flat:  { pat: 'tex-v7-flat', edge: '#31423b', patOp: 0.97 },
   /* v9 — 드러난 갯벌: 2026년 실제 갯벌(z=14)의 갯골·모래톱을 그대로 뜬 2048 타일.
      v8 의 작은 타일(pixelRatio 3.4)은 화면에서 12배로 늘어나 매끈한 찰흙 덩어리처럼 보였다. */
-  tidal: { pat: 'tex-v9-tidal', edge: '#7a7566', patOp: 0.94 },
+  tidal: { pat: 'tex-v10-tidal', edge: '#7a7566', patOp: 0.94 },
   lake:  { pat: 'tex-v7-sea',  edge: '#123b3b', patOp: 0.95 },
 };
 const REC_KINDS = ['tidal', 'flat', 'sea', 'lake'];
-/* v9 — 매립·간척 폴리곤은 band 0(코어)·1(중간)·2(바깥) 세 겹으로 부풀려 두었다.
-   바깥 겹을 옅게 깔면 경계가 칼로 오른 도형처럼 보이지 않고, 같은 표면이 번지며 물·땅에 섞인다. */
-const REC_BAND_OP = ['match', ['get', 'band'], 3, 0.16, 2, 0.38, 1, 0.72, 1];
+/* v10 — 매립·간척 폴리곤은 band 0(코어) … 6(가장 바깥) 일곱 겹이다.
+   겹 사이 투명도 차이를 0.10 이하로 두어, 바깥으로 나갈수록 물·땅에 천천히 섞여 든다
+   (v9 의 네 겹은 겹마다 차가 커서 경계가 '계단 4겹'으로 보였다). */
+const REC_BAND_OP = ['match', ['get', 'band'],
+  6, 0.04, 5, 0.07, 4, 0.11, 3, 0.16, 2, 0.24, 1, 0.50, 1];
 
 /* v7.1 — 금강을 가로지르는 다리 2곳(동백대교·금강 하굿둑)은 바다색이 아니라 금강 물빛으로 덮는다.
    이 두 곳의 마스크가 깊은 바다색(#0a2631)이라 옅은 청회색 강물 위에 검은 막대기처럼 튀던 것을,
@@ -283,7 +298,7 @@ const ROOF_COLOR = ['match', ['get', 'cat'],
   'commercial', '#7b7469', 'public', '#6f6a61', '#6b665d'];
 
 const INFRA_COLOR = ['match', ['get', 'kind'],
-  'rail', '#c9a86b', 'bridge', '#cfc4ad', 'dike', '#a9bfb6',
+  'rail', '#98835f', 'bridge', '#cfc4ad', 'dike', '#a9bfb6',
   'road', '#c0b8a4', 'pier', '#cbb28c', '#d8cfbc'];
 
 /* 권역 (드롭다운) — 지역을 고르면 화면 고정이 자동으로 켜진다 */
@@ -340,6 +355,7 @@ const state = {
   playTimer: null,
   recAnim: null,
   infraAnim: null,
+  wbId: null,
   lastInteract: 0,
 };
 
@@ -389,28 +405,25 @@ function dataRef(path) {
   return (db && db[path]) || path;
 }
 
+/* v10 — 위성 소스는 두 개만 둔다.
+   v9 은 8개(Wayback 7 + 최신 1)를 스타일 소스로 만들어 늘 살아 있게 했고, 그 8개가 각자 타일
+   캐시를 들고 있어 아이폰 사파리에서 재생 도중 GPU 메모리를 넘겨 탭이 꺼졌다.
+   이제 'sat'(최신)과 'sat-wb'(과거, 한 자리)만 두고, 과거 연도가 바뀌면 setTiles() 로 주소만
+   갈아 끼운다 — 갈아 끼울 때 그 소스의 타일 캐시가 통째로 비워지므로 옛 세대 타일이 남지 않는다.
+   (과거 위성은 z=13 원본만 쓴다. 2014년 소스의 z=14 는 서천 구간이 흑백으로 끊겨 직선 절단선이
+    보였고, 조감도용이라 z=13 확대만으로 화면에 충분하다.) */
 function photoSources() {
-  const out = {
-    'sat-cur': { type: 'raster', tiles: [SAT_CUR], tileSize: 256, maxzoom: 19, attribution: 'Esri World Imagery' },
+  return {
+    sat: { type: 'raster', tiles: [SAT_CUR], tileSize: 256, maxzoom: 19, attribution: 'Esri World Imagery' },
+    'sat-wb': { type: 'raster', tiles: [wbTiles(WAYBACK[0].id)], tileSize: 256, maxzoom: 13, attribution: 'Esri Wayback' },
   };
-  for (const w of WAYBACK) {
-    out[`sat-wb${w.year}`] = {
-      // v9 — maxzoom 13. 이 소스(2014-06-11)는 z=14 타일이 서천 구간에서 흑백(전정색) 촬영본으로
-      // 돌아오고 그 경계가 직선으로 잘려 보였는데, z=13 은 같은 지역이 풀컬러다.
-      // z=13 으로 고정하면 지도가 z=14 를 요청하지 않아 흑백 절단선이 아예 생기지 않는다(과거 위성은
-      // 조감도용이라 z=13 원본을 확대해도 화면에서 충분하다).
-      type: 'raster', tiles: [wbTiles(w.id)], tileSize: 256, maxzoom: 13,
-      attribution: `Esri Wayback ${w.date}`,
-    };
-  }
-  return out;
 }
 
 function baseStyle() {
   const layers = [
     { id: 'bg', type: 'background', paint: { 'background-color': '#070a0e' } },
   ];
-  for (const id of Object.keys(photoSources())) {
+  for (const id of ['sat', 'sat-wb']) {
     layers.push({
       id, type: 'raster', source: id, minzoom: 0, maxzoom: 20,
       layout: { visibility: 'none' },
@@ -460,6 +473,13 @@ function baseStyle() {
   };
 }
 
+/* v10 — 기기 판별. 아이폰·안드로이드의 좁은 화면은 GPU 메모리가 특히 짧다. */
+const IS_TOUCH = (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+  || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
+const SMALL_SCREEN = Math.min(window.innerWidth, window.innerHeight) < 820;
+const IS_MOBILE = IS_TOUCH || SMALL_SCREEN;
+const DPR = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2);
+
 const map = new maplibregl.Map({
   container: 'map',
   style: baseStyle(),
@@ -471,10 +491,18 @@ const map = new maplibregl.Map({
   minZoom: 9.2,
   maxZoom: 19,
   attributionControl: false,
-  antialias: true,
-  maxTileCacheSize: 40,
+  /* v10 — 안정화. antialias 는 모든 기기에서 끈다(MSAA 버퍼 하나가 GPU 메모리를 크게 먹는다. 3D
+     지도에서 계단은 raster-fade·건물 색면에서는 거의 눈에 띄지 않는다).
+     pixelRatio 상한 1.5(휴대폰)·2(데스크톱)로 3배 화면의 과다 해상도를 막는다. */
+  antialias: false,
+  pixelRatio: DPR,
+  maxTileCacheSize: IS_MOBILE ? 12 : 32,
   refreshExpiredTiles: false,
   fadeDuration: 200,
+  /* 휴대폰은 타일을 조금 늦게 걷어 메모리를 아끼고, 재생 중 화면 밖 타일을 미리 받지 않는다 */
+  maxParallelImageRequests: IS_MOBILE ? 8 : 16,
+  /* 지구본을 옆으로 돌려 같은 화면을 여러 번 그리지 않는다 — 저줌에서 그리기·메모리 모두 줄어든다 */
+  renderWorldCopies: false,
 });
 
 map.addControl(new maplibregl.AttributionControl({
@@ -672,16 +700,29 @@ function photoFor(snap) {
 }
 
 /* ---------------- 5년 스냅샷 적용 ---------------- */
-const PHOTO_LAYERS = ['sat-cur', ...WAYBACK.map((w) => `sat-wb${w.year}`)];
+const PHOTO_LAYERS = ['sat', 'sat-wb'];
+const activeSatLayer = () => (state.photo === 'sat-cur' ? 'sat' : 'sat-wb');
 
 function setPhoto(snap) {
   const target = photoFor(snap);
-  if (!map.getLayer(target)) return;
+  const layer = target === 'sat-cur' ? 'sat' : 'sat-wb';
+  if (!map.getLayer(layer)) return;
   if (target === state.photo) return;
   state.photo = target;
   for (const id of PHOTO_LAYERS) {
-    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', id === target ? 'visible' : 'none');
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', id === layer ? 'visible' : 'none');
   }
+  /* v10 — 과거 위성은 소스 하나를 돌려쓴다. setTiles() 는 그 소스의 타일 캐시를 비우므로,
+     재생으로 2014 → 2025 를 지나도 예전 세대 타일이 메모리에 쌓이지 않는다. */
+  if (target !== 'sat-cur') {
+    const w = WAYBACK.find((x) => `sat-wb${x.year}` === target);
+    const src = map.getSource('sat-wb');
+    if (w && src && typeof src.setTiles === 'function' && state.wbId !== w.id) {
+      state.wbId = w.id;
+      try { src.setTiles([wbTiles(w.id)]); } catch (e) { /* 무시 */ }
+    }
+  }
+  applyPhotoAdjust(target);
   setTimeout(prefetchAhead, 900);
 }
 
@@ -717,7 +758,9 @@ function prefetchSource(srcId) {
   if (!srcId) return;
   let tiles;
   try {
-    tiles = [...viewTiles(12), ...viewTiles(13)];
+    // v10 — 휴대폰은 3×3(z12) 만 미리 받는다. 예전에는 z12·z13 두 벌(34장)을 3장씩 내려받아
+    //   재생 시작 때마다 디코딩 메모리가 튀었다.
+    tiles = IS_MOBILE ? [...viewTiles(12)] : [...viewTiles(12), ...viewTiles(13)];
   } catch (e) {
     return; // 지도 준비 전이면 조용히 건너뛴다
   }
@@ -725,7 +768,7 @@ function prefetchSource(srcId) {
     active = 0;
   prefetchStats.sources.push(srcId);
   const pump = () => {
-    while (active < 3 && i < tiles.length) {
+    while (active < 2 && i < tiles.length) {
       const [z, x, y] = tiles[i++];
       const url = tileUrlFor(srcId, z, x, y);
       if (!url) continue;
@@ -744,27 +787,31 @@ function prefetchAhead() {
   try {
     if (!map.getCenter()) return;
   } catch (e) { return; }
-  const cur = state.photo;
-  if (cur && !prefetched.has(cur)) { prefetched.add(cur); prefetchSource(cur); }
-  // 다음 시대에 쓸 위성 타일도 미리
+  // 다음 시대에 쓸 위성 타일만 미리 받는다(지금 쓰는 소스는 지도가 이미 받고 있다)
   const nextSnap = snapYear(state.snap) + 5;
   const next = photoFor(Math.min(END_YEAR, nextSnap));
-  if (next && !prefetched.has(next)) { prefetched.add(next); prefetchSource(next); }
+  if (next && next !== state.photo && !prefetched.has(next) && prefetched.size < 12) {
+    prefetched.add(next);
+    prefetchSource(next);
+  }
+}
+
+function applyPhotoAdjust(key) {
+  const id = key === 'sat-cur' ? 'sat' : 'sat-wb';
+  if (!map.getLayer(id)) return;
+  const p = PHOTO_ADJUST[key] || PHOTO_PAINT;
+  try {
+    map.setPaintProperty(id, 'raster-saturation', p.sat);
+    map.setPaintProperty(id, 'raster-contrast', p.con);
+    map.setPaintProperty(id, 'raster-brightness-min', p.bmin);
+    map.setPaintProperty(id, 'raster-brightness-max', p.bmax);
+    map.setPaintProperty(id, 'raster-hue-rotate', p.hue);
+  } catch (e) { /* 무시 */ }
 }
 
 function applyPhotoPaint(era) {
-  for (const id of PHOTO_LAYERS) {
-    if (!map.getLayer(id)) continue;
-    // v8 — 연도(소스)마다 다른 보정값을 쓴다. 없으면 시대 공통값.
-    const p = PHOTO_ADJUST[id] || era.photo;
-    try {
-      map.setPaintProperty(id, 'raster-saturation', p.sat);
-      map.setPaintProperty(id, 'raster-contrast', p.con);
-      map.setPaintProperty(id, 'raster-brightness-min', p.bmin);
-      map.setPaintProperty(id, 'raster-brightness-max', p.bmax);
-      map.setPaintProperty(id, 'raster-hue-rotate', p.hue);
-    } catch (e) { /* 무시 */ }
-  }
+  // v8 — 연도(소스)마다 다른 보정값을 쓴다. 없으면 시대 공통값.
+  applyPhotoAdjust(state.photo || 'sat-cur');
 }
 
 function applyFilm(era) {
@@ -1138,6 +1185,7 @@ function startPlay(opts = {}) {
   state.free = false;
   state.playing = true;
   setPlayBtn();
+  playMusic();
   startShimmer();
   if (state.phase !== 'finale') enterChapter(chapterAt(state.year).index);
   clearTimeout(state.playTimer);
@@ -1178,6 +1226,7 @@ function stopPlay() {
   state.nextAt = null;
   clearTimeout(state.playTimer);
   stopShimmer();
+  pauseMusic();
   setPlayBtn();
 }
 function finishPlay() {
@@ -1303,11 +1352,74 @@ function toast(msg, ms = 2400) {
   }, ms);
 }
 
+/* ---------------- 배경 음악 (v10) ---------------- */
+/* 플레이(▶)를 누르면 시네마틱 인스트루멘탈(audio/theme.mp3)이 흐르고, ❚❚ 를 누르면 같이 멈춘다.
+   - iOS 사파리는 '소리 있는 자동재생'을 막는다. 그래서 첫 소리는 반드시 사용자의 손끝(▶·🔊)에서 난다.
+     페이지를 열자마자 저절로 소리가 나는 일은 없다(첫 시네마틱도 같은 규칙).
+   - 🔊/🔇 로 언제든 끄고 켤 수 있고, 그 선택은 기억해 둔다. */
+const AUDIO = { el: null, muted: false, playing: false, blocked: false, failed: false };
+const AUDIO_KEY = 'gunsan.v10.muted';
+function audioSrc() {
+  const emb = window.__EMBEDDED_AUDIO__;
+  return (emb && emb['audio/theme.mp3']) || 'audio/theme.mp3';
+}
+function initAudio() {
+  if (AUDIO.el) return AUDIO.el;
+  try { AUDIO.muted = localStorage.getItem(AUDIO_KEY) === '1'; } catch (e) { AUDIO.muted = false; }
+  const a = new Audio();
+  a.src = audioSrc();
+  a.loop = true;
+  a.preload = 'auto';
+  a.volume = 0.55;
+  a.muted = AUDIO.muted;
+  a.addEventListener('error', () => { AUDIO.failed = true; syncSoundBtn(); });
+  a.addEventListener('play', () => { AUDIO.playing = true; syncSoundBtn(); });
+  a.addEventListener('pause', () => { AUDIO.playing = false; syncSoundBtn(); });
+  AUDIO.el = a;
+  syncSoundBtn();
+  return a;
+}
+function syncSoundBtn() {
+  const b = $('#btn-sound');
+  if (!b) return;
+  b.classList.toggle('is-muted', AUDIO.muted);
+  b.classList.toggle('is-sounding', AUDIO.playing && !AUDIO.muted);
+  b.setAttribute('aria-pressed', String(!AUDIO.muted));
+  b.setAttribute('aria-label', AUDIO.muted ? '배경 음악 켜기' : '배경 음악 끄기');
+}
+function playMusic() {
+  const a = initAudio();
+  a.muted = AUDIO.muted;
+  if (AUDIO.muted) { syncSoundBtn(); return; }
+  const p = a.play();
+  if (p && typeof p.catch === 'function') {
+    p.catch(() => { AUDIO.blocked = true; syncSoundBtn(); });
+  }
+}
+function pauseMusic() {
+  if (AUDIO.el && !AUDIO.el.paused) AUDIO.el.pause();
+}
+function toggleMute() {
+  initAudio();
+  AUDIO.muted = !AUDIO.muted;
+  try { localStorage.setItem(AUDIO_KEY, AUDIO.muted ? '1' : '0'); } catch (e) { /* 무시 */ }
+  if (AUDIO.el) AUDIO.el.muted = AUDIO.muted;
+  if (!AUDIO.muted && state.playing) playMusic();
+  syncSoundBtn();
+  toast(AUDIO.muted ? '배경 음악 꺼짐' : '배경 음악 켜짐', 1400);
+}
+
 /* ---------------- UI 이벤트 ---------------- */
 $('#btn-play').addEventListener('click', () => {
   if (state.playing) { stopPlay(); toast('일시정지 · 연도 고정', 1600); }
   else startPlay();
 });
+$('#btn-sound').addEventListener('click', toggleMute);
+/* 스마트폰 사파리: 자동재생이 막혔다면 사용자가 화면을 처음 만진 순간 소리를 낸다. */
+document.addEventListener('pointerdown', function once() {
+  document.removeEventListener('pointerdown', once);
+  if (state.playing && AUDIO.blocked && !AUDIO.muted) playMusic();
+}, { passive: true });
 $('#btn-restart').addEventListener('click', restartPlay);
 $('#btn-prev').addEventListener('click', () => stepYear(-1));
 $('#btn-next').addEventListener('click', () => stepYear(1));
@@ -1368,6 +1480,7 @@ $('#zoneSelect').addEventListener('change', (ev) => {
     state.playing = true;
     state.free = false;
     setPlayBtn();
+    playMusic();
     startShimmer();
     clearTimeout(state.playTimer);
     state.playTimer = setTimeout(() => stepPlay(gen), 2100);
@@ -1453,9 +1566,10 @@ const DARK_ROOF = '#2b3a49';
 function setMode(mode, opts = {}) {
   state.mode = mode;
   const sat = mode === 'sat';
+  const act = activeSatLayer();
   for (const id of PHOTO_LAYERS) {
     if (!map.getLayer(id)) continue;
-    map.setLayoutProperty(id, 'visibility', (sat && id === state.photo) ? 'visible' : 'none');
+    map.setLayoutProperty(id, 'visibility', (sat && id === act) ? 'visible' : 'none');
     if (sat) map.setPaintProperty(id, 'raster-opacity', 1);
   }
   const vec = (id, vis) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis); };
@@ -1637,26 +1751,29 @@ async function addLayers() {
   /* v7 — 표면 텍스처: 실측 물빛(Esri 위성 표본 중앙값)으로 만든 이음매 없는 타일.
      단색 페인트를 없애고 이 텍스처로 덮어 위성사진과 같은 결을 낸다. */
   const seaTex = await loadImg('img/v7_sea.png');
+  const seaTex10 = await loadImg('img/v10_sea.png');
   const flatTex = await loadImg('img/v7_flat.png');
   const mudTex = await loadImg('img/v7_mud.png');
   const riverTex = await loadImg('img/v7_river.png');
-  const tidalTex = await loadImg('img/v9_tidal1.jpg');
-  const tidalTex2 = await loadImg('img/v9_tidal2.jpg');
+  const tidalTex = await loadImg('img/v10_tidal1.jpg');
+  const tidalTex2 = await loadImg('img/v10_tidal2.jpg');
   const legacySea = await loadImg('img/v4_sea.png');
   if (seaTex) map.addImage('tex-v7-sea', seaTex, { pixelRatio: 2.2 });
   else map.addImage('tex-v7-sea', makeTexture('#0d2b37', 'sea'), { pixelRatio: 2 });
+  if (seaTex10) map.addImage('tex-v10-sea', seaTex10, { pixelRatio: 2.2 });
+  else map.addImage('tex-v10-sea', makeTexture('#46524e', 'sea'), { pixelRatio: 2 });
   if (flatTex) map.addImage('tex-v7-flat', flatTex, { pixelRatio: 2.2 });
   else map.addImage('tex-v7-flat', makeTexture('#2c3b35', 'tidal'), { pixelRatio: 2 });
   if (mudTex) map.addImage('tex-v7-mud', mudTex, { pixelRatio: 2.2 });
   else map.addImage('tex-v7-mud', makeTexture('#6f6555', 'tidal'), { pixelRatio: 2 });
   if (riverTex) map.addImage('tex-v7-river', riverTex, { pixelRatio: 2.2 });
   else map.addImage('tex-v7-river', makeTexture(RIVER.color, 'sea'), { pixelRatio: 2 });
-  /* v9 — 갯벌 타일: 2048px 이 2.96km 를 덮으므로 1:1 축척은 pixelRatio ≈ 12.6.
-     너무 잘게 반복되면 같은 갯골이 격자처럼 보이므로 9로 낮춰(약 1.4배 확대) 227px 마다 한 장이 되게 하고,
-     둘째 타일을 다른 축척으로 옅게 결쳐 반복감을 흐린다. */
-  if (tidalTex) map.addImage('tex-v9-tidal', tidalTex, { pixelRatio: 1.9 });
-  else map.addImage('tex-v9-tidal', makeTexture('#8c8878', 'tidal'), { pixelRatio: 2 });
-  if (tidalTex2) map.addImage('tex-v9-tidal-b', tidalTex2, { pixelRatio: 2.7 });
+  /* v10 — 갯벌 타일(함평만 순수 자연 갯벌). 1024px 이 1.58km 를 덮으므로, 화면에서 너무 작게
+     반복되어 보이지 않도록 pixelRatio 를 낮게(크게 그린다) 잡고, 두 번째 타일을 다른 비율로
+     엹게 겉쳐 반복감을 흐린다. */
+  if (tidalTex) map.addImage('tex-v10-tidal', tidalTex, { pixelRatio: 2.4 });
+  else map.addImage('tex-v10-tidal', makeTexture('#8c8878', 'tidal'), { pixelRatio: 2 });
+  if (tidalTex2) map.addImage('tex-v10-tidal-b', tidalTex2, { pixelRatio: 3.4 });
   // 다크(벡터) 모드의 수면 채우기에 쓰는 예전 타일
   if (legacySea) map.addImage('tex-sea', legacySea, { pixelRatio: 1 });
   else map.addImage('tex-sea', makeTexture('#0d2b37', 'sea'), { pixelRatio: 2 });
@@ -1682,7 +1799,7 @@ async function addLayers() {
   map.addLayer({
     id: 'rec-tidal-b', type: 'fill', source: 'rec',
     filter: ['==', ['get', 'kind'], 'tidal'],
-    paint: { 'fill-pattern': 'tex-v9-tidal-b', 'fill-opacity': ['*', recSt, ['*', REC_BAND_OP, 0.42]] },
+    paint: { 'fill-pattern': 'tex-v10-tidal-b', 'fill-opacity': ['*', recSt, ['*', REC_BAND_OP, 0.35]] },
   });
   /* v7.1 — 갯벌 타일이 밝은 모래색이라 다크(벡터) 보기에서는 혼자 밝게 뜬다.
      다크 모드에서만 갯벌 자리에 어두운 막을 덮어 주변 수면과 같은 톤으로 가라앉힌다. */
@@ -1711,6 +1828,20 @@ async function addLayers() {
       'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 14, 1.1, 17, 1.9],
       'line-blur': 1.4,
       'line-opacity': ['*', recSt, 0.14],
+    },
+  });
+  /* v10 — 일곱 겹 band 의 남은 계단을 한 번 더 누르는 넓은 번짐선.
+     표면과 같은 색을 크게 번지게 칠해, 물과 땅 사이에 테두리 없이 스며들게 한다. */
+  map.addLayer({
+    id: 'rec-soft', type: 'line', source: 'rec',
+    filter: ['==', ['get', 'band'], 3],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': ['match', ['get', 'kind'],
+        'tidal', '#6f6b5b', 'flat', '#3c4a42', 'lake', '#1a3a3e', '#12313d'],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 9, 10, 12, 20, 15, 34, 18, 52],
+      'line-blur': ['interpolate', ['linear'], ['zoom'], 9, 7, 12, 14, 15, 22, 18, 32],
+      'line-opacity': ['*', recSt, 0.42],
     },
   });
 
@@ -1925,8 +2056,10 @@ async function addLayers() {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
       'line-color': INFRA_COLOR,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4, 15, 11],
-      'line-blur': 8, 'line-opacity': 0.3,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'kind'], 'rail', 2.2, 4], 15, ['match', ['get', 'kind'], 'rail', 4.5, 11]],
+      'line-blur': 7,
+      /* v10 — 철도는 1930년 화면에서 노란 막대기처럼 떴다. 빛 번짐을 확 줄인다. */
+      'line-opacity': ['match', ['get', 'kind'], 'rail', 0.10, 0.26],
     },
   });
   map.addLayer({
@@ -1934,8 +2067,8 @@ async function addLayers() {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: {
       'line-color': INFRA_COLOR,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.1, 15, 3],
-      'line-opacity': 0.9,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'kind'], 'rail', 0.8, 1.1], 15, ['match', ['get', 'kind'], 'rail', 1.6, 3]],
+      'line-opacity': ['match', ['get', 'kind'], 'rail', 0.5, 0.9],
     },
   });
 
@@ -1950,7 +2083,7 @@ async function addLayers() {
   for (const id of ['brg-mask', 'brg-river-fill', 'brg-river-tex', 'brg-river-feather',
     'wtr-edge', 'wtr-glow', 'wtr-tex', 'wtr-fill',
     'sea-edge', 'sea-glow', 'sea-tex', 'sea-fill', 'sm-mask',
-    'rec-lake', 'rec-sea', 'rec-flat', 'rec-tidal', 'rec-tidal-b', 'rec-tidal-veil', 'rec-feather', 'rec-shore']) {
+    'rec-lake', 'rec-sea', 'rec-flat', 'rec-tidal', 'rec-tidal-b', 'rec-tidal-veil', 'rec-feather', 'rec-shore', 'rec-soft']) {
     if (map.getLayer(id) && map.getLayer('shadow')) map.moveLayer(id, 'shadow');
   }
 
@@ -2008,7 +2141,7 @@ async function boot() {
   try { sea = await getJSON('data/v5_sea.geojson'); } catch (e) { console.warn('sea', e); }
   try { wtr = await getJSON('data/v5_water.geojson'); } catch (e) { console.warn('water', e); }
   try { brg = await getJSON('data/v9_bridge_masks.geojson'); } catch (e) { console.warn('bridge masks', e); }
-  try { rec = await getJSON('data/v9_reclamation.geojson'); } catch (e) { console.warn('rec', e); }
+  try { rec = await getJSON('data/v10_reclamation.geojson'); } catch (e) { console.warn('rec', e); }
   try { infra = await getJSON('data/gunsan_infra.geojson'); } catch (e) { console.warn('infra', e); }
   try { landuse = await getJSON('data/v4_landuse.geojson'); } catch (e) { console.warn('landuse', e); }
   try { oldland = await getJSON('data/v9_oldland.geojson'); } catch (e) { console.warn('oldland', e); }
@@ -2072,6 +2205,8 @@ async function boot() {
   setTimeout(hideLoading, 7000);
   // v7 — 첫 화면 타일과 곧 쓰일 과거 위성 타일을 미리 받아 둔다
   setTimeout(() => { prefetchAhead(); }, 2400);
+  // v10 — 배경 음악은 소리 없이 미리 받아 둔다(▶ 를 누른 순간 바로 나게)
+  setTimeout(() => { try { initAudio(); } catch (e) { /* 무시 */ } }, 1500);
 }
 
 /* ---------------- 첫 시네마틱 ---------------- */
@@ -2148,6 +2283,17 @@ window.__gunsan = {
     return out;
   },
   prefetch: () => ({ ...prefetchStats, sources: [...prefetched] }),
+  audio: () => ({
+    ready: !!AUDIO.el && !AUDIO.failed,
+    failed: AUDIO.failed, blocked: AUDIO.blocked, muted: AUDIO.muted,
+    playing: !!(AUDIO.el && !AUDIO.el.paused),
+    loop: !!(AUDIO.el && AUDIO.el.loop),
+    volume: AUDIO.el ? AUDIO.el.volume : 0,
+    time: AUDIO.el ? Number(AUDIO.el.currentTime.toFixed(2)) : 0,
+    duration: AUDIO.el && isFinite(AUDIO.el.duration) ? Number(AUDIO.el.duration.toFixed(2)) : 0,
+    src: AUDIO.el ? String(AUDIO.el.currentSrc || AUDIO.el.src).slice(0, 64) : '',
+  }),
+  toggleMute,
   info: () => ({
     playing: state.playing, free: state.free, year: state.year,
     snap: state.snap, era: eraAt(state.snap).id, photo: state.photo,

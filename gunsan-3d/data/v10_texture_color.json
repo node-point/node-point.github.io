@@ -1,0 +1,72 @@
+{
+ "note": "자연 갯벌(함평만 조간대)만으로 만든 타일 — 직선 인공 제방·도류제·사각 논 0%",
+ "target": [
+  109,
+  111,
+  101
+ ],
+ "tiles": [
+  {
+   "file": "img/v10_tidal1.jpg",
+   "source": "함평만 조간대(전남 함평 앞바다) 순수 자연 갯벌",
+   "source_window": {
+    "lon": 126.345,
+    "lat": 35.02,
+    "z": 15,
+    "box": [
+     420,
+     1000,
+     830,
+     1410
+    ]
+   },
+   "size": 1024,
+   "source_px": 410,
+   "ground_km": 1.58,
+   "mean": [
+    108.9,
+    110.9,
+    100.9
+   ],
+   "std": [
+    6.9,
+    6.7,
+    6.4
+   ],
+   "photo_lowpass_weight": 0.16,
+   "photo_grain_weight": 0.0,
+   "edge_gap": 3.73
+  },
+  {
+   "file": "img/v10_tidal2.jpg",
+   "source": "함평만 조간대(전남 함평 앞바다) 순수 자연 갯벌",
+   "source_window": {
+    "lon": 126.345,
+    "lat": 35.02,
+    "z": 15,
+    "box": [
+     420,
+     1000,
+     830,
+     1410
+    ]
+   },
+   "size": 1024,
+   "source_px": 410,
+   "ground_km": 1.58,
+   "mean": [
+    109.0,
+    111.0,
+    101.0
+   ],
+   "std": [
+    8.9,
+    8.6,
+    8.3
+   ],
+   "photo_lowpass_weight": 0.1,
+   "photo_grain_weight": 0.0,
+   "edge_gap": 3.97
+  }
+ ]
+}

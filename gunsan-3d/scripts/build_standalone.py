@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""군산 3D 타임맵 v7 — 단독실행 HTML 빌드.
+"""군산 3D 타임맵 v10 — 단독실행 HTML 빌드.
 
 index.html + css + vendor + js + data(GeoJSON·stats) + img(표면 타일)를 파일 하나에 모두 넣고,
 window.fetch 오버라이드와 data URI 이미지로 Python/서버 없이 더블클릭만으로 열리게 만든다.
@@ -16,13 +16,12 @@ import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(os.path.dirname(ROOT), "군산_3D_타임맵_단독실행.html")
+OUT = os.path.join(os.path.dirname(os.path.dirname(ROOT)), "downloads", "군산_3D_타임맵_단독실행.html")
 
 DATA_FILES = [
     "data/stats.json",
     "data/gunsan_boundary.geojson",
     "data/gunsan_context.geojson",
-    "data/gunsan_reclamation.geojson",
     "data/gunsan_infra.geojson",
     "data/gunsan_buildings.geojson",
     "data/v4_landuse.geojson",
@@ -31,22 +30,31 @@ DATA_FILES = [
     "data/v4_shadows.geojson",
     "data/v5_sea.geojson",
     "data/v5_water.geojson",
-    "data/v5_bridge_masks.geojson",
+    "data/v9_bridge_masks.geojson",
     "data/v8_forest.geojson",
+    "data/v9_oldland.geojson",
+    "data/v10_reclamation.geojson",
 ]
 
 IMG_FILES = [
-    # v8 — 앱이 실제로 쓰는 표면 타일만 넣는다(안 쓰는 옛 타일은 빼서 단독실행 파일을 가볍게 유지)
+    # v10 — 앱이 실제로 쓰는 표면 타일만 넣는다(안 쓰는 옛 타일은 빼서 단독실행 파일을 가볍게 유지)
     "img/v7_sea.png",
     "img/v7_flat.png",
     "img/v7_mud.png",
     "img/v7_river.png",
-    "img/v8_tidal.png",
+    "img/v10_tidal1.jpg",
+    "img/v10_tidal2.jpg",
+    "img/v10_sea.png",
     "img/v8_forest.png",
-    "img/v8_field1.png",
-    "img/v8_field2.png",
-    "img/v8_field3.png",
+    "img/v9_field1.jpg",
+    "img/v9_field2.jpg",
     "img/v4_sea.png",
+    "img/v4_paper.png",
+    "img/v4_grain.png",
+]
+
+AUDIO_FILES = [
+    "audio/theme.mp3",
 ]
 
 
@@ -77,6 +85,15 @@ def main():
         img_bytes += os.path.getsize(os.path.join(ROOT, rel))
     img_payload = js_safe(json.dumps(imgs))
 
+    # 0b) 배경 음악 → data URI (단독실행 HTML 에서도 ▶ 를 누르면 소리가 난다)
+    audio = {}
+    audio_bytes = 0
+    for rel in AUDIO_FILES:
+        with open(os.path.join(ROOT, rel), "rb") as f:
+            audio[rel] = "data:audio/mpeg;base64," + base64.b64encode(f.read()).decode("ascii")
+        audio_bytes += os.path.getsize(os.path.join(ROOT, rel))
+    audio_payload = js_safe(json.dumps(audio))
+
     # 1) CSS 인라인 (배경 이미지 url → data URI)
     app_css = read("css/style.css")
     for rel, uri in imgs.items():
@@ -103,6 +120,8 @@ def main():
         "window.__EMBEDDED_DATA__ = " + payload + ";\n"
         "/* 표면 타일 내장: " + ", ".join(IMG_FILES) + " */\n"
         "window.__EMBEDDED_IMG__ = " + img_payload + ";\n"
+        "/* 배경 음악 내장: " + ", ".join(AUDIO_FILES) + " */\n"
+        "window.__EMBEDDED_AUDIO__ = " + audio_payload + ";\n"
         "(function () {\n"
         "  var origFetch = window.fetch ? window.fetch.bind(window) : null;\n"
         "  window.fetch = async function (input, init) {\n"
@@ -146,7 +165,8 @@ def main():
 
     print(f"built {OUT}")
     print(f"  size: {os.path.getsize(OUT) / 1024 / 1024:.1f} MB "
-          f"(data {data_bytes / 1024 / 1024:.1f} MB + img {img_bytes / 1024 / 1024:.1f} MB embedded)")
+          f"(data {data_bytes / 1024 / 1024:.1f} MB + img {img_bytes / 1024 / 1024:.1f} MB "
+          f"+ audio {audio_bytes / 1024 / 1024:.1f} MB embedded)")
     return 0
 
 
