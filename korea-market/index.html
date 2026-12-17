@@ -1122,7 +1122,11 @@ a { color: #2563eb; }
       var rpx = Math.max(Math.abs(ne.x - sw.x), Math.abs(sw.y - ne.y)) / 2;
       var size = map.getSize();
       var target = Math.min(size.x, size.y) * 0.3;
-      if (rpx < target * 0.75) map.fitBounds(b, { padding: [60, 60], maxZoom: 18, animate: false });
+      if (rpx < target * 0.75) {
+        if (map.stop) map.stop();
+        map.fitBounds(b, { padding: [60, 60], maxZoom: 18, animate: false });
+        map.invalidateSize(false);
+      }
     } catch (err) {}
     if (radius.stats) {
       var lc = levelCounts(radius.schools);
