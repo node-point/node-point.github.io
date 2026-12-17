@@ -1114,23 +1114,6 @@ a { color: #2563eb; }
     $('pillRadiusM').textContent = mLabel(radius.m);
     $('radHint').classList.remove('show');
     computeRadius();
-    // 원이 화면에서 너무 작으면 보이게 확대
-    try {
-      var b = radius.circle.getBounds();
-      var sw = map.latLngToContainerPoint(b.getSouthWest());
-      var ne = map.latLngToContainerPoint(b.getNorthEast());
-      var rpx = Math.max(Math.abs(ne.x - sw.x), Math.abs(sw.y - ne.y)) / 2;
-      var size = map.getSize();
-      var target = Math.min(size.x, size.y) * 0.3;
-      if (rpx < target * 0.75) {
-        if (map.stop) map.stop();
-        map.fitBounds(b, { padding: [60, 60], maxZoom: 18, animate: false });
-        // 확대 직후 클러스터 아이콘이 이전 배율로 남지 않게 다시 계산
-        setTimeout(function () {
-          try { if (clusterLayer && clusterLayer.refreshClusters) clusterLayer.refreshClusters(); } catch (err) {}
-        }, 80);
-      }
-    } catch (err) {}
     if (radius.stats) {
       var lc = levelCounts(radius.schools);
       toast('반경 ' + mLabel(radius.m) + ' · 점포 ' + fmt(radius.stats.all) + '개 · 학교 ' +
