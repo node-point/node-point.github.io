@@ -1939,6 +1939,7 @@ a { color: #2563eb; }
       reg.sido + ' ' + reg.sgg + ' ' + fmt(reg.total) + '개소 · 행정동 ' + DONG.length + '곳';
     $('metaShort').textContent = basisDot + ' · ' + reg.sgg + ' ' + fmt(reg.total) + '개소';
     setRegionStat();
+    updateAuxText();
 
     // 지도 레이어 재구성
     clusterLayer.clearLayers();
