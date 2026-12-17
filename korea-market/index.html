@@ -832,7 +832,7 @@ a { color: #2563eb; }
   }
 
   function initMap() {
-    map = L.map('map', { zoomControl: false, minZoom: 7, maxZoom: 19, zoomSnap: 0.5, attributionControl: true });
+    map = L.map('map', { zoomControl: false, minZoom: 7, maxZoom: 19, zoomSnap: 1, attributionControl: true });
     map.attributionControl.setPrefix('');
     L.control.zoom({ position: 'topright' }).addTo(map);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
