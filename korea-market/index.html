@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2563eb">
 <title>전국 상권·업종 분포 지도</title>
-<meta name="description" content="소상공인시장진흥공단 상가(상권)정보(2026-09-30 기준) 실제 공공데이터로 만든 전국 256개 시·군·구 선택형 상권·업종 분포 인터랙티브 지도. 지역 선택, 업종 3단 필터, 행정동 필터, 상호명·도로명주소 검색, 클러스터·히트맵, CSV/XLSX 추가 레이어.">
+<meta name="description" content="소상공인시장진흥공단 상가(상권)정보(2026-09-30 기준)·행안부 주민등록 인구(2026-11-30)·초중고 학교위치 실제 공공데이터로 만든 전국 256개 시·군·구 상권 분석 지도. 배후 인구·1인가구·연령 분포, 인구 1만명당 점포 수(포화도), 300m·500m·1km 반경 상권 찍기, 경쟁 점포 엑셀 다운로드, A4 1장 분석 리포트.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Cpath d='M32 12c-8.3 0-15 6.7-15 15 0 11.2 15 25 15 25s15-13.8 15-25c0-8.3-6.7-15-15-15zm0 20.5a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="lib/leaflet.css">
 <link rel="stylesheet" href="lib/MarkerCluster.css">
@@ -266,6 +266,149 @@ a { color: #2563eb; }
   .pill { font-size: 11px; padding: 4px 9px; }
 }
 
+/* ══════════ v2: 배후 수요 ══════════ */
+.card-demand .demand-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 10px; }
+.card-demand .dk { background: #f8fafc; border: 1px solid #eef2f7; border-radius: 11px; padding: 8px 9px; min-width: 0; }
+.card-demand .dk b { display: block; font-size: 17px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.card-demand .dk span { display: block; font-size: 10.5px; color: #64748b; font-weight: 700; margin-top: 1px; line-height: 1.3; }
+.demand-sub { font-size: 11px; color: #64748b; font-weight: 600; margin-top: 5px; display: none; }
+.demand-sub.show { display: block; }
+.age-bars { display: flex; flex-direction: column; gap: 6px; margin-top: 11px; }
+.age-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; align-items: center; gap: 7px; font-size: 11.5px; }
+.age-row .al { font-weight: 700; color: #475569; white-space: nowrap; }
+.age-row .at { height: 8px; background: #eef2f7; border-radius: 999px; overflow: hidden; }
+.age-row .af { height: 100%; border-radius: 999px; transition: width .35s ease; min-width: 3px; }
+.age-row .av { font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; min-width: 66px; text-align: right; }
+.age-row .av em { font-style: normal; font-weight: 700; color: #64748b; font-size: 10.5px; margin-left: 3px; }
+.demand-note { margin-top: 9px; font-size: 10.5px; color: #94a3b8; font-weight: 600; line-height: 1.5; border-top: 1px dashed #e2e8f0; padding-top: 7px; }
+
+/* ══════════ v2: 반경 찍기 ══════════ */
+.radius-ctrl { position: absolute; right: 10px; top: 78px; z-index: 520; display: flex; align-items: center; gap: 5px; background: rgba(255, 255, 255, .97); border: 1px solid rgba(203, 213, 225, .95); border-radius: 999px; padding: 4px 5px; box-shadow: 0 3px 14px rgba(15, 23, 42, .16); }
+.radius-ctrl button { border: 0; background: transparent; font-size: 12px; font-weight: 800; color: #334155; height: 30px; padding: 0 10px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; transition: .13s; }
+.radius-ctrl button:hover { background: #f1f5f9; }
+.radius-ctrl .rad-toggle.on { background: #1d4ed8; color: #fff; box-shadow: 0 2px 8px rgba(29, 78, 216, .35); }
+.rad-opts { display: none; gap: 2px; background: #eef2f7; border-radius: 999px; padding: 2px; }
+.radius-ctrl.on .rad-opts { display: flex; }
+.rad-opts button { height: 26px; padding: 0 9px; font-size: 11.5px; color: #475569; }
+.rad-opts button.on { background: #fff; color: #1d4ed8; box-shadow: 0 1px 4px rgba(15, 23, 42, .16); }
+.radius-ctrl .rad-off { display: none; font-size: 11.5px; color: #b91c1c; }
+.radius-ctrl.on .rad-off { display: inline-flex; }
+.rad-hint { position: absolute; right: 10px; top: 126px; z-index: 510; background: rgba(29, 78, 216, .94); color: #fff; font-size: 11.5px; font-weight: 700; padding: 6px 11px; border-radius: 9px; box-shadow: 0 3px 12px rgba(15, 23, 42, .22); opacity: 0; transform: translateY(-4px); pointer-events: none; transition: .18s; }
+.rad-hint.show { opacity: 1; transform: none; }
+.map-card.radius-mode #map { cursor: crosshair; }
+.pill.rad { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.pill.rad .dia { width: 7px; height: 7px; border-radius: 50%; background: #93c5fd; }
+.pill.rad.hide { display: none; }
+.rad-pin { background: transparent !important; border: 0 !important; }
+.rad-pin .pin { width: 16px; height: 16px; border-radius: 50%; background: #1d4ed8; border: 3px solid #fff; box-shadow: 0 0 0 2px #1d4ed8, 0 4px 10px rgba(15, 23, 42, .35); }
+.school-pin { background: transparent !important; border: 0 !important; }
+.school-pin .sp { width: 12px; height: 12px; border-radius: 3px; background: #0d9488; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(15, 23, 42, .35); font: 800 8px/12px -apple-system, sans-serif; color: #fff; text-align: center; }
+
+/* ══════════ v2: 반경 결과 카드 ══════════ */
+.card-radius.hide { display: none; }
+.rad-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 10px; }
+.rad-stats .rs { background: #eff6ff; border: 1px solid #dbeafe; border-radius: 11px; padding: 8px 9px; min-width: 0; }
+.rad-stats .rs b { display: block; font-size: 17px; font-weight: 800; color: #1d4ed8; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.2; }
+.rad-stats .rs span { display: block; font-size: 10.5px; color: #1e40af; font-weight: 700; margin-top: 1px; line-height: 1.3; }
+.rad-school { margin-top: 9px; font-size: 12px; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rad-school .lv { font-weight: 700; color: #0d9488; background: #ecfdf5; border: 1px solid #d1fae5; border-radius: 6px; padding: 1px 6px; font-size: 11px; }
+.rad-school button { margin-left: auto; border: 1px solid #e2e8f0; background: #fff; color: #334155; font-size: 11px; font-weight: 700; border-radius: 7px; padding: 3px 8px; cursor: pointer; }
+.rad-school button.on { background: #0d9488; border-color: #0d9488; color: #fff; }
+.rad-school-list { margin-top: 6px; font-size: 11.5px; color: #475569; font-weight: 600; line-height: 1.6; word-break: keep-all; }
+.rad-fran { margin-top: 7px; font-size: 11px; color: #64748b; font-weight: 600; line-height: 1.55; }
+.rad-fran b { color: #334155; font-weight: 800; }
+.rad-top-title { margin-top: 12px; font-size: 11px; font-weight: 800; color: #64748b; border-top: 1px dashed #e2e8f0; padding-top: 9px; }
+.rad-clear { margin-top: 11px; width: 100%; height: 32px; border-radius: 9px; border: 1px solid #e2e8f0; background: #fff; color: #475569; font-size: 12px; font-weight: 700; cursor: pointer; }
+.rad-clear:hover { background: #f8fafc; }
+
+/* ══════════ v2: 결과 저장 ══════════ */
+.exp-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.exp-btn { display: flex; align-items: center; gap: 8px; text-align: left; padding: 9px 10px; border-radius: 11px; border: 1.5px solid #e2e8f0; background: #fff; color: #0f172a; font-size: 12.5px; font-weight: 800; cursor: pointer; transition: .14s; line-height: 1.25; }
+.exp-btn svg { flex: 0 0 auto; color: #2563eb; }
+.exp-btn small { display: block; font-size: 10.5px; font-weight: 700; color: #64748b; margin-top: 1px; }
+.exp-btn:hover { border-color: #93c5fd; background: #f8fbff; }
+.exp-btn[disabled] { opacity: .5; cursor: not-allowed; }
+.exp-note { margin-top: 8px; font-size: 11px; color: #64748b; font-weight: 600; line-height: 1.5; }
+.exp-note.busy { color: #1d4ed8; }
+.toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 10px); z-index: 4000; background: #0f172a; color: #fff; font-size: 12.5px; font-weight: 700; padding: 10px 16px; border-radius: 11px; box-shadow: 0 12px 32px rgba(15, 23, 42, .35); opacity: 0; pointer-events: none; transition: .2s; max-width: calc(100vw - 32px); text-align: center; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ══════════ v2: 리포트 ══════════ */
+.report-modal { position: fixed; inset: 0; z-index: 3500; display: none; flex-direction: column; background: rgba(15, 23, 42, .72); }
+.report-modal.open { display: flex; }
+.report-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: #0f172a; color: #fff; }
+.report-toolbar .rt-title { font-size: 13px; font-weight: 800; }
+.report-toolbar .rt-hint { font-size: 11.5px; color: #cbd5e1; font-weight: 600; margin-right: auto; }
+.report-toolbar button { height: 32px; padding: 0 13px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+.report-toolbar button.primary { background: #2563eb; border-color: #2563eb; }
+.report-scroll { flex: 1 1 auto; overflow: auto; padding: 18px; display: flex; justify-content: center; align-items: flex-start; }
+.report-page { width: 210mm; min-height: 297mm; background: #fff; color: #0f172a; padding: 11mm 12mm; box-shadow: 0 18px 50px rgba(0, 0, 0, .4); font-size: 11.5px; line-height: 1.45; flex: 0 0 auto; }
+.rp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; border-bottom: 2.5px solid #0f172a; padding-bottom: 6px; }
+.rp-head h1 { margin: 0; font-size: 22px; font-weight: 900; letter-spacing: -.02em; }
+.rp-head p { margin: 3px 0 0; font-size: 11px; color: #475569; font-weight: 700; }
+.rp-meta { text-align: right; font-size: 10px; color: #475569; font-weight: 700; line-height: 1.55; }
+.rp-meta b { color: #0f172a; }
+.rp-region { margin-top: 7px; display: flex; gap: 6px; flex-wrap: wrap; }
+.rp-region span { font-size: 9.5px; font-weight: 800; color: #1e40af; background: #eff6ff; border: 1px solid #dbeafe; border-radius: 5px; padding: 2px 7px; }
+.rp-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.rp-kpi { border: 1px solid #dbe4ef; border-radius: 7px; padding: 6px 8px; background: #f8fafc; }
+.rp-kpi span { display: block; font-size: 9.5px; color: #475569; font-weight: 800; }
+.rp-kpi b { display: block; font-size: 19px; font-weight: 900; margin-top: 2px; letter-spacing: -.02em; }
+.rp-kpi em { font-style: normal; font-size: 9px; color: #64748b; font-weight: 700; }
+.rp-sec { margin-top: 8px; border: 1px solid #e2e8f0; border-radius: 7px; padding: 7px 9px; }
+.rp-sec h4 { margin: 0 0 6px; font-size: 11px; font-weight: 900; color: #0f172a; display: flex; justify-content: space-between; gap: 8px; }
+.rp-sec h4 em { font-style: normal; font-size: 8.5px; color: #64748b; font-weight: 700; }
+.rp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.rp-cols .rp-sec { margin-top: 0; }
+.rp-arow { display: grid; grid-template-columns: 52px 1fr 86px; align-items: center; gap: 6px; font-size: 10.5px; margin-top: 4px; }
+.rp-arow span { font-weight: 800; color: #475569; }
+.rp-arow .at { height: 7px; background: #eef2f7; border-radius: 99px; overflow: hidden; }
+.rp-arow .af { height: 100%; border-radius: 99px; background: #2563eb; }
+.rp-arow b { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rp-arow b em { font-style: normal; font-weight: 700; color: #64748b; font-size: 8.5px; margin-left: 3px; }
+.rp-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+.rp-table th { text-align: left; color: #475569; font-weight: 800; border-bottom: 1px solid #cbd5e1; padding: 3px 4px 4px; font-size: 9.5px; }
+.rp-table td { padding: 3.5px 4px; border-bottom: 1px solid #eef2f7; font-weight: 700; }
+.rp-table td.n, .rp-table th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.rp-school-chips { display: flex; flex-wrap: wrap; gap: 4px; font-size: 10px; color: #334155; font-weight: 700; }
+.rp-school-chips span { background: #f1f5f9; border-radius: 4px; padding: 1px 5px; }
+.rp-note { font-size: 9.5px; color: #64748b; font-weight: 600; margin-top: 6px; line-height: 1.5; }
+.rp-defs { display: flex; flex-direction: column; gap: 4px; font-size: 9.5px; color: #475569; font-weight: 600; line-height: 1.45; }
+.rp-defs b { color: #0f172a; font-weight: 800; margin-right: 3px; }
+.rp-src { margin-top: 9px; border-top: 1px solid #cbd5e1; padding-top: 6px; font-size: 8.5px; color: #475569; font-weight: 600; line-height: 1.55; }
+.rp-src b { color: #0f172a; }
+
+@media (max-width: 900px) {
+  .card-demand .demand-kpis, .rad-stats { gap: 6px; }
+  .card-demand .dk b, .rad-stats .rs b { font-size: 15px; }
+  .exp-btns { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .radius-ctrl { right: 8px; top: 72px; padding: 3px 4px; max-width: calc(100% - 62px); }
+  .radius-ctrl button { padding: 0 8px; font-size: 11.5px; height: 28px; }
+  .rad-opts button { padding: 0 7px; font-size: 11px; }
+  .rad-hint { right: 8px; top: 118px; font-size: 11px; }
+  .age-row { grid-template-columns: 52px minmax(0, 1fr) auto; }
+  .age-row .av { min-width: 62px; }
+  .report-toolbar { padding: 8px 10px; flex-wrap: wrap; }
+  .report-toolbar .rt-hint { display: none; }
+  .report-scroll { padding: 10px; }
+}
+
+@media print {
+  @page { size: A4 portrait; margin: 0; }
+  html, body { background: #fff !important; }
+  body > * { display: none !important; }
+  .report-modal { display: block !important; position: static !important; background: none !important; }
+  .report-toolbar { display: none !important; }
+  .report-scroll { display: block !important; overflow: visible !important; padding: 0 !important; }
+  .report-page { width: 210mm !important; height: 297mm !important; min-height: 0 !important; margin: 0 !important; padding: 11mm 12mm !important; box-shadow: none !important; page-break-after: avoid; }
+}
+.rp-sum { margin-top: 7px; font-size: 10px; color: #334155; font-weight: 600; line-height: 1.55; background: #f8fafc; border: 1px solid #eef2f7; border-radius: 6px; padding: 6px 8px; }
+.rp-sum b { color: #1d4ed8; font-weight: 800; }
+.rp-use { margin-top: 9px; font-size: 9px; color: #475569; font-weight: 600; line-height: 1.55; background: #f8fafc; border: 1px solid #eef2f7; border-radius: 6px; padding: 7px 9px; }
+.rp-use b { color: #0f172a; font-weight: 800; margin-right: 4px; }
+
 </style>
 </head>
 <body>
@@ -349,7 +492,22 @@ a { color: #2563eb; }
     <div class="map-badge">
       <span class="pill"><span class="dot"></span>표시 <b id="mapBadgeCount">0</b>개</span>
       <span class="pill up hide" id="pillUpload"><span class="dia"></span>추가 레이어 <b id="pillUploadCount">0</b>개</span>
+      <span class="pill rad hide" id="pillRadius"><span class="dia"></span>반경 <b id="pillRadiusM">500</b>m</span>
     </div>
+
+    <div class="radius-ctrl" id="radiusCtrl" role="group" aria-label="반경 상권 찍기">
+      <button type="button" class="rad-toggle" id="btnRadius" aria-pressed="false">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/></svg>
+        <span>반경 찍기</span>
+      </button>
+      <div class="rad-opts" id="radOpts" role="group" aria-label="반경 거리">
+        <button type="button" data-m="300">300m</button>
+        <button type="button" data-m="500" class="on">500m</button>
+        <button type="button" data-m="1000">1km</button>
+      </div>
+      <button type="button" class="rad-off" id="btnRadiusOff">반경 해제</button>
+    </div>
+    <div class="rad-hint" id="radHint">지도를 눌러 분석할 지점을 찍으세요</div>
     <div class="map-loading" id="mapLoading">
       <div class="ld-box">
         <div class="spinner" aria-hidden="true"></div>
@@ -381,6 +539,19 @@ a { color: #2563eb; }
       </div>
     </section>
 
+    <section class="card card-demand" id="demandCard" aria-label="배후 수요">
+      <div class="card-head"><h2>배후 수요</h2><span class="sub" id="demandScope">—</span></div>
+      <div class="demand-kpis">
+        <div class="dk"><b id="popTotal">—</b><span>총인구</span></div>
+        <div class="dk"><b id="popSingle">—</b><span>1인가구 비율</span></div>
+        <div class="dk"><b id="popSat">—</b><span>인구 1만명당 점포</span></div>
+      </div>
+      <div class="demand-sub" id="popSingleN">—</div>
+      <div class="demand-sub" id="popSatN">—</div>
+      <div class="age-bars" id="ageBars"></div>
+      <div class="demand-note" id="demandNote">행정안전부 주민등록 인구 2026-11-30 기준</div>
+    </section>
+
     <section class="card" aria-label="상위 업종">
       <div class="card-head"><h2>상위 업종 TOP 5</h2><span class="sub">소분류 기준</span></div>
       <div class="bars" id="topCats"></div>
@@ -389,6 +560,36 @@ a { color: #2563eb; }
     <section class="card" aria-label="상위 행정동">
       <div class="card-head"><h2>상위 행정동 TOP 5</h2><span class="sub">점포 수 기준</span></div>
       <div class="bars" id="topDongs"></div>
+    </section>
+
+    <section class="card card-radius hide" id="radiusCard" aria-label="반경 상권 분석">
+      <div class="card-head"><h2>반경 상권 분석</h2><span class="sub" id="radSub">500m</span></div>
+      <div class="rad-stats">
+        <div class="rs"><b id="radFiltered">0</b><span>현재 업종 점포</span></div>
+        <div class="rs"><b id="radAll">0</b><span>전체 업종 점포</span></div>
+        <div class="rs"><b id="radFran">—</b><span>프랜차이즈 추정</span></div>
+      </div>
+      <div class="rad-school" id="radSchoolLine">—</div>
+      <div class="rad-school-list" id="radSchoolList"></div>
+      <div class="rad-fran" id="radFranList"></div>
+      <div class="rad-top-title">반경 내 상위 업종 TOP 5</div>
+      <div class="bars" id="radTopCats"></div>
+      <button type="button" class="rad-clear" id="btnRadiusOff2">반경 해제</button>
+    </section>
+
+    <section class="card card-export" aria-label="결과 저장">
+      <div class="card-head"><h2>결과 저장</h2><span class="sub">엑셀 · 리포트</span></div>
+      <div class="exp-btns">
+        <button type="button" id="btnXlsx" class="exp-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h6"/></svg>
+          <span>경쟁 점포 엑셀<small>.xlsx</small></span>
+        </button>
+        <button type="button" id="btnReport" class="exp-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M6 16h12v5H6z"/></svg>
+          <span>분석 리포트<small>A4 1장</small></span>
+        </button>
+      </div>
+      <div class="exp-note" id="expNote">현재 조건 0개소 · 엑셀은 이 브라우저에서 만들어 바로 저장합니다</div>
     </section>
 
     <section class="card card-upload" aria-label="추가 데이터 레이어">
@@ -440,6 +641,9 @@ a { color: #2563eb; }
         <tr><th>원본 파일</th><td id="infoOriginal">전국 16개 시·도 CSV 2,753,778행</td></tr>
         <tr><th>전국 점포</th><td id="infoTotal">2,753,778개소</td></tr>
         <tr><th>지역 구분</th><td id="infoRegions">16개 시·도 · 256개 시·군·구</td></tr>
+        <tr><th>배후 인구</th><td id="infoPop">행정안전부 주민등록 인구 2026-11-30</td></tr>
+        <tr><th>세대·1인가구</th><td id="infoHh">행정안전부 세대원수별 세대수 2026-11-30</td></tr>
+        <tr><th>학교 위치</th><td id="infoSchool">초·중·고 운영 학교 12,014개소</td></tr>
         <tr><th>좌표 정제</th><td id="infoClean">위도·경도 결측 0건, 대한민국 범위 이탈 이상치 0건 제거</td></tr>
         <tr><th>이용 조건</th><td id="infoLicense">이용허락범위 제한 없음 (무료)</td></tr>
         <tr><th>원본 주소</th><td><a id="infoUrl" href="https://www.data.go.kr/data/15083033/fileData.do" target="_blank" rel="noopener">https://www.data.go.kr/data/15083033/fileData.do</a></td></tr>
@@ -447,6 +651,18 @@ a { color: #2563eb; }
       </tbody>
     </table>
     <div class="modal-foot">지역을 고르면 그 시·군·구의 상권정보만 내려받아 그립니다. 추가로 올리는 CSV·XLSX 파일은 이 브라우저에서만 파싱되며 서버·외부로 전송되지 않습니다. 지도 타일을 불러오려면 인터넷 연결이 필요합니다.</div>
+  </div>
+</div>
+
+<div class="report-modal" id="reportModal" role="dialog" aria-modal="true" aria-label="상권 분석 리포트">
+  <div class="report-toolbar">
+    <span class="rt-title">상권 분석 리포트 · A4 1장</span>
+    <span class="rt-hint">인쇄 창에서 대상을 'PDF로 저장'으로 고르면 1장 PDF가 됩니다</span>
+    <button type="button" class="primary" id="btnReportPrint">인쇄 · PDF 저장</button>
+    <button type="button" id="btnReportClose">닫기</button>
+  </div>
+  <div class="report-scroll">
+    <div class="report-page" id="reportPage"></div>
   </div>
 </div>
 
@@ -480,6 +696,16 @@ a { color: #2563eb; }
   var qTokens = [];
   var currentIdx = [];
   var currentMode = 'cluster';
+
+  // v2: 배후 인구·학교 데이터
+  var POP = null;        // data/pop.json (행안부 주민등록 인구·세대 2026-11-30)
+  var SCHOOLS = null;    // data/schools.json rows [이름, 급, lat, lng, 시군구코드]
+  var SMETA = null;
+  var schoolLayer = null, schoolShown = false;
+  var radius = {
+    active: false, m: 500, center: null, circle: null, pin: null,
+    idx: [], all: [], schools: [], stats: null
+  };
 
   function $(id) { return document.getElementById(id); }
   function fmt(n) { return Number(n).toLocaleString('ko-KR'); }
@@ -746,6 +972,666 @@ a { color: #2563eb; }
     });
   }
 
+  // ═══════════════════════════════════════════════
+  // v2: 배후 수요 (행안전부 주민등록 인구·세대 2026-11-30)
+  // ═══════════════════════════════════════════════
+  var AGE_LABELS = ['0~19세', '20~39세', '40~59세', '60세 이상'];
+  var AGE_COLORS = ['#60a5fa', '#2563eb', '#7c3aed', '#f59e0b'];
+
+  function normDongJS(s) {
+    return String(s || '').replace(/\s+/g, '').replace(/제/g, '')
+      .replace(/·/g, '').replace(/\./g, '').replace(/-/g, '').replace(/ㆍ/g, '');
+  }
+
+  // 현재 선택 범위(행정동 또는 시·군·구)의 인구·세대
+  function demandScope() {
+    if (!POP || !REG) return null;
+    var s = POP.sgg[REG.code] || null;
+    if (state.dong >= 0) {
+      var dm = POP.dong[REG.code];
+      var d = dm && dm[DONG[state.dong]];
+      if (d) return { level: 'dong', label: REG.sgg + ' ' + DONG[state.dong], pop: d[0], single: d[1], hh: d[2], age: d[3] };
+      if (s) return { level: 'sgg', label: REG.sgg, pop: s[0], single: s[1], hh: s[2], age: s[3], fallback: true };
+      return null;
+    }
+    if (!s) return null;
+    return { level: 'sgg', label: REG.sgg, pop: s[0], single: s[1], hh: s[2], age: s[3] };
+  }
+
+  function renderAgeBars(age, total) {
+    var box = $('ageBars');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!age || !age.length) return;
+    var sum = 0;
+    for (var i = 0; i < age.length; i++) sum += age[i];
+    if (!sum) sum = total || 1;
+    var max = Math.max.apply(null, age) || 1;
+    for (var k = 0; k < age.length; k++) {
+      var v = age[k];
+      var row = document.createElement('div'); row.className = 'age-row';
+      var al = document.createElement('div'); al.className = 'al'; al.textContent = AGE_LABELS[k];
+      var at = document.createElement('div'); at.className = 'at';
+      var af = document.createElement('div'); af.className = 'af';
+      af.style.background = AGE_COLORS[k];
+      af.style.width = Math.max(2, Math.round(v / max * 100)) + '%';
+      at.appendChild(af);
+      var av = document.createElement('div'); av.className = 'av'; av.textContent = fmt(v);
+      var em = document.createElement('em'); em.textContent = (v / sum * 100).toFixed(0) + '%';
+      av.appendChild(em);
+      row.appendChild(al); row.appendChild(at); row.appendChild(av);
+      box.appendChild(row);
+    }
+  }
+
+  function renderDemand(idx) {
+    var scope = demandScope();
+    var note = $('demandNote');
+    if (!note) return;
+    if (!scope) {
+      $('demandScope').textContent = '—';
+      $('popTotal').textContent = '—';
+      $('popSingle').textContent = '—';
+      $('popSat').textContent = '—';
+      $('popSingleN').classList.remove('show');
+      $('popSatN').classList.remove('show');
+      $('ageBars').innerHTML = '';
+      note.textContent = POP ? '이 지역의 인구 자료가 없습니다' : '인구·세대 자료 불러오는 중…';
+      return;
+    }
+    var isDong = scope.level === 'dong' && !scope.fallback;
+    $('demandScope').textContent = scope.label;
+    $('popTotal').textContent = fmt(scope.pop);
+    var pct = scope.hh ? scope.single / scope.hh * 100 : 0;
+    $('popSingle').textContent = scope.hh ? (pct >= 10 ? pct.toFixed(1) : pct.toFixed(2)) + '%' : '—';
+    $('popSingleN').textContent = scope.hh ? '1인세대 ' + fmt(scope.single) + ' / 전체세대 ' + fmt(scope.hh) : '';
+    $('popSingleN').classList.toggle('show', !!scope.hh);
+    var sat = scope.pop ? idx.length / scope.pop * 10000 : 0;
+    $('popSat').textContent = scope.pop ? (sat >= 100 ? sat.toFixed(0) : sat.toFixed(1)) : '—';
+    $('popSatN').textContent = scope.pop ? '현재 조건 ' + fmt(idx.length) + '개소 ÷ 인구 ' + fmt(scope.pop) + '명 × 10,000' : '';
+    $('popSatN').classList.toggle('show', !!scope.pop);
+    $('expNote').textContent = '현재 조건 ' + fmt(idx.length) + '개소 · 엑셀은 이 브라우저에서 만들어 바로 저장합니다';
+    renderAgeBars(scope.age, scope.pop);
+    note.textContent = '행안전부 주민등록 인구·세대 2026-11-30 기준 · ' +
+      (isDong ? '행정동 단위' : (scope.fallback ? '선택 행정동 자료 없음 → 시·군·구 기준' : '시·군·구 단위'));
+  }
+
+  // ═══════════════════════════════════════════════
+  // v2: 반경 상권 찍기 (300m · 500m · 1km)
+  // ═══════════════════════════════════════════════
+  function distM(lat1, lon1, lat2, lon2) {
+    var dLat = (lat2 - lat1) * Math.PI / 180;
+    var dLon = (lon2 - lon1) * Math.PI / 180;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+  function mLabel(m) { return m >= 1000 ? (m / 1000) + 'km' : m + 'm'; }
+
+  function radiusPinIcon() {
+    return L.divIcon({ className: 'rad-pin', html: '<div class="pin"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
+  }
+  function schoolPinIcon(lvl) {
+    var t = lvl === 0 ? '초' : (lvl === 1 ? '중' : '고');
+    return L.divIcon({ className: 'school-pin', html: '<div class="sp">' + t + '</div>', iconSize: [12, 12], iconAnchor: [6, 6] });
+  }
+
+  function setRadiusActive(on) {
+    radius.active = !!on;
+    $('btnRadius').classList.toggle('on', radius.active);
+    $('btnRadius').setAttribute('aria-pressed', radius.active ? 'true' : 'false');
+    $('radiusCtrl').classList.toggle('on', radius.active);
+    var mc = document.querySelector('.map-card');
+    if (mc) mc.classList.toggle('radius-mode', radius.active);
+    $('radHint').classList.toggle('show', radius.active);
+    if (!radius.active) clearRadius();
+  }
+
+  function clearRadius() {
+    if (radius.circle) { map.removeLayer(radius.circle); radius.circle = null; }
+    if (radius.pin) { map.removeLayer(radius.pin); radius.pin = null; }
+    radius.center = null; radius.idx = []; radius.all = []; radius.schools = []; radius.stats = null;
+    clearSchoolPins();
+    $('radiusCard').classList.add('hide');
+    $('pillRadius').classList.add('hide');
+  }
+
+  function placeRadiusPoint(latlng) {
+    radius.center = { lat: latlng.lat, lng: latlng.lng };
+    if (radius.circle) map.removeLayer(radius.circle);
+    radius.circle = L.circle([latlng.lat, latlng.lng], {
+      radius: radius.m, color: '#1d4ed8', weight: 2.5, dashArray: '6 5',
+      fillColor: '#3b82f6', fillOpacity: 0.1, interactive: false
+    }).addTo(map);
+    if (radius.pin) map.removeLayer(radius.pin);
+    radius.pin = L.marker([latlng.lat, latlng.lng], { icon: radiusPinIcon(), interactive: false, keyboard: false }).addTo(map);
+    $('pillRadius').classList.remove('hide');
+    $('pillRadiusM').textContent = mLabel(radius.m);
+    $('radHint').classList.remove('show');
+    computeRadius();
+    if (radius.stats) {
+      var lc = levelCounts(radius.schools);
+      toast('반경 ' + mLabel(radius.m) + ' · 점포 ' + fmt(radius.stats.all) + '개 · 학교 ' +
+        (lc[0] + lc[1] + lc[2]) + '곳(초' + lc[0] + '·중' + lc[1] + '·고' + lc[2] + ')');
+    }
+  }
+
+  function setRadiusM(m) {
+    radius.m = m;
+    var btns = $('radOpts').querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('on', Number(btns[i].dataset.m) === m);
+    }
+    if (radius.center) {
+      if (radius.circle) radius.circle.setRadius(m);
+      $('pillRadiusM').textContent = mLabel(m);
+      computeRadius();
+    }
+  }
+
+  function passCat(i) {
+    if (state.dae >= 0 && rowDae[i] !== state.dae) return false;
+    if (state.jung >= 0 && rowJung[i] !== state.jung) return false;
+    if (state.so >= 0 && rowSo[i] !== state.so) return false;
+    if (qTokens.length && !passQ(i)) return false;
+    return true;
+  }
+
+  function computeRadius() {
+    radius.idx = []; radius.all = []; radius.schools = []; radius.stats = null;
+    if (!radius.center || !REG) { renderRadiusCard(); return; }
+    var c = radius.center, m = radius.m;
+    var dLat = m / 111320;
+    var dLon = m / (111320 * Math.max(0.2, Math.cos(c.lat * Math.PI / 180)));
+    var all = [], filt = [], dists = new Map();
+    for (var i = 0; i < N; i++) {
+      var r = ROWS[i];
+      if (Math.abs(r[6] - c.lat) > dLat || Math.abs(r[7] - c.lng) > dLon) continue;
+      var d = distM(c.lat, c.lng, r[6], r[7]);
+      if (d > m) continue;
+      all.push(i); dists.set(i, d);
+      if (passCat(i)) filt.push(i);
+    }
+    var sch = [];
+    if (SCHOOLS) {
+      for (var s = 0; s < SCHOOLS.length; s++) {
+        var sc = SCHOOLS[s];
+        if (Math.abs(sc[2] - c.lat) > dLat || Math.abs(sc[3] - c.lng) > dLon) continue;
+        var d2 = distM(c.lat, c.lng, sc[2], sc[3]);
+        if (d2 > m) continue;
+        sch.push({ name: sc[0], lvl: sc[1], lat: sc[2], lng: sc[3], dist: d2 });
+      }
+      sch.sort(function (a, b) { return a.dist - b.dist; });
+    }
+    var soCnt = new Map();
+    for (var k = 0; k < all.length; k++) {
+      var key = rowSo[all[k]];
+      soCnt.set(key, (soCnt.get(key) || 0) + 1);
+    }
+    var fs = franchiseStats(all);
+    radius.all = all; radius.idx = filt; radius.schools = sch; radius.dists = dists;
+    radius.stats = { center: c, m: m, all: all.length, filtered: filt.length, top: soCnt, fran: fs };
+    renderRadiusCard();
+  }
+
+  function levelCounts(list) {
+    var c = [0, 0, 0];
+    for (var i = 0; i < list.length; i++) if (c[list[i].lvl] >= 0) c[list[i].lvl]++;
+    return c;
+  }
+
+  function renderRadiusCard() {
+    var st = radius.stats;
+    var card = $('radiusCard');
+    if (!radius.active || !st) { card.classList.add('hide'); clearSchoolPins(); return; }
+    card.classList.remove('hide');
+    $('radSub').textContent = '반경 ' + mLabel(st.m);
+    $('radFiltered').textContent = fmt(st.filtered);
+    $('radAll').textContent = fmt(st.all);
+    var pct = st.all ? st.fran.count / st.all * 100 : 0;
+    $('radFran').textContent = st.all ? pct.toFixed(1) + '%' : '—';
+    // 학교
+    var lc = levelCounts(radius.schools);
+    var line = $('radSchoolLine');
+    line.innerHTML = '반경 내 학교 <span class="lv">초 ' + lc[0] + '</span><span class="lv">중 ' + lc[1] +
+      '</span><span class="lv">고 ' + lc[2] + '</span>';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = schoolShown ? '학교 핀 숨기기' : '학교 핀 표시';
+    btn.className = schoolShown ? 'on' : '';
+    btn.addEventListener('click', toggleSchoolPins);
+    line.appendChild(btn);
+    var names = radius.schools.slice(0, 8).map(function (s) { return s.name; });
+    $('radSchoolList').textContent = names.length ? names.join(' · ') +
+      (radius.schools.length > 8 ? ' 외 ' + fmt(radius.schools.length - 8) + '개' : '') : '반경 안에 초·중·고등학교가 없습니다';
+    // 프랜차이즈
+    var fl = $('radFranList');
+    if (!st.all) fl.textContent = '';
+    else if (!st.fran.count) fl.innerHTML = '주요 프랜차이즈 브랜드명과 일치하는 점포가 없습니다. <b>추정치</b> · 브랜드명 기반';
+    else {
+      fl.innerHTML = '추정 ' + fmt(st.fran.count) + '개소 (' + pct.toFixed(1) + '%) · ' +
+        st.fran.top.map(function (x) { return esc(x[0]) + ' ' + x[1]; }).join(' · ') +
+        '<br><span style="color:#94a3b8">주요 프랜차이즈 브랜드명 기반 추정치(상호명 검색)</span>';
+    }
+    renderTop(st.top, 'radTopCats', function (key) {
+      var j = SO[key][1];
+      return { label: SO[key][0], color: daeColor[JUNG[j][1]], title: DAE[JUNG[j][1]] + ' · ' + JUNG[j][0] + ' · ' + SO[key][0] };
+    });
+    if (schoolShown) drawSchoolPins(radius.schools);
+  }
+
+  function toggleSchoolPins() {
+    schoolShown = !schoolShown;
+    if (schoolShown) drawSchoolPins(radius.active && radius.stats ? radius.schools : regionSchools());
+    else clearSchoolPins();
+    renderRadiusCard();
+  }
+  function clearSchoolPins() {
+    if (schoolLayer && map && map.hasLayer(schoolLayer)) map.removeLayer(schoolLayer);
+    schoolLayer = null;
+  }
+  function drawSchoolPins(list) {
+    clearSchoolPins();
+    if (!map || !list || !list.length) return;
+    schoolLayer = L.layerGroup();
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      var mk = L.marker([s.lat, s.lng], { icon: schoolPinIcon(s.lvl), title: s.name });
+      mk.bindPopup('<div class="popup"><div class="popup-name">' + esc(s.name) + '</div>' +
+        '<div class="popup-row"><span class="k">구분</span><span class="v">' + ['초등학교', '중학교', '고등학교'][s.lvl] + '</span></div>' +
+        '<div class="popup-row"><span class="k">거리</span><span class="v">' + Math.round(s.dist || 0) + 'm</span></div></div>');
+      schoolLayer.addLayer(mk);
+    }
+    schoolLayer.addTo(map);
+  }
+
+  // 반경 안 점포 전체를 지도에 표시(일반 점 지도로 잠시 전환)
+  function regionSchools() {
+    var out = [];
+    if (!SCHOOLS || !REG) return out;
+    for (var i = 0; i < SCHOOLS.length; i++) {
+      if (SCHOOLS[i][4] === REG.code) out.push({ name: SCHOOLS[i][0], lvl: SCHOOLS[i][1], lat: SCHOOLS[i][2], lng: SCHOOLS[i][3], dist: 0 });
+    }
+    return out;
+  }
+
+  // // ── 프랜차이즈 추정(주요 브랜드명 기반) ──
+  // [표시명, 업종, 별칭(상호명에 들어가면 그 브랜드로 셈)]
+  var BRANDS = [
+    ['스타벅스', '카페', ['스타벅스']],
+    ['투썸플레이스', '카페', ['투썸플레이스', '투썸']],
+    ['메가커피', '카페', ['메가커피', '메가엠지씨']],
+    ['컴포즈커피', '카페', ['컴포즈커피', '컴포즈']],
+    ['빽다방', '카페', ['빽다방']],
+    ['이디야', '카페', ['이디야']],
+    ['할리스', '카페', ['할리스']],
+    ['커피빈', '카페', ['커피빈']],
+    ['폴바셋', '카페', ['폴바셋']],
+    ['엔제리너스', '카페', ['엔제리너스']],
+    ['탐앤탐스', '카페', ['탐앤탐스']],
+    ['파스쿠찌', '카페', ['파스쿠찌']],
+    ['더벤티', '카페', ['더벤티']],
+    ['매머드커피', '카페', ['매머드커피', '매머드익스프레스']],
+    ['카페베네', '카페', ['카페베네']],
+    ['커피에반하다', '카페', ['커피에반하다']],
+    ['텐퍼센트커피', '카페', ['텐퍼센트']],
+    ['CU', '편의점', ['씨유', 'CU']],
+    ['GS25', '편의점', ['GS25']],
+    ['세븐일레븐', '편의점', ['세븐일레븐']],
+    ['이마트24', '편의점', ['이마트24']],
+    ['미니스톱', '편의점', ['미니스톱']],
+    ['스토리웨이', '편의점', ['스토리웨이']],
+    ['맥도날드', '패스트푸드', ['맥도날드']],
+    ['롯데리아', '패스트푸드', ['롯데리아']],
+    ['버거킹', '패스트푸드', ['버거킹']],
+    ['KFC', '패스트푸드', ['KFC']],
+    ['맘스터치', '패스트푸드', ['맘스터치']],
+    ['서브웨이', '패스트푸드', ['서브웨이']],
+    ['노브랜드버거', '패스트푸드', ['노브랜드버거']],
+    ['한솥도시락', '패스트푸드', ['한솥']],
+    ['이삭토스트', '패스트푸드', ['이삭토스트']],
+    ['명랑핫도그', '패스트푸드', ['명랑핫도그']],
+    ['교촌치킨', '치킨', ['교촌']],
+    ['BBQ', '치킨', ['비비큐', 'BBQ']],
+    ['BHC', '치킨', ['BHC']],
+    ['굽네치킨', '치킨', ['굽네']],
+    ['네네치킨', '치킨', ['네네치킨']],
+    ['페리카나', '치킨', ['페리카나']],
+    ['처갓집양념치킨', '치킨', ['처갓집']],
+    ['멕시카나', '치킨', ['멕시카나']],
+    ['또래오래', '치킨', ['또래오래']],
+    ['푸라닭', '치킨', ['푸라닭']],
+    ['호식이두마리치킨', '치킨', ['호식이']],
+    ['지코바', '치킨', ['지코바']],
+    ['60계치킨', '치킨', ['60계']],
+    ['파리바게뜨', '베이커리', ['파리바게뜨', '파리바게트']],
+    ['뚜레쥬르', '베이커리', ['뚜레쥬르']],
+    ['던킨', '베이커리', ['던킨도너츠', '던킨']],
+    ['크리스피크림', '베이커리', ['크리스피크림']],
+    ['배스킨라빈스', '베이커리', ['배스킨라빈스', '베스킨라빈스']],
+    ['도미노피자', '피자', ['도미노피자', '도미노']],
+    ['피자헛', '피자', ['피자헛']],
+    ['미스터피자', '피자', ['미스터피자']],
+    ['파파존스', '피자', ['파파존스']],
+    ['반올림피자', '피자', ['반올림피자']],
+    ['올리브영', '화장품', ['올리브영']],
+    ['이니스프리', '화장품', ['이니스프리']],
+    ['더페이스샵', '화장품', ['더페이스샵']],
+    ['미샤', '화장품', ['미샤']],
+    ['아리따움', '화장품', ['아리따움']],
+    ['토니모리', '화장품', ['토니모리']],
+    ['스킨푸드', '화장품', ['스킨푸드']],
+    ['네이처리퍼블릭', '화장품', ['네이처리퍼블릭']],
+    ['GS칼텍스', '주유', ['GS칼텍스']],
+    ['SK에너지', '주유', ['SK에너지']],
+    ['S-OIL', '주유', ['S-OIL', '에쓰오일']],
+    ['HD현대오일뱅크', '주유', ['오일뱅크']],
+    ['크린토피아', '세탁', ['크린토피아']],
+    ['런드리고', '세탁', ['런드리고']],
+    ['세탁특공대', '세탁', ['세탁특공대']],
+    ['다비치안경', '안경', ['다비치']],
+    ['안경나라', '안경', ['안경나라']],
+    ['죠스떡볶이', '분식', ['죠스떡볶이']],
+    ['신전떡볶이', '분식', ['신전떡볶이']],
+    ['두끼떡볶이', '분식', ['두끼']],
+    ['감탄떡볶이', '분식', ['감탄떡볶이']],
+    ['김밥천국', '분식', ['김밥천국']],
+    ['김밥나라', '분식', ['김밥나라']],
+    ['나이키', '스포츠', ['나이키']],
+    ['아디다스', '스포츠', ['아디다스']],
+    ['데상트', '스포츠', ['데상트']],
+    ['노스페이스', '스포츠', ['노스페이스']]
+  ];
+  var BRAND_KEYS = [];
+  BRANDS.forEach(function (b) {
+    b[2].forEach(function (alias) {
+      BRAND_KEYS.push({ key: alias.toLowerCase().replace(/\s+/g, ''), name: b[0], cat: b[1] });
+    });
+  });
+  var ROWFRAN = null, ROWFRAN_N = -1;
+
+  function franchiseOf(name) {
+    var s = String(name || '').toLowerCase().replace(/\s+/g, '');
+    for (var i = 0; i < BRAND_KEYS.length; i++) {
+      if (s.indexOf(BRAND_KEYS[i].key) !== -1) return i;
+    }
+    return -1;
+  }
+  function ensureFranchise() {
+    if (ROWFRAN && ROWFRAN_N === N) return;
+    ROWFRAN = new Int16Array(N);
+    for (var i = 0; i < N; i++) ROWFRAN[i] = franchiseOf(ROWS[i][0]);
+    ROWFRAN_N = N;
+  }
+  function franchiseStats(idxList) {
+    ensureFranchise();
+    var count = 0, brands = new Map();
+    for (var k = 0; k < idxList.length; k++) {
+      var bi = ROWFRAN[idxList[k]];
+      if (bi >= 0) {
+        count++;
+        var nm = BRAND_KEYS[bi].name;
+        brands.set(nm, (brands.get(nm) || 0) + 1);
+      }
+    }
+    var top = [];
+    brands.forEach(function (v, k2) { top.push([k2, v]); });
+    top.sort(function (a, b) { return b[1] - a[1] || (a[0] < b[0] ? -1 : 1); });
+    return { count: count, brands: brands, top: top.slice(0, 5) };
+  }
+
+  // ═══════════════════════════════════════════════
+  // v2: 분석 스냅숏 (지표·엑셀·리포트 공통)
+  // ═══════════════════════════════════════════════
+  function conditionText() {
+    var parts = [];
+    if (state.dong >= 0) parts.push('행정동 ' + DONG[state.dong]);
+    if (state.so >= 0) parts.push(SO[state.so][0]);
+    else if (state.jung >= 0) parts.push(JUNG[state.jung][0]);
+    else if (state.dae >= 0) parts.push(DAE[state.dae]);
+    if (state.q) parts.push('검색 "' + state.q + '"');
+    if (radius.active && radius.stats) parts.push('반경 ' + mLabel(radius.m));
+    return parts.length ? parts.join(' · ') : '전체 업종';
+  }
+
+  function snapshot() {
+    var st = radius.active ? radius.stats : null;
+    var idx = st ? radius.idx : currentIdx;
+    var scope = demandScope();
+    var pct = scope && scope.hh ? scope.single / scope.hh * 100 : null;
+    var sat = scope && scope.pop ? idx.length / scope.pop * 10000 : null;
+    var top = new Map();
+    for (var k = 0; k < idx.length; k++) {
+      var key = rowSo[idx[k]];
+      top.set(key, (top.get(key) || 0) + 1);
+    }
+    var fran = st ? st.fran : franchiseStats(idx);
+    var schools = st ? radius.schools : regionSchools();
+    var dongSet = new Set();
+    var dongCnt = new Map();
+    for (var j = 0; j < idx.length; j++) {
+      dongSet.add(rowDong[idx[j]]);
+      dongCnt.set(rowDong[idx[j]], (dongCnt.get(rowDong[idx[j]]) || 0) + 1);
+    }
+    return {
+      idx: idx, count: idx.length, dongCount: dongSet.size, dongTop: dongCnt, baseCount: st ? st.all : idx.length,
+      scope: scope, singlePct: pct, sat: sat,
+      top: top, fran: fran, schools: schools,
+      isRadius: !!st, center: st ? st.center : null, radiusM: st ? st.m : 0
+    };
+  }
+
+  function fmtPct(v, d) { return v == null ? '—' : v.toFixed(d == null ? 1 : d) + '%'; }
+
+  function toast(msg) {
+    var t = $('toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.className = 'toast'; t.id = 'toast';
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._tm);
+    t._tm = setTimeout(function () { t.classList.remove('show'); }, 3200);
+  }
+
+  // ═══════════════════════════════════════════════
+  // v2: 경쟁 점포 엑셀(.xlsx) — SheetJS, 브라우저 로컬 생성
+  // ═══════════════════════════════════════════════
+  function fileStamp() {
+    var d = new Date();
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate());
+  }
+  function safeFile(s) { return String(s).replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, '').slice(0, 80); }
+
+  function exportXlsx() {
+    if (typeof XLSX === 'undefined') { toast('엑셀 모듈을 불러오지 못했습니다'); return; }
+    var snap = snapshot();
+    if (!snap.idx.length) { toast('내보낼 점포가 없습니다. 필터를 바꿔 보세요.'); return; }
+    var list = snap.idx.slice();
+    if (snap.isRadius && radius.dists) list.sort(function (a, b) { return radius.dists.get(a) - radius.dists.get(b); });
+
+    var note = $('expNote');
+    note.classList.add('busy');
+    note.textContent = fmt(list.length) + '건 엑셀 만드는 중…' + (list.length > 10000 ? ' (파일이 커서 몇 초 걸립니다)' : '');
+
+    setTimeout(function () {
+      try {
+        var aoa = [['상호명', '대분류', '중분류', '소분류', '시·도', '시·군·구', '행정동', '도로명주소', '거리(m)', '위도', '경도']];
+        for (var k = 0; k < list.length; k++) {
+          var i = list[k], r = ROWS[i], so = r[3], ju = SO[so][1], da = JUNG[ju][1];
+          aoa.push([
+            r[0], DAE[da], JUNG[ju][0], SO[so][0], REG.sido, REG.sgg, DONG[r[4]], ADDR[i],
+            snap.isRadius && radius.dists ? Math.round(radius.dists.get(i)) : '',
+            r[6], r[7]
+          ]);
+        }
+        var ws = XLSX.utils.aoa_to_sheet(aoa);
+        ws['!cols'] = [{ wch: 26 }, { wch: 9 }, { wch: 13 }, { wch: 15 }, { wch: 15 }, { wch: 12 }, { wch: 13 }, { wch: 42 }, { wch: 8 }, { wch: 11 }, { wch: 11 }];
+        var wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, '경쟁점포');
+
+        var s = [['상권 분석 요약', ''], ['']];
+        s.push(['지역', REG.sido + ' ' + REG.sgg + (state.dong >= 0 ? ' ' + DONG[state.dong] : '')]);
+        s.push(['조건', conditionText()]);
+        if (snap.isRadius) s.push(['반경 중심', snap.center.lat.toFixed(6) + ', ' + snap.center.lng.toFixed(6) + ' (반경 ' + mLabel(snap.radiusM) + ')']);
+        s.push(['점포 수', snap.count]);
+        if (snap.scope) {
+          s.push(['배후 인구(' + (snap.scope.level === 'dong' && !snap.scope.fallback ? '행정동' : '시·군·구') + ')', snap.scope.pop]);
+          s.push(['1인세대', snap.scope.single]);
+          s.push(['전체세대', snap.scope.hh]);
+          s.push(['1인가구 비율(%)', snap.singlePct == null ? '' : Number(snap.singlePct.toFixed(2))]);
+          s.push(['인구 1만명당 점포 수', snap.sat == null ? '' : Number(snap.sat.toFixed(2))]);
+        }
+        s.push(['프랜차이즈 추정 비중(%)', snap.baseCount ? Number((snap.fran.count / snap.baseCount * 100).toFixed(2)) : 0]);
+        s.push(['프랜차이즈 추정 점포 수', snap.fran.count + ' / ' + snap.baseCount]);
+        var lc = levelCounts(snap.schools);
+        s.push([snap.isRadius ? '반경 내 초·중·고' : '지역 내 초·중·고', '초 ' + lc[0] + ' · 중 ' + lc[1] + ' · 고 ' + lc[2]]);
+        s.push(['']);
+        s.push(['상가정보 기준일', '2026-09-30 (소상공인시장진흥공단 상가(상권)정보)']);
+        s.push(['인구·세대 기준일', '2026-11-30 (행정안전부 주민등록 인구·세대)']);
+        s.push(['학교 기준일', SMETA ? SMETA.basis : '']);
+        s.push(['출처', '공공데이터포털 data.go.kr (이용허락범위 제한 없음)']);
+        s.push(['작성', '노드포인트 상권 지도 (node-point.github.io/korea-market)']);
+        var ws2 = XLSX.utils.aoa_to_sheet(s);
+        ws2['!cols'] = [{ wch: 24 }, { wch: 60 }];
+        XLSX.utils.book_append_sheet(wb, ws2, '요약');
+
+        var catLabel = state.so >= 0 ? SO[state.so][0] : (state.jung >= 0 ? JUNG[state.jung][0] : (state.dae >= 0 ? DAE[state.dae] : '전체업종'));
+        var fname = '상권분석_' + safeFile(REG.sgg + (state.dong >= 0 ? '_' + DONG[state.dong] : '')) + '_' + safeFile(catLabel) +
+          (snap.isRadius ? '_반경' + mLabel(snap.radiusM) : '') + '_' + fileStamp() + '.xlsx';
+        XLSX.writeFile(wb, fname, { compression: true });
+        note.classList.remove('busy');
+        note.textContent = fmt(list.length) + '건을 ' + fname + ' 로 저장했습니다 · 현재 조건 ' + fmt(snap.count) + '개소';
+        toast(fmt(list.length) + '건 엑셀 저장 완료');
+      } catch (e) {
+        note.classList.remove('busy');
+        note.textContent = '엑셀을 만들지 못했습니다: ' + ((e && e.message) || '알 수 없는 오류');
+      }
+    }, 30);
+  }
+
+  // ═══════════════════════════════════════════════
+  // v2: A4 1장 분석 리포트
+  // ═══════════════════════════════════════════════
+  function ageRowsHtml(age, total) {
+    if (!age || !age.length) return '<div class="rp-note">연령별 인구 자료가 없습니다.</div>';
+    var sum = 0, i;
+    for (i = 0; i < age.length; i++) sum += age[i];
+    if (!sum) sum = total || 1;
+    var max = Math.max.apply(null, age) || 1;
+    var h = '';
+    for (i = 0; i < age.length; i++) {
+      h += '<div class="rp-arow"><span>' + AGE_LABELS[i] + '</span><div class="at"><div class="af" style="width:' +
+        Math.max(2, Math.round(age[i] / max * 100)) + '%;background:' + AGE_COLORS[i] + '"></div></div><b>' +
+        fmt(age[i]) + '<em>' + (age[i] / sum * 100).toFixed(0) + '%</em></b></div>';
+    }
+    return h;
+  }
+
+  function buildReportHtml(snap) {
+    var today = new Date();
+    var dateStr = today.getFullYear() + '년 ' + (today.getMonth() + 1) + '월 ' + today.getDate() + '일';
+    var soArr = [];
+    snap.top.forEach(function (v, k) { soArr.push([k, v]); });
+    soArr.sort(function (a, b) { return b[1] - a[1] || a[0] - b[0]; });
+    soArr = soArr.slice(0, 5);
+    var topMax = soArr.length ? soArr[0][1] : 1;
+    var topRows = '';
+    if (!soArr.length) topRows = '<tr><td colspan="3">표시할 점포가 없습니다</td></tr>';
+    for (var i = 0; i < soArr.length; i++) {
+      var si = soArr[i][0], jj = SO[si][1];
+      topRows += '<tr><td>' + (i + 1) + '</td><td>' + esc(SO[si][0]) + ' <span style="color:#64748b;font-weight:600">· ' +
+        esc(JUNG[jj][0]) + '</span></td><td class="n">' + fmt(soArr[i][1]) + ' <span style="color:#64748b;font-weight:600">(' +
+        (snap.count ? (soArr[i][1] / snap.count * 100).toFixed(0) : '0') + '%)</span></td></tr>';
+    }
+    var dongArr = [];
+    snap.dongTop.forEach(function (v, k) { dongArr.push([k, v]); });
+    dongArr.sort(function (a, b) { return b[1] - a[1] || a[0] - b[0]; });
+    dongArr = dongArr.slice(0, 5);
+    var dongRows = '';
+    for (var d = 0; d < dongArr.length; d++) {
+      dongRows += '<tr><td>' + (d + 1) + '</td><td>' + esc(DONG[dongArr[d][0]]) + '</td><td class="n">' + fmt(dongArr[d][1]) +
+        ' <span style="color:#64748b;font-weight:600">(' + (snap.count ? (dongArr[d][1] / snap.count * 100).toFixed(0) : '0') + '%)</span></td></tr>';
+    }
+    if (!dongRows) dongRows = '<tr><td colspan="3">표시할 점포가 없습니다</td></tr>';
+    var franPct = snap.baseCount ? snap.fran.count / snap.baseCount * 100 : 0;
+    var lc = levelCounts(snap.schools);
+    var schNames = snap.schools.slice(0, 16).map(function (s) { return s.name; });
+    var scope = snap.scope;
+    var scopeLabel = scope ? (scope.level === 'dong' && !scope.fallback ? '행정동 ' + DONG[state.dong] : REG.sgg + ' (시·군·구)') : '—';
+    var h = '';
+    h += '<div class="rp-head"><div><h1>상권 분석 리포트</h1><p>노드포인트 전국 상권 지도 · 상가정보 + 배후 인구 + 학교 위치 결합 분석</p></div>' +
+      '<div class="rp-meta">작성일 <b>' + dateStr + '</b><br>분석 범위 <b>' + esc(REG.sido + ' ' + REG.sgg) + '</b><br>' +
+      (snap.isRadius ? '반경 <b>' + mLabel(snap.radiusM) + '</b>' : '단위 <b>' + (state.dong >= 0 ? '행정동' : '시·군·구') + '</b>') + '</div></div>';
+    h += '<div class="rp-region"><span>' + esc(REG.sido + ' ' + REG.sgg) + '</span><span>' + esc(scopeLabel) + '</span><span>조건 ' + esc(conditionText()) + '</span>' +
+      (snap.isRadius ? '<span>중심 ' + snap.center.lat.toFixed(5) + ', ' + snap.center.lng.toFixed(5) + '</span>' : '') + '</div>';
+    h += '<div class="rp-sum">' + esc(scopeLabel) + ' 기준 현재 조건 점포는 <b>' + fmt(snap.count) + '개소</b>, ' +
+      (scope ? '배후 인구 <b>' + fmt(scope.pop) + '명</b>(1인가구 ' + fmtPct(snap.singlePct) + ')' : '배후 인구 자료 없음') +
+      ', 인구 1만명당 점포 <b>' + (snap.sat == null ? '—' : snap.sat.toFixed(1)) + '개소</b>입니다. ' +
+      (snap.schools.length ? '같은 범위에 초·중·고 <b>' + snap.schools.length + '곳</b>이 있습니다.' : '') + '</div>';
+    h += '<div class="rp-kpis">' +
+      '<div class="rp-kpi"><span>현재 조건 점포</span><b>' + fmt(snap.count) + ' <em>개소</em></b></div>' +
+      '<div class="rp-kpi"><span>배후 인구</span><b>' + (scope ? fmt(scope.pop) : '—') + ' <em>명</em></b></div>' +
+      '<div class="rp-kpi"><span>1인가구 비율</span><b>' + fmtPct(snap.singlePct) + '</b></div>' +
+      '<div class="rp-kpi"><span>인구 1만명당 점포</span><b>' + (snap.sat == null ? '—' : (snap.sat >= 100 ? snap.sat.toFixed(0) : snap.sat.toFixed(1))) + ' <em>개소</em></b></div>' +
+      '</div>' +
+      '<div class="rp-note" style="margin-top:4px">포화도(인구 1만명당 점포)는 ' + (scope ? (scope.level === 'dong' && !scope.fallback ? '행정동' : '시·군·구') + ' 주민등록 인구 ' + fmt(scope.pop) + '명' : '배후 인구') + '을 기준으로 계산했습니다.' + (snap.isRadius ? ' 반경 분석에서도 인구는 시·군·구 단위 값을 사용합니다.' : '') + '</div>';
+    h += '<div class="rp-cols">';
+    h += '<div class="rp-sec"><h4>연령대 분포 <em>' + (scope ? '인구 ' + fmt(scope.pop) + '명' : '') + '</em></h4>' +
+      ageRowsHtml(scope ? scope.age : null, scope ? scope.pop : 0) +
+      '<div class="rp-note">1인세대 ' + (scope ? fmt(scope.single) + ' / 전체세대 ' + fmt(scope.hh) : '—') +
+      (snap.singlePct != null ? ' · 1인가구 비율 ' + fmtPct(snap.singlePct) : '') + '</div></div>';
+    h += '<div class="rp-sec"><h4>상위 업종 TOP 5 <em>소분류 · 점포 수</em></h4><table class="rp-table"><thead><tr><th>#</th><th>업종</th><th class="n">점포</th></tr></thead><tbody>' +
+      topRows + '</tbody></table></div>';
+    h += '</div>';
+    h += '<div class="rp-cols">';
+    h += '<div class="rp-sec"><h4>프랜차이즈 추정 <em>주요 브랜드명 기반 추정치</em></h4>' +
+      '<div style="font-size:20px;font-weight:900;letter-spacing:-.02em">' + (snap.baseCount ? franPct.toFixed(1) + '%' : '—') +
+      ' <span style="font-size:9px;font-weight:700;color:#64748b">' + fmt(snap.fran.count) + ' / ' + fmt(snap.baseCount) + '개소' + (snap.isRadius ? ' (반경 내 전체 업종)' : '') + '</span></div>' +
+      '<div class="rp-note">' + (snap.fran.top.length ? '상위 브랜드: ' + snap.fran.top.map(function (x) { return esc(x[0]) + ' ' + x[1]; }).join(' · ') : '주요 브랜드명과 일치하는 점포 없음') +
+      '<br>상호명에 주요 프랜차이즈 브랜드명이 들어간 점포를 센 값으로, 실제 가맹 여부와 다를 수 있습니다.</div></div>';
+    h += '<div class="rp-sec"><h4>' + (snap.isRadius ? '반경 내 학교' : '지역 내 학교') + ' <em>초 ' + lc[0] + ' · 중 ' + lc[1] + ' · 고 ' + lc[2] + '</em></h4>' +
+      (schNames.length ? '<div class="rp-school-chips">' + schNames.map(function (n) { return '<span>' + esc(n) + '</span>'; }).join('') +
+        (snap.schools.length > schNames.length ? '<span>외 ' + fmt(snap.schools.length - schNames.length) + '개</span>' : '') + '</div>' :
+        '<div class="rp-note">해당 범위에 초·중·고등학교가 없습니다.</div>') + '</div>';
+    h += '</div>';
+    h += '<div class="rp-cols">';
+    h += '<div class="rp-sec"><h4>행정동별 점포 TOP 5 <em>현재 조건</em></h4><table class="rp-table"><thead><tr><th>#</th><th>행정동</th><th class="n">점포</th></tr></thead><tbody>' +
+      dongRows + '</tbody></table></div>';
+    h += '<div class="rp-sec"><h4>지표 읽는 법 <em>정의</em></h4><div class="rp-defs">' +
+      '<div><b>배후 인구</b> 선택 행정동(또는 시·군·구)의 주민등록 인구. 행정안전부 2026-11-30 기준.</div>' +
+      '<div><b>1인가구 비율</b> 1인세대 ÷ 전체세대수. 1인세대가 많을수록 소포장·배달·편의 업종 수요가 큽니다.</div>' +
+      '<div><b>인구 1만명당 점포</b> 현재 조건 점포 수 ÷ 배후 인구 × 10,000. 높을수록 해당 업종 포화도가 높습니다.</div>' +
+      '<div><b>프랜차이즈 추정</b> 상호명에 주요 프랜차이즈 브랜드명이 들어간 점포 비율(추정치).</div>' +
+      '</div></div>';
+    h += '</div>';
+    h += '<div class="rp-note">점포 수는 ' + esc(conditionText()) + ' 조건의 상가정보 점포입니다. 인구 1만명당 점포 수 = 현재 조건 점포 수 ÷ ' +
+      (scope ? (scope.level === 'dong' && !scope.fallback ? '행정동' : '시·군·구') + ' 인구 ' + fmt(scope.pop) + '명' : '배후 인구') + ' × 10,000.</div>';
+    h += '<div class="rp-use"><b>활용 안내</b> 이 리포트는 상가(상권)정보 · 주민등록 인구·세대 · 초중고 학교위치 공공데이터를 브라우저 안에서 결합해 자동 생성했습니다. ' +
+      '지도 화면에서 업종·행정동·반경을 바꾸면 같은 양식으로 다시 출력할 수 있습니다. 프랜차이즈 비중은 상호명에 브랜드명이 들어간 점포를 센 추정치이므로 실제 가맹 여부는 현장 확인이 필요합니다.</div>';
+    h += '<div class="rp-src"><b>출처</b> · 상가(상권)정보 2026-09-30 (소상공인시장진흥공단, data.go.kr/15083033) · 주민등록 인구·세대 2026-11-30 (행정안전부, data.go.kr/15097972·15097973·15097974) · ' +
+      '초중등학교위치 ' + (SMETA ? SMETA.basis : '') + ' (재단법인한국지방교육행정연구재단, data.go.kr/15099519) · 지도 © OpenStreetMap contributors<br>' +
+      '이용허락범위 제한 없음 · 가상·샘플 데이터 0건 · 개인정보 수집 없음 · 생성: node-point.github.io/korea-market</div>';
+    return h;
+  }
+
+  function openReport() {
+    if (!REG) { toast('지역을 먼저 불러와 주세요'); return; }
+    var snap = snapshot();
+    if (!snap.idx.length && !snap.scope) { toast('분석할 자료가 없습니다'); return; }
+    $('reportPage').innerHTML = buildReportHtml(snap);
+    $('reportModal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    $('reportPage').scrollTop = 0;
+  }
+  function closeReport() {
+    $('reportModal').classList.remove('open');
+    document.body.style.overflow = '';
+  }
+
   // ─────────────────────────────────────────────
   // 범례 칩
   // ─────────────────────────────────────────────
@@ -840,6 +1726,9 @@ a { color: #2563eb; }
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
     }).addTo(map);
     map.setView(KOREA_CENTER, 7);
+    map.on('click', function (e) {
+      if (radius.active) placeRadiusPoint(e.latlng);
+    });
 
     clusterLayer = L.markerClusterGroup({
       showCoverageOnHover: false,
@@ -847,7 +1736,17 @@ a { color: #2563eb; }
       disableClusteringAtZoom: 18,
       spiderfyOnMaxZoom: true,
       chunkedLoading: false,
+      zoomToBoundsOnClick: false,
       iconCreateFunction: clusterIcon
+    });
+    clusterLayer.on('clusterclick', function (e) {
+      if (radius.active) {
+        var ll = e.latlng;
+        if (e.originalEvent) { try { ll = map.mouseEventToLatLng(e.originalEvent); } catch (err) {} }
+        placeRadiusPoint(ll);
+        return;
+      }
+      if (e.layer && e.layer.zoomToBounds) e.layer.zoomToBounds({ padding: [20, 20] });
     });
     clusterLayer.addTo(map);
     heatLayer = null;
@@ -868,7 +1767,12 @@ a { color: #2563eb; }
     }
   }
   function makeClickHandler(idx) {
-    return function () {
+    return function (e) {
+      // 반경 찍기 모드에서는 점포를 눌러도 그 자리에 반경을 찍는다
+      if (radius.active) {
+        placeRadiusPoint((e && e.latlng) || this.getLatLng());
+        return;
+      }
       this.bindPopup(popupForRow(idx), { maxWidth: 320, autoPanPaddingTopLeft: [12, 46], autoPanPaddingBottomRight: [12, 36] }).openPopup();
     };
   }
@@ -960,6 +1864,8 @@ a { color: #2563eb; }
     currentIdx = idx;
     syncSelects();
     updateDashboard(idx);
+    renderDemand(idx);
+    if (radius.active && radius.center) computeRadius();
     syncLegend();
     if (map) updateMap(idx);
     if (map) {
@@ -1032,6 +1938,7 @@ a { color: #2563eb; }
     // 지도 레이어 재구성
     clusterLayer.clearLayers();
     if (heatLayer) { if (map.hasLayer(heatLayer)) map.removeLayer(heatLayer); heatLayer = null; }
+    clearRadius();
     allMarkers = null;
     buildMarkers();
     buildLegend();
@@ -1414,6 +2321,24 @@ a { color: #2563eb; }
     $('btnCluster').addEventListener('click', function () { setMode('cluster'); });
     $('btnHeat').addEventListener('click', function () { setMode('heat'); });
 
+    // v2: 반경 찍기
+    $('btnRadius').addEventListener('click', function () {
+      setRadiusActive(!radius.active);
+    });
+    var radBtns = $('radOpts').querySelectorAll('button');
+    for (var rb = 0; rb < radBtns.length; rb++) {
+      radBtns[rb].addEventListener('click', function () { setRadiusM(Number(this.dataset.m)); });
+    }
+    $('btnRadiusOff').addEventListener('click', function () { setRadiusActive(false); });
+    $('btnRadiusOff2').addEventListener('click', function () { setRadiusActive(false); });
+
+    // v2: 결과 저장
+    $('btnXlsx').addEventListener('click', exportXlsx);
+    $('btnReport').addEventListener('click', openReport);
+    $('btnReportPrint').addEventListener('click', function () { window.print(); });
+    $('btnReportClose').addEventListener('click', closeReport);
+    $('reportModal').addEventListener('click', function (e) { if (e.target === this) closeReport(); });
+
     // 업로드
     $('fileInput').addEventListener('change', function () { handleFile(this.files && this.files[0]); });
     var drop = $('drop');
@@ -1440,7 +2365,41 @@ a { color: #2563eb; }
     $('footInfo').addEventListener('click', openModal);
     $('infoClose').addEventListener('click', closeModal);
     modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && modal.classList.contains('open')) closeModal(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+      if (e.key === 'Escape' && $('reportModal').classList.contains('open')) closeReport();
+    });
+  }
+
+  // ─────────────────────────────────────────────
+  // v2: 보조 데이터(인구·학교) 로드
+  // ─────────────────────────────────────────────
+  function updateAuxText() {
+    if (POP) {
+      $('infoPop').textContent = '행정안전부 주민등록 인구·세대 2026-11-30 · 행정동 ' + fmt(POP.meta.dongMatched) +
+        '곳 매칭(상가정보 행정동명 기준 ' + POP.meta.dongCount + '곳)';
+      $('infoHh').textContent = '1인세대 ÷ 전체세대수(1인가구 비율) · 행정안전부 세대원수별 세대수 2026-11-30';
+    }
+    if (SMETA) {
+      $('infoSchool').textContent = '운영 중 초·중·고 ' + fmt(SMETA.count) + '개소 · ' + SMETA.basis + ' 기준 (' + SMETA.name + ')';
+    }
+    var fs = $('footSrc');
+    if (fs && REG && POP) {
+      fs.textContent = '데이터 출처: 소상공인시장진흥공단 상가(상권)정보 ' + IDX.meta.basisDate + ' · 행정안전부 주민등록 인구·세대 2026-11-30 · 초중등학교위치 ' +
+        (SMETA ? SMETA.basis : '') + ' · 지도 © OpenStreetMap contributors';
+    }
+  }
+
+  function loadAux() {
+    fetch('data/pop.json', { cache: 'force-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (p) { POP = p; updateAuxText(); renderDemand(currentIdx); })
+      .catch(function () { var n = $('demandNote'); if (n) n.textContent = '인구·세대 자료를 불러오지 못했습니다'; });
+    fetch('data/schools.json', { cache: 'force-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (s) { SCHOOLS = s.rows || []; SMETA = s.meta || null; updateAuxText();
+        if (radius.active && radius.center) computeRadius(); })
+      .catch(function () {});
   }
 
   // ─────────────────────────────────────────────
@@ -1456,8 +2415,9 @@ a { color: #2563eb; }
     initMap();
     bindEvents();
     // 검수·디버깅용 최소 핸들 (지도 객체만 노출, 개인정보 없음)
-    window.__KM = { map: map, state: state };
+    window.__KM = { map: map, state: state, radius: radius };
     showLoading('상권정보 목록 불러오는 중…', '전국 256개 시·군·구');
+    loadAux();
     fetch('data/index.json', { cache: 'force-cache' })
       .then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
