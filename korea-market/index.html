@@ -1125,7 +1125,10 @@ a { color: #2563eb; }
       if (rpx < target * 0.75) {
         if (map.stop) map.stop();
         map.fitBounds(b, { padding: [60, 60], maxZoom: 18, animate: false });
-        map.invalidateSize(false);
+        // 확대 직후 클러스터 아이콘이 이전 배율로 남지 않게 다시 계산
+        setTimeout(function () {
+          try { if (clusterLayer && clusterLayer.refreshClusters) clusterLayer.refreshClusters(); } catch (err) {}
+        }, 80);
       }
     } catch (err) {}
     if (radius.stats) {
