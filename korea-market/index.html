@@ -704,7 +704,7 @@ a { color: #2563eb; }
   var schoolLayer = null, schoolShown = false;
   var radius = {
     active: false, m: 500, center: null, circle: null, pin: null,
-    idx: [], all: [], schools: [], stats: null
+    idx: [], all: [], schools: [], stats: null, lastPlace: null
   };
 
   function $(id) { return document.getElementById(id); }
@@ -1097,6 +1097,11 @@ a { color: #2563eb; }
   }
 
   function placeRadiusPoint(latlng) {
+    // 같은 클릭이 클러스터·지도 이벤트로 두 번 들어오는 경우를 걸러낸다
+    var now = Date.now();
+    if (radius.lastPlace && now - radius.lastPlace.t < 350 &&
+        distM(radius.lastPlace.lat, radius.lastPlace.lng, latlng.lat, latlng.lng) < 40) return;
+    radius.lastPlace = { lat: latlng.lat, lng: latlng.lng, t: now };
     radius.center = { lat: latlng.lat, lng: latlng.lng };
     if (radius.circle) map.removeLayer(radius.circle);
     radius.circle = L.circle([latlng.lat, latlng.lng], {
@@ -1117,7 +1122,7 @@ a { color: #2563eb; }
       var rpx = Math.max(Math.abs(ne.x - sw.x), Math.abs(sw.y - ne.y)) / 2;
       var size = map.getSize();
       var target = Math.min(size.x, size.y) * 0.3;
-      if (rpx < target * 0.75) map.fitBounds(b, { padding: [60, 60], maxZoom: 18 });
+      if (rpx < target * 0.75) map.fitBounds(b, { padding: [60, 60], maxZoom: 18, animate: false });
     } catch (err) {}
     if (radius.stats) {
       var lc = levelCounts(radius.schools);
