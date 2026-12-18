@@ -244,6 +244,20 @@
       background: var(--badge-accent-bg);
       color: var(--badge-accent-text);
     }
+    /* 🚫 일시품절(주문 불가) 표시 — 재입고 시 이 블록과 해당 상품 카드의 품절 표시를 되돌린다 */
+    .badge-soldout {
+      background: #742a2a;
+      color: #fed7d7;
+    }
+    .price-val.is-soldout {
+      color: #fc8181;
+      font-size: 22px;
+    }
+    .btn-action.is-soldout {
+      background: #3a4557;
+      color: #cbd5e0;
+      box-shadow: none;
+    }
 
     .item-meta {
       display: flex;
@@ -657,12 +671,12 @@
         <a href="mandarin/" class="btn-action">🍊 제주 노지감귤 구경 &amp; 주문하기 ➔</a>
       </article>
 
-      <!-- Product: 대봉감 -->
-      <article class="product-item" data-category="fruit">
+      <!-- Product: 대봉감 (🚫 일시품절 2026-12-18 — 재입고 시 이 카드의 품절 표시를 되돌린다) -->
+      <article class="product-item" data-category="fruit" data-soldout="1">
         <div class="img-wrap">
           <img width="1000" height="1000" loading="lazy" decoding="async" src="persimmon/img/1.jpg" alt="제철 대봉감 실속 5kg · 10kg">
           <div class="img-badge-wrap">
-            <span class="tag-badge badge-accent">🍂 늦가을 제철</span>
+            <span class="tag-badge badge-soldout">🚫 일시품절</span>
             <span class="tag-badge badge-dark">5kg · 10kg 실속</span>
           </div>
         </div>
@@ -670,7 +684,7 @@
         <div class="item-meta">
           <span>국내산</span>
           <span>·</span>
-<span>전 옵션 무료배송</span>
+<span>🚫 공급 중단</span>
         </div>
 
         <h3 class="item-title">제철 대봉감 실속 5kg · 10kg</h3>
@@ -681,16 +695,16 @@
 
         <div class="price-row">
           <div class="price-main-line">
-            <span class="price-label">쿠폰 실구매가</span>
-            <span class="price-val">12,900원~</span>
+            <span class="price-label">판매 상태</span>
+            <span class="price-val is-soldout">일시품절</span>
           </div>
           <div class="price-sub-line">
             <span class="price-orig">정상가 25,900원</span>
-            <span class="price-ship">🚚 전 옵션 무료배송</span>
+            <span class="price-ship">🚫 주문 불가 · 재입고 준비 중</span>
           </div>
         </div>
 
-        <a href="persimmon/" class="btn-action">🍂 대봉감 구경 &amp; 주문하기 ➔</a>
+        <a href="persimmon/" class="btn-action is-soldout">🚫 대봉감 일시품절 · 재입고 준비 중 ➔</a>
       </article>
 
       <!-- Product 2: Gwamegi -->
@@ -874,12 +888,12 @@
         <a href="scallop/" class="btn-action">🐚 통영 홍가리비 구경 &amp; 주문하기 ➔</a>
       </article>
 
-      <!-- Product 5: Cucumber -->
-      <article class="product-item" data-category="veg" id="veg">
+      <!-- Product 5: Cucumber (🚫 일시품절 2026-12-18 — 재입고 시 이 카드의 품절 표시를 되돌린다) -->
+      <article class="product-item" data-category="veg" id="veg" data-soldout="1">
         <div class="img-wrap">
           <img width="1000" height="1000" loading="lazy" decoding="async" src="cucumber/img/1.jpg" alt="국내산 싱싱 백오이 다다기오이">
           <div class="img-badge-wrap">
-            <span class="tag-badge badge-accent">🥒 국내산 백오이</span>
+            <span class="tag-badge badge-soldout">🚫 일시품절</span>
             <span class="tag-badge badge-dark">1kg · 3kg · 5kg</span>
           </div>
         </div>
@@ -887,27 +901,27 @@
         <div class="item-meta">
           <span>원산지 국내산</span>
           <span>·</span>
-          <span>전 옵션 무료배송</span>
+          <span>🚫 공급 중단</span>
         </div>
 
         <h3 class="item-title">노드포인트 산지직송 백오이 다다기오이</h3>
 
         <p class="item-desc">
-          오이무침·오이소박이에 쓰는 국내산 백오이입니다. 1kg·3kg·5kg 세 가지 중량으로 준비했고 전 옵션 무료배송입니다.
+          오이무침·오이소박이에 쓰는 국내산 백오이입니다. 1kg·3kg·5kg 세 가지 중량으로 준비했던 상품으로, 현재는 공급이 중단되어 주문을 받지 않습니다.
         </p>
 
         <div class="price-row">
           <div class="price-main-line">
-            <span class="price-label">판매가</span>
-            <span class="price-val">14,900원~</span>
+            <span class="price-label">판매 상태</span>
+            <span class="price-val is-soldout">일시품절</span>
           </div>
           <div class="price-sub-line">
             <span class="price-orig">정상가 29,000원</span>
-            <span class="price-ship">🚚 전 옵션 무료배송</span>
+            <span class="price-ship">🚫 주문 불가 · 재입고 준비 중</span>
           </div>
         </div>
 
-        <a href="cucumber/" class="btn-action">🥒 백오이 구경 &amp; 주문하기 ➔</a>
+        <a href="cucumber/" class="btn-action is-soldout">🚫 백오이 일시품절 · 재입고 준비 중 ➔</a>
       </article>
 
       <!-- Product: 박달홍게 삶아 익힌 4kg -->

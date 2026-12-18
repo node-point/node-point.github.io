@@ -866,12 +866,63 @@
       .brand-eyebrow { letter-spacing: 1.5px; }
     }
     /* ===== 모바일 글씨·버튼 넘침 방지 끝 ===== */
+
+    /* ===== 일시품절(공급 중단) 표시 — 재입고 시 이 블록과 품절 관련 요소를 함께 되돌린다 ===== */
+    .soldout-banner {
+      background: #3b1c1c;
+      border: 1.5px solid #e53e3e;
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-bottom: 26px;
+    }
+    .soldout-banner-title {
+      font-size: 18px;
+      font-weight: 900;
+      color: #feb2b2;
+      margin-bottom: 6px;
+      letter-spacing: -0.3px;
+    }
+    .soldout-banner p {
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.65;
+      color: #f7d9d9;
+    }
+    .soldout-banner .soldout-cs { margin-top: 8px; color: #f6ad55; font-weight: 800; }
+    .opt-card.is-soldout { opacity: 0.7; }
+    .opt-soldout-tag {
+      color: #fc8181;
+      font-size: 13px;
+      font-weight: 900;
+      margin-left: 6px;
+      white-space: nowrap;
+    }
+    .opt-final-price-text.is-soldout { color: #a0aec0; }
+    .btn-direct-order:disabled {
+      background: #4a5568;
+      color: #e2e8f0;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+    .btn-direct-order:disabled:active { transform: none; opacity: 1; }
+    .btn-coupang-order.is-soldout {
+      background: #4a5568;
+      color: #e2e8f0;
+      box-shadow: none;
+      pointer-events: none;
+      cursor: not-allowed;
+    }
+    .dock-price-val.is-soldout { color: #fc8181; }
+    /* ===== 일시품절 표시 끝 ===== */
   </style>
 </head>
 <body>
 
+  <!-- 🚫 일시품절(공급 중단) 잠금 — 2026-12-18 대봉감 공급 중단(산지이음 목록에서 대봉감·둥시 전종 삭제)으로 주문 잠금.
+       재입고 시 이 커밋을 `git revert` 하면 삭제 없이 원상복구됩니다. -->
+
   <div class="top-brand-bar">
-    🍂 노드포인트 대봉감 직거래몰
+    🍂 노드포인트 대봉감 직거래몰 · 일시품절
   </div>
 
   <div class="container">
@@ -887,11 +938,20 @@
 
     <header class="brand-header">
       <div class="brand-title">🍂 <span>노드포인트</span></div>
-      <div class="brand-tag">국내산</div>
+      <div class="brand-tag">일시품절</div>
     </header>
 
+    <section class="soldout-banner" role="alert">
+      <div class="soldout-banner-title">🚫 일시품절 안내</div>
+      <p>
+        현재 공급이 중단되어 <strong>대봉감 주문을 받을 수 없습니다.</strong><br>
+        재입고가 확인되면 이 페이지에서 다시 안내드리겠습니다. 기다려 주셔서 감사합니다.
+      </p>
+      <p class="soldout-cs">📞 재입고 문의: 010-3448-9256 (문자 전용)</p>
+    </section>
+
     <section class="hero">
-      <span class="hero-eyebrow">🍂 늦가을 대봉감 · 실속(중소과) · 5kg·10kg</span>
+      <span class="hero-eyebrow">🍂 늦가을 대봉감 · 실속(중소과) · 🚫 일시품절</span>
       <h1 class="hero-headline">
         익혀서 먹는<br><em>늦가을 대봉감</em>
       </h1>
@@ -906,24 +966,25 @@
 
     <!-- Price Section -->
     <section class="price-box">
-      <div class="coupon-badge">🍂 1만 원 쿠폰 적용가</div>
+      <div class="coupon-badge">🚫 일시품절 · 재입고 준비 중</div>
       <div class="price-box-orig-line">
         <span class="orig-price-label">정상가</span>
         <span class="orig-price-val">25,900원</span>
       </div>
       <div class="price-box-sale-line">
-        <span class="sale-label">쿠팡 판매가</span>
+        <span class="sale-label">품절 전 쿠팡가</span>
         <span class="sale-val">22,900원부터</span>
       </div>
       <div class="price-box-final-line">
-        <span class="final-price-label">쿠폰 실구매가</span>
+        <span class="final-price-label">품절 전 쿠폰가</span>
         <div class="final-price-wrap">
           <strong class="final-price-val">12,900원</strong>
           <span class="final-price-unit">부터</span>
+          <span class="opt-soldout-tag">(품절)</span>
         </div>
       </div>
       <div class="price-notice" style="display:block;">🚚 전 옵션 <strong>무료배송</strong> · 제주/도서산간 배송 불가</div>
-      <div class="price-notice" style="display:block; margin-top:6px;">💳 쿠팡 화면에서도 1만 원 쿠폰(즉시 7,000 + 다운로드 3,000) 적용 시 <strong>같은 금액</strong>입니다. 다운로드 쿠폰은 쿠팡에서 [쿠폰 받기] 후 적용됩니다.</div>
+      <div class="price-notice" style="display:block; margin-top:6px;">🚫 현재 주문을 받지 않습니다. 재입고 시 판매가·옵션을 다시 안내드리겠습니다.</div>
     </section>
 
     <section>
@@ -955,28 +1016,28 @@
 
     <section>
       <h2 class="sec-title">옵션 및 가격 안내</h2>
-      <p class="opt-note">※ 원하시는 옵션은 ⚡ 바로구매 주문창 또는 쿠팡 결제 화면에서 선택해 주세요.</p>
-      <div class="opt-card">
+      <p class="opt-note">※ 현재 일시품절(공급 중단) 상태로 <strong style="color:#fc8181;">모든 옵션을 주문하실 수 없습니다.</strong> 재입고 시 다시 안내드리겠습니다.</p>
+      <div class="opt-card is-soldout">
         <div class="opt-card-row-top">
-          <div class="opt-title-text">1박스 5kg 실속(중소과)</div>
+          <div class="opt-title-text">1박스 5kg 실속(중소과) <span class="opt-soldout-tag">(품절)</span></div>
         </div>
         <div class="opt-card-row-bottom">
           <div class="opt-desc-text">5kg · 25~50과</div>
           <div class="opt-price-wrap">
             <span class="opt-orig-price-text">25,900원</span>
-            <span class="opt-final-price-text">12,900원</span>
+            <span class="opt-final-price-text is-soldout">품절</span>
           </div>
         </div>
       </div>
-      <div class="opt-card">
+      <div class="opt-card is-soldout">
         <div class="opt-card-row-top">
-          <div class="opt-title-text">1박스 10kg 실속(중소과)</div>
+          <div class="opt-title-text">1박스 10kg 실속(중소과) <span class="opt-soldout-tag">(품절)</span></div>
         </div>
         <div class="opt-card-row-bottom">
           <div class="opt-desc-text">10kg · 50~100과</div>
           <div class="opt-price-wrap">
             <span class="opt-orig-price-text">32,900원</span>
-            <span class="opt-final-price-text">19,900원</span>
+            <span class="opt-final-price-text is-soldout">품절</span>
           </div>
         </div>
       </div>
@@ -1022,8 +1083,8 @@
     <div class="form-group">
       <label for="order-opt-select">주문 옵션 선택</label>
       <select id="order-opt-select" class="form-input" onchange="applyOrderOption()">
-        <option value="12,900원" data-name="1박스 5kg 실속(중소과)" selected>1박스 5kg 실속(중소과) · 12,900원</option>
-        <option value="19,900원" data-name="1박스 10kg 실속(중소과)">1박스 10kg 실속(중소과) · 19,900원</option>
+        <option value="12,900원" data-name="1박스 5kg 실속(중소과)" selected disabled>1박스 5kg 실속(중소과) · 품절</option>
+        <option value="19,900원" data-name="1박스 10kg 실속(중소과)" disabled>1박스 10kg 실속(중소과) · 품절</option>
       </select>
     </div>
 
@@ -1035,7 +1096,7 @@
       <div class="modal-summary-divider"></div>
       <div class="modal-summary-row">
         <span class="modal-summary-label">결제 금액</span>
-        <span class="modal-summary-price" id="modal-opt-price">12,900원</span>
+        <span class="modal-summary-price" id="modal-opt-price">품절</span>
       </div>
     </div>
 
@@ -1104,19 +1165,19 @@
 
   <aside id="bottom-dock">
     <div class="dock-top-status">
-      <span class="dock-label" id="dock-label-text">옵션 2종 · 결제 시 선택</span>
+      <span class="dock-label" id="dock-label-text">🚫 일시품절 · 주문 불가</span>
       <div class="dock-price-wrap">
-        <span class="dock-price-val" id="dock-price-text">12,900원부터</span>
-        <span class="dock-ship-free">(무료배송)</span>
+        <span class="dock-price-val is-soldout" id="dock-price-text">판매 중지</span>
+        <span class="dock-ship-free">(재입고 준비 중)</span>
       </div>
     </div>
     <div class="dock-btn-row">
-      <button class="btn-direct-order" onclick="openOrderSheet()">
-        ⚡ 계좌직거래
+      <button class="btn-direct-order" type="button" disabled aria-disabled="true">
+        🚫 품절 · 주문 불가
       </button>
-      <a href="https://www.coupang.com/vp/products/9834969358" id="coupang-link" rel="noopener noreferrer" referrerpolicy="no-referrer" class="btn-coupang-order">
-        쿠팡 결제 ➔
-      </a>
+      <span class="btn-coupang-order is-soldout" aria-disabled="true">
+        쿠팡 품절
+      </span>
     </div>
   </aside>
 
@@ -1139,7 +1200,12 @@ function getSelectedOption() {
       document.getElementById('modal-opt-price').innerText = selected.price;
     }
 
+    var NP_SOLDOUT = true; /* 🚫 일시품절 잠금 — 재입고 시 false 로 바꾸면 주문창이 다시 열립니다 */
     function openOrderSheet() {
+      if (NP_SOLDOUT) {
+        alert('현재 일시품절(공급 중단) 상품입니다.\n재입고 후 주문하실 수 있습니다.');
+        return;
+      }
       document.getElementById('order-overlay').style.display = 'block';
       applyOrderOption();
       document.getElementById('order-sheet').style.display = 'block';
