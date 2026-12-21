@@ -1,0 +1,248 @@
+// ============================================================
+// SMASH ZERO — player controller & input (PC pointer-lock + touch)
+// ============================================================
+import * as THREE from 'three';
+import { PLAYER } from './config.js';
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+export class InputController {
+  constructor(ctx, canvas) {
+    this.ctx = ctx;
+    this.canvas = canvas;
+    this.camera = ctx.camera;
+    this.isTouch = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+    this.keys = new Set();
+    this.yaw = PLAYER.spawn.yaw;
+    this.pitch = PLAYER.spawn.pitch;
+    this.pos = new THREE.Vector3(PLAYER.spawn.x, 0, PLAYER.spawn.z);
+    this.vel = new THREE.Vector3();
+    this.vy = 0;
+    this.onGround = true;
+    this.jumpQueued = false;
+    this.moveAmount = 0;
+    this.lookAcc = { x: 0, y: 0 };
+    this.lastLook = { x: 0, y: 0 };
+    this.recoilPitch = 0;
+    this.recoilYaw = 0;
+    this.pointerLocked = false;
+    this.allowLock = !(new URLSearchParams(location.search).has('nolock'));
+    this.enabled = false;
+    this.sens = 0.0022;
+    this.joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 };
+    this.dragLook = { active: false, id: -1, lx: 0, ly: 0 };
+    this._bind();
+  }
+
+  _bind() {
+    const canvas = this.canvas;
+
+    // ---------- keyboard ----------
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (e.repeat) return;
+      this.keys.add(e.code);
+      const st = this.ctx.getState ? this.ctx.getState() : 'menu';
+      if (e.code === 'Space') { if (this.enabled) this.jumpQueued = true; }
+      else if (/^Digit[1-5]$/.test(e.code)) { if (this.enabled) this.ctx.selectWeapon(parseInt(e.code.slice(5), 10) - 1); }
+      else if (e.code === 'KeyR') { if (st === 'playing') this.ctx.resetRoom(); }
+      else if (e.code === 'KeyM') { this.ctx.toggleMute(); }
+    });
+    window.addEventListener('keyup', (e) => { this.keys.delete(e.code); });
+    window.addEventListener('blur', () => { this.keys.clear(); this.ctx.weapons && this.ctx.weapons.setTrigger(false); });
+
+    // ---------- mouse ----------
+    document.addEventListener('pointerlockchange', () => {
+      this.pointerLocked = document.pointerLockElement === canvas;
+      if (this.ctx.onPointerLockChange) this.ctx.onPointerLockChange(this.pointerLocked);
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      if (this.ctx.getState() !== 'playing') return;
+      if (this.isTouch) return;
+      if (!this.pointerLocked) { this.requestPointerLock(); return; }
+      this.pressFire(true);
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.pressFire(false);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!this.pointerLocked || !this.enabled) return;
+      const dx = e.movementX || 0, dy = e.movementY || 0;
+      this.yaw -= dx * this.sens;
+      this.pitch -= dy * this.sens;
+      this.pitch = clamp(this.pitch, -1.48, 1.48);
+      this.lookAcc.x += dx; this.lookAcc.y += dy;
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // ---------- pointer (touch look / joystick + desktop drag fallback) ----------
+    canvas.addEventListener('pointerdown', (e) => {
+      if (this.ctx.getState() !== 'playing') return;
+      if (e.pointerType === 'mouse') {
+        if (!this.pointerLocked && !this.isTouch) {
+          this.dragLook = { active: true, id: e.pointerId, lx: e.clientX, ly: e.clientY };
+        }
+        return;
+      }
+      // touch
+      const leftZone = e.clientX < window.innerWidth * 0.45;
+      if (leftZone && !this.joy.active) {
+        this.joy = { active: true, id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
+        this.ctx.ui.showJoystick(e.clientX, e.clientY);
+      } else if (!this.dragLook.active) {
+        this.dragLook = { active: true, id: e.pointerId, lx: e.clientX, ly: e.clientY };
+      }
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (this.dragLook.active && e.pointerId === this.dragLook.id) {
+        const dx = e.clientX - this.dragLook.lx, dy = e.clientY - this.dragLook.ly;
+        this.dragLook.lx = e.clientX; this.dragLook.ly = e.clientY;
+        const sens = e.pointerType === 'touch' ? 0.0044 : 0.003;
+        this.yaw -= dx * sens; this.pitch -= dy * sens;
+        this.pitch = clamp(this.pitch, -1.48, 1.48);
+        this.lookAcc.x += dx; this.lookAcc.y += dy;
+      }
+      if (this.joy.active && e.pointerId === this.joy.id) {
+        let dx = e.clientX - this.joy.ox, dy = e.clientY - this.joy.oy;
+        const R = 52, len = Math.hypot(dx, dy);
+        if (len > R) { dx = dx / len * R; dy = dy / len * R; }
+        this.joy.x = dx / R; this.joy.y = dy / R;
+        this.ctx.ui.moveJoystick(dx, dy);
+      }
+    });
+    const endPointer = (e) => {
+      if (this.dragLook.active && e.pointerId === this.dragLook.id) this.dragLook.active = false;
+      if (this.joy.active && e.pointerId === this.joy.id) {
+        this.joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 };
+        this.ctx.ui.hideJoystick();
+      }
+    };
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+  }
+
+  requestPointerLock() {
+    if (this.isTouch || !this.allowLock) return;
+    try {
+      const p = this.canvas.requestPointerLock && this.canvas.requestPointerLock();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* noop */ }
+  }
+  exitPointerLock() {
+    try { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); } catch (e) { /* noop */ }
+  }
+
+  pressFire(down) {
+    if (this.ctx.weapons) this.ctx.weapons.setTrigger(down);
+  }
+  jump() {
+    if (this.enabled) this.jumpQueued = true;
+  }
+  addKick(pitch, yaw = 0) {
+    this.recoilPitch += pitch;
+    this.recoilYaw += yaw;
+  }
+  addLookDelta(dx, dy) { // for tests / programmatic aim (radians)
+    this.yaw += dx; this.pitch = clamp(this.pitch + dy, -1.48, 1.48);
+  }
+  getVelocity() { return this.vel; }
+
+  resetToSpawn() {
+    this.pos.set(PLAYER.spawn.x, 0, PLAYER.spawn.z);
+    this.vel.set(0, 0, 0); this.vy = 0; this.onGround = true;
+    this.yaw = PLAYER.spawn.yaw; this.pitch = PLAYER.spawn.pitch;
+    this.recoilPitch = 0; this.recoilYaw = 0; this.moveAmount = 0;
+    this.jumpQueued = false;
+  }
+  setEnabled(v) {
+    this.enabled = v;
+    if (!v) {
+      this.keys.clear();
+      this.joy.active = false; this.dragLook.active = false;
+      this.ctx.ui && this.ctx.ui.hideJoystick();
+      if (this.ctx.weapons) this.ctx.weapons.setTrigger(false);
+    }
+  }
+
+  update(dt) {
+    if (!this.enabled) {
+      this.lastLook.x = 0; this.lastLook.y = 0;
+      return;
+    }
+    const ctx = this.ctx;
+
+    // ---- movement input ----
+    let f = 0, s = 0;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) f += 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) f -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) s += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) s -= 1;
+    if (this.joy.active) { s += this.joy.x; f += -this.joy.y; }
+    const mag = Math.hypot(f, s);
+    if (mag > 1) { f /= mag; s /= mag; }
+
+    const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
+    const tvx = (-sinY * f + cosY * s) * PLAYER.speed;
+    const tvz = (-cosY * f - sinY * s) * PLAYER.speed;
+    const acc = Math.min(1, dt * (this.onGround ? 14 : 4.5));
+    this.vel.x += (tvx - this.vel.x) * acc;
+    this.vel.z += (tvz - this.vel.z) * acc;
+    this.moveAmount = Math.min(1, Math.hypot(this.vel.x, this.vel.z) / PLAYER.speed);
+    this.pos.x += this.vel.x * dt;
+    this.pos.z += this.vel.z * dt;
+
+    // room bounds
+    const b = PLAYER.bounds;
+    this.pos.x = clamp(this.pos.x, b.minX, b.maxX);
+    this.pos.z = clamp(this.pos.z, b.minZ, b.maxZ);
+
+    // circle vs AABB obstacles
+    const r = PLAYER.radius;
+    const feetY = this.pos.y, headY = this.pos.y + PLAYER.eye;
+    const obs = ctx.obstacles || [];
+    for (let k = 0; k < obs.length; k++) {
+      const ob = obs[k];
+      if (ob.top <= feetY + 0.06 || (ob.bottom || 0) >= headY) continue;
+      const cx = clamp(this.pos.x, ob.minX, ob.maxX), cz = clamp(this.pos.z, ob.minZ, ob.maxZ);
+      const dx = this.pos.x - cx, dz = this.pos.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < r * r) {
+        if (d2 > 1e-8) {
+          const d = Math.sqrt(d2), push = r - d;
+          this.pos.x += dx / d * push; this.pos.z += dz / d * push;
+        } else {
+          const l = this.pos.x - ob.minX, rr = ob.maxX - this.pos.x, t = this.pos.z - ob.minZ, bb = ob.maxZ - this.pos.z;
+          const m = Math.min(l, rr, t, bb);
+          if (m === l) this.pos.x = ob.minX - r; else if (m === rr) this.pos.x = ob.maxX + r;
+          else if (m === t) this.pos.z = ob.minZ - r; else this.pos.z = ob.maxZ + r;
+        }
+      }
+    }
+
+    // jump & gravity
+    if (this.jumpQueued) {
+      if (this.onGround) { this.vy = PLAYER.jumpV; this.onGround = false; }
+      this.jumpQueued = false;
+    }
+    if (!this.onGround) {
+      this.vy -= PLAYER.gravity * dt;
+      this.pos.y += this.vy * dt;
+      if (this.pos.y <= 0) { this.pos.y = 0; this.vy = 0; this.onGround = true; }
+    }
+
+    // recoil spring recovery
+    this.recoilPitch += (0 - this.recoilPitch) * Math.min(1, dt * 10);
+    this.recoilYaw += (0 - this.recoilYaw) * Math.min(1, dt * 10);
+
+    // apply to camera
+    this.camera.position.set(this.pos.x, PLAYER.eye + this.pos.y, this.pos.z);
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.set(this.pitch + this.recoilPitch, this.yaw + this.recoilYaw, 0);
+
+    // expose look delta for viewmodel sway
+    this.lastLook.x = this.lookAcc.x; this.lastLook.y = this.lookAcc.y;
+    this.lookAcc.x = 0; this.lookAcc.y = 0;
+  }
+}

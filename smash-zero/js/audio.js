@@ -1,0 +1,341 @@
+// ============================================================
+// SMASH ZERO — Web Audio: synthesized SFX + HRTF 3D spatialization
+// ============================================================
+import * as THREE from 'three';
+
+const _v1 = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const TAU = Math.PI * 2;
+const rnd = (a = 1, b = 0) => b + Math.random() * (a - b);
+
+export class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.muted = false;
+    this.volume = 0.82;
+    this.buffers = {};
+    this._noiseState = 0;
+  }
+
+  init() {
+    if (this.ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : this.volume;
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -12; comp.knee.value = 24; comp.ratio.value = 7; comp.attack.value = 0.002; comp.release.value = 0.24;
+    this.master.connect(comp);
+    comp.connect(this.ctx.destination);
+    this._buildBuffers();
+  }
+
+  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); }
+
+  setMuted(m) {
+    this.muted = m;
+    if (this.master) this.master.gain.value = m ? 0 : this.volume;
+  }
+
+  setListener(camera) {
+    if (!this.ctx || !camera) return;
+    const l = this.ctx.listener;
+    camera.getWorldPosition(_v1);
+    camera.getWorldQuaternion(_q);
+    _v2.set(0, 0, -1).applyQuaternion(_q);
+    _v3.set(0, 1, 0).applyQuaternion(_q);
+    if (l.positionX) {
+      l.positionX.value = _v1.x; l.positionY.value = _v1.y; l.positionZ.value = _v1.z;
+      l.forwardX.value = _v2.x; l.forwardY.value = _v2.y; l.forwardZ.value = _v2.z;
+      l.upX.value = _v3.x; l.upY.value = _v3.y; l.upZ.value = _v3.z;
+    } else if (l.setPosition) {
+      l.setPosition(_v1.x, _v1.y, _v1.z);
+      l.setOrientation(_v2.x, _v2.y, _v2.z, _v3.x, _v3.y, _v3.z);
+    }
+  }
+
+  // ---- playback ----
+  play(name, pos = null, opts = {}) {
+    if (!this.ctx || this.muted) return;
+    const buf = this.buffers[name];
+    if (!buf) return;
+    const c = this.ctx;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = (opts.rate ?? 1) * rnd(1.04, 0.96);
+    const g = c.createGain();
+    g.gain.value = opts.gain ?? 1;
+    src.connect(g);
+    let out = g;
+    if (pos) {
+      const p = c.createPanner();
+      p.panningModel = 'HRTF';
+      p.distanceModel = 'inverse';
+      p.refDistance = opts.ref ?? 4.5;
+      p.maxDistance = opts.max ?? 90;
+      p.rolloffFactor = opts.rolloff ?? 1.15;
+      if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; }
+      else p.setPosition(pos.x, pos.y, pos.z);
+      g.connect(p);
+      out = p;
+    }
+    out.connect(this.master);
+    src.start();
+  }
+
+  // ---- buffer synthesis ----
+  _buf(seconds, fill, peakTarget = 0.9) {
+    const sr = this.ctx.sampleRate;
+    const len = Math.max(8, Math.floor(sr * seconds));
+    const buf = this.ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    fill(d, sr, len, seconds);
+    let peak = 0;
+    for (let i = 0; i < len; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
+    if (peak > 1e-5) { const k = peakTarget / peak; for (let i = 0; i < len; i++) d[i] *= k; }
+    return buf;
+  }
+
+  _partials(d, sr, len, list) {
+    for (const p of list) {
+      let ph = 0;
+      for (let i = Math.floor(p.t0 * sr); i < len; i++) {
+        const t = i / sr - p.t0;
+        const env = Math.exp(-t / p.tau) * Math.min(1, t * 400);
+        ph += TAU * p.f * (1 + 0.002 * Math.sin(t * 30)) / sr;
+        d[i] += Math.sin(ph) * env * p.amp;
+      }
+    }
+  }
+
+  _buildBuffers() {
+    const B = this.buffers;
+
+    // ---- explosion (big low boom + rumble + crackle) ----
+    B.explosion = this._buf(2.3, (d, sr, len) => {
+      let lp = 0, lp2 = 0, ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const n = Math.random() * 2 - 1;
+        const fc = 80 + 2200 * Math.exp(-t * 5.2);
+        const a = 1 - Math.exp(-TAU * fc / sr);
+        lp += a * (n - lp);
+        lp2 += (1 - Math.exp(-TAU * (60 + 400 * Math.exp(-t * 2)) / sr)) * (n - lp2);
+        const f = 34 + 62 * Math.exp(-t * 1.6);
+        ph += TAU * f / sr;
+        const sub = Math.sin(ph) * Math.exp(-t * 2.8);
+        let s = lp * Math.exp(-t * 1.9) * 1.5 + lp2 * Math.exp(-t * 1.2) * 2.2 + sub * 1.15;
+        s += n * Math.exp(-t * 55) * 1.3;
+        if (Math.random() < 0.006) s += (Math.random() * 2 - 1) * 0.7 * Math.exp(-t * 1.5);
+        d[i] = s * Math.min(1, t / 0.0015);
+      }
+    });
+
+    // ---- SMG shot ----
+    B.smgShot = this._buf(0.17, (d, sr, len) => {
+      let hp = 0, prev = 0, ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const n = Math.random() * 2 - 1;
+        hp = 0.72 * (hp + n - prev); prev = n;
+        const f = 68 + 170 * Math.exp(-t * 30);
+        ph += TAU * f / sr;
+        const s = hp * Math.exp(-t * 42) * 1.2 + Math.sin(ph) * Math.exp(-t * 30) * 0.95 + n * Math.exp(-t * 95) * 0.8;
+        d[i] = s * Math.min(1, t / 0.0008);
+      }
+    }, 0.85);
+
+    // ---- Shotgun blast ----
+    B.shotgunFire = this._buf(0.85, (d, sr, len) => {
+      let lp = 0, ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const n = Math.random() * 2 - 1;
+        const fc = 140 + 2600 * Math.exp(-t * 6.5);
+        lp += (1 - Math.exp(-TAU * fc / sr)) * (n - lp);
+        const f = 42 + 115 * Math.exp(-t * 11);
+        ph += TAU * f / sr;
+        let s = lp * Math.exp(-t * 6.2) * 1.5 + Math.sin(ph) * Math.exp(-t * 11) * 1.15 + n * Math.exp(-t * 70) * 1.2;
+        if (t > 0.028) { const tt = t - 0.028; s += (Math.random() * 2 - 1) * Math.exp(-tt * 10) * 0.7; }
+        d[i] = s * Math.min(1, t / 0.0012);
+      }
+    });
+
+    // ---- RPG launch ----
+    B.rpgLaunch = this._buf(0.95, (d, sr, len) => {
+      let lp = 0, ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const n = Math.random() * 2 - 1;
+        const fc = 220 + 2800 * Math.exp(-t * 4.2);
+        lp += (1 - Math.exp(-TAU * fc / sr)) * (n - lp);
+        const f = 40 + 95 * Math.exp(-t * 5.5);
+        ph += TAU * f / sr;
+        const env = t < 0.04 ? t / 0.04 : Math.exp(-(t - 0.04) * 3.8);
+        const s = lp * env * 1.5 + Math.sin(ph) * Math.exp(-t * 7) * 1.1 + n * Math.exp(-t * 60) * 1.1;
+        d[i] = s;
+      }
+    });
+
+    // ---- swing whoosh ----
+    B.whoosh = this._buf(0.34, (d, sr, len, dur) => {
+      let lo = 0, bp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr, k = t / dur;
+        const n = Math.random() * 2 - 1;
+        const fc = 220 + 1500 * Math.sin(Math.PI * k);
+        const f = 2 * Math.sin(Math.PI * Math.min(0.45, fc / sr));
+        const hi = n - lo - 0.35 * bp;
+        bp += f * hi; lo += f * bp;
+        const env = Math.pow(Math.sin(Math.PI * k), 1.6);
+        d[i] = bp * env;
+      }
+    }, 0.65);
+
+    // ---- hammer impact ----
+    B.hammerHit = this._buf(0.42, (d, sr, len) => {
+      let lp = 0, ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const n = Math.random() * 2 - 1;
+        lp += (1 - Math.exp(-TAU * 1200 / sr)) * (n - lp);
+        const f = 46 + 90 * Math.exp(-t * 16);
+        ph += TAU * f / sr;
+        const s = lp * Math.exp(-t * 34) * 1.2 + Math.sin(ph) * Math.exp(-t * 13) * 1.25 + n * Math.exp(-t * 110) * 1.1
+          + Math.sin(TAU * 610 * t) * Math.exp(-t * 28) * 0.22;
+        d[i] = s * Math.min(1, t / 0.001);
+      }
+    });
+
+    // ---- glass break ----
+    B.glassBreak = this._buf(0.8, (d, sr, len) => {
+      const partials = [];
+      for (let k = 0; k < 16; k++) partials.push({ f: rnd(6200, 1700), t0: rnd(0.16, 0), tau: rnd(0.2, 0.035), amp: rnd(1, 0.25) });
+      this._partials(d, sr, len, partials);
+      let hp = 0, prev = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        hp = 0.8 * (hp + n - prev); prev = n;
+        d[i] += hp * Math.exp(-t * 24) * 1.1 + n * Math.exp(-t * 6) * 0.12;
+      }
+    }, 0.82);
+
+    // ---- ceramic break ----
+    B.ceramicBreak = this._buf(0.65, (d, sr, len) => {
+      const partials = [];
+      for (let k = 0; k < 11; k++) partials.push({ f: rnd(2900, 520), t0: rnd(0.1, 0), tau: rnd(0.16, 0.03), amp: rnd(1, 0.3) });
+      this._partials(d, sr, len, partials);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        lp += (1 - Math.exp(-TAU * 2600 / sr)) * (n - lp);
+        d[i] += lp * Math.exp(-t * 26) * 1.15 + Math.sin(TAU * 85 * t) * Math.exp(-t * 20) * 0.4;
+      }
+    }, 0.82);
+
+    // ---- wood break ----
+    B.woodBreak = this._buf(0.52, (d, sr, len) => {
+      let lp = 0, ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        lp += (1 - Math.exp(-TAU * 850 / sr)) * (n - lp);
+        const f = 52 + 70 * Math.exp(-t * 18);
+        ph += TAU * f / sr;
+        let s = lp * Math.exp(-t * 20) * 1.2 + Math.sin(ph) * Math.exp(-t * 16) * 0.95;
+        for (const ti of [0, 0.05, 0.115, 0.19]) if (t > ti) s += (Math.random() * 2 - 1) * Math.exp(-(t - ti) * 95) * 0.7;
+        d[i] = s * Math.min(1, t / 0.0008);
+      }
+    }, 0.85);
+
+    // ---- brick break ----
+    B.brickBreak = this._buf(0.75, (d, sr, len) => {
+      let lp = 0, ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        lp += (1 - Math.exp(-TAU * 680 / sr)) * (n - lp);
+        const f = 36 + 58 * Math.exp(-t * 12);
+        ph += TAU * f / sr;
+        let s = lp * Math.exp(-t * 12) * 1.25 + Math.sin(ph) * Math.exp(-t * 9) * 0.95;
+        d[i] = s * Math.min(1, t / 0.001);
+      }
+      for (let k = 0; k < 8; k++) {
+        const t0 = rnd(0.42, 0.02), tau = rnd(70, 30);
+        let l2 = 0;
+        for (let i = Math.floor(t0 * sr); i < len; i++) {
+          const tt = i / sr - t0; const n = Math.random() * 2 - 1;
+          l2 += (1 - Math.exp(-TAU * 1500 / sr)) * (n - l2);
+          d[i] += l2 * Math.exp(-tt * tau) * 0.55;
+        }
+      }
+    }, 0.86);
+
+    // ---- metal break ----
+    B.metalBreak = this._buf(0.95, (d, sr, len) => {
+      const partials = [270, 455, 720, 1160, 1690, 2480].map((f, i) => ({ f: f * rnd(1.05, 0.95), t0: rnd(0.03, 0), tau: rnd(0.55, 0.2) - i * 0.03, amp: 0.75 - i * 0.08 }));
+      this._partials(d, sr, len, partials);
+      let lp = 0, ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        lp += (1 - Math.exp(-TAU * 1800 / sr)) * (n - lp);
+        const f = 40 + 60 * Math.exp(-t * 16);
+        ph += TAU * f / sr;
+        d[i] += lp * Math.exp(-t * 28) * 1.1 + Math.sin(ph) * Math.exp(-t * 14) * 0.7;
+      }
+    }, 0.84);
+
+    // ---- metal drum clang ----
+    B.drumHit = this._buf(0.6, (d, sr, len) => {
+      const partials = [108, 163, 218, 349, 512].map((f, i) => ({ f: f * rnd(1.03, 0.97), t0: 0, tau: 0.42 - i * 0.06, amp: 0.8 - i * 0.12 }));
+      this._partials(d, sr, len, partials);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        lp += (1 - Math.exp(-TAU * 2200 / sr)) * (n - lp);
+        d[i] += lp * Math.exp(-t * 38) * 1.1 + Math.sin(TAU * 72 * t) * Math.exp(-t * 20) * 0.8;
+      }
+    }, 0.85);
+
+    // ---- shotgun pump ----
+    B.pump = this._buf(0.42, (d, sr, len) => {
+      for (const [t0, amp] of [[0.0, 1.0], [0.2, 0.9]]) {
+        let hp = 0, prev = 0;
+        for (let i = Math.floor(t0 * sr); i < len; i++) {
+          const tt = i / sr - t0; const n = Math.random() * 2 - 1;
+          hp = 0.8 * (hp + n - prev); prev = n;
+          d[i] += hp * Math.exp(-tt * 120) * amp + Math.sin(TAU * 260 * tt) * Math.exp(-tt * 55) * 0.5 * amp;
+        }
+      }
+    }, 0.7);
+
+    // ---- grenade tick ----
+    B.tick = this._buf(0.06, (d, sr, len) => {
+      for (let i = 0; i < len; i++) { const t = i / sr; d[i] = Math.sin(TAU * 2500 * t) * Math.exp(-t * 110) + Math.sin(TAU * 3800 * t) * Math.exp(-t * 140) * 0.5; }
+    }, 0.6);
+
+    // ---- grenade bounce ----
+    B.bounce = this._buf(0.2, (d, sr, len) => {
+      this._partials(d, sr, len, [{ f: 1080, t0: 0, tau: 0.05, amp: 1 }, { f: 2310, t0: 0, tau: 0.035, amp: 0.6 }, { f: 3620, t0: 0, tau: 0.025, amp: 0.35 }]);
+    }, 0.55);
+
+    // ---- shell casing ping ----
+    B.casing = this._buf(0.17, (d, sr, len) => {
+      this._partials(d, sr, len, [{ f: 3600, t0: 0, tau: 0.04, amp: 1 }, { f: 5400, t0: 0, tau: 0.03, amp: 0.7 }, { f: 7100, t0: 0, tau: 0.02, amp: 0.4 }]);
+    }, 0.4);
+
+    // ---- generic thud (hammer hitting wall etc.) ----
+    B.thud = this._buf(0.3, (d, sr, len) => {
+      let lp = 0, ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        lp += (1 - Math.exp(-TAU * 480 / sr)) * (n - lp);
+        const f = 38 + 55 * Math.exp(-t * 18);
+        ph += TAU * f / sr;
+        d[i] = lp * Math.exp(-t * 30) * 1.1 + Math.sin(ph) * Math.exp(-t * 16) * 1.0;
+      }
+    }, 0.7);
+  }
+}
