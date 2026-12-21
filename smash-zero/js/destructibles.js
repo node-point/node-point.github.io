@@ -6,11 +6,13 @@ import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { DestructibleMesh, FractureOptions } from '@dgreenheck/three-pinata';
 import { OBJECT_TYPES, LAYOUT, TABLES, PLAYER } from './config.js';
-import { quatFromYaw } from './physics.js';
+import { quatFromYaw, CG } from './physics.js';
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
+const _eW = new THREE.Euler();
+const _qW = new THREE.Quaternion();
 const rnd = (a, b) => a + Math.random() * (b - a);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const BREAK_SOUND = { ceramic: 'ceramicBreak', glass: 'glassBreak', wood: 'woodBreak', brick: 'brickBreak', metal: 'metalBreak' };
@@ -210,18 +212,20 @@ export class DestructibleSystem {
     }
 
     const tvMesh = this._firstMesh(M.tv.scene);
-    jobs.push(['tv', tvMesh.geometry, tvMesh.material, this.innerMetal, 18]);
+    jobs.push(['tv', tvMesh.geometry, tvMesh.material, this.innerMetal, 24]);
 
     const drumMesh = this._firstMesh(M.drum.scene);
-    jobs.push(['drum', drumMesh.geometry, drumMesh.material, this.innerMetal, 16]);
+    jobs.push(['drum', drumMesh.geometry, drumMesh.material, this.innerMetal, 22]);
 
     const barrelMesh = this._firstMesh(M.barrel.scene);
-    jobs.push(['barrel', barrelMesh.geometry, barrelMesh.material, this.innerMetal, 14]);
+    jobs.push(['barrel', barrelMesh.geometry, barrelMesh.material, this.innerMetal, 20]);
 
-    jobs.push(['crate1', this.geoms.crate1, this.crateMat, this.innerWood, 16]);
-    jobs.push(['crate075', this.geoms.crate075, this.crateMat, this.innerWood, 12]);
-    jobs.push(['pillar_tall', this.geoms.pillar_tall, this.brickMat, this.innerBrick, 28]);
-    jobs.push(['pillar_short', this.geoms.pillar_short, this.brickMat, this.innerBrick, 14]);
+    // large solids are split into small chunks (≈30) so rubble stays low and does not prop up
+    // intact objects stacked above — they fall through/to the floor as they should
+    jobs.push(['crate1', this.geoms.crate1, this.crateMat, this.innerWood, 30]);
+    jobs.push(['crate075', this.geoms.crate075, this.crateMat, this.innerWood, 22]);
+    jobs.push(['pillar_tall', this.geoms.pillar_tall, this.brickMat, this.innerBrick, 38]);
+    jobs.push(['pillar_short', this.geoms.pillar_short, this.brickMat, this.innerBrick, 22]);
 
     let done = 0;
     for (const [key, geom, outer, inner, count] of jobs) {
@@ -311,9 +315,17 @@ export class DestructibleSystem {
     }
     root.add(visual);
 
-    // fixed physics body + collider
+    // dynamic physics body + collider — every destructible is under gravity
+    // (rests exactly on its support: floor / table top / crate top, and falls when that support breaks)
     const R = ctx.RAPIER, world = ctx.world;
-    const body = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(def.x, def.y, def.z).setRotation(quatFromYaw(rotY)));
+    const density = { ceramic: 420, glass: 320, wood: 240, brick: 520, metal: 380 }[typeDef.matType] || 300;
+    const body = world.createRigidBody(
+      R.RigidBodyDesc.dynamic()
+        .setTranslation(def.x, def.y, def.z)
+        .setRotation(quatFromYaw(rotY))
+        .setLinearDamping(0.12)
+        .setAngularDamping(0.85)
+    );
     let cd;
     let centerY = typeDef.height / 2;
     let height = typeDef.height;
@@ -330,7 +342,7 @@ export class DestructibleSystem {
       case 'pillar_short': cd = R.ColliderDesc.cuboid(0.45, 0.6, 0.45).setTranslation(0, 0.6, 0); break;
       default: cd = R.ColliderDesc.cylinder(0.2, 0.12).setTranslation(0, 0.2, 0);
     }
-    cd.setFriction(0.8).setRestitution(0.1);
+    cd.setDensity(density).setFriction(0.78).setRestitution(0.08).setCollisionGroups(CG.OBJECT);
     const collider = world.createCollider(cd, body);
     const info = { kind: 'object', ref: null };
     ctx.colliderMap.set(collider.handle, info);
@@ -350,8 +362,11 @@ export class DestructibleSystem {
       destroyed: false,
       wobble: 0,
       wobbleDir: new THREE.Vector3(),
-      density: { ceramic: 420, glass: 320, wood: 240, brick: 520, metal: 380 }[typeDef.matType] || 300,
+      prevVy: 0,
+      density,
     };
+    // face the visual at the physics rotation (root quaternion mirrors the body every frame)
+    root.quaternion.set(quat.x, quat.y, quat.z, quat.w);
     info.ref = obj;
     this.objs.push(obj);
     this.totalPoints += obj.points;
@@ -415,10 +430,26 @@ export class DestructibleSystem {
     return out.set(o.pos.x, cy, o.pos.z);
   }
 
+  // ---------- physics sync ----------
+  _syncFromBody(o) {
+    if (!o || !o.body) return;
+    const t = o.body.translation(), r = o.body.rotation();
+    o.pos.set(t.x, t.y, t.z);
+    o.quat.set(r.x, r.y, r.z, r.w);
+  }
+
+  _wakeAll() {
+    for (const o of this.objs) {
+      if (o.destroyed || !o.body) continue;
+      o.body.wakeUp();
+    }
+  }
+
   // ---------- damage & destruction ----------
   hit(o, dmg, point, dir, strength = 6, source = 'weapon') {
     if (!o || o.destroyed) return false;
     const ctx = this.ctx;
+    this._syncFromBody(o);
     o.hp -= dmg;
     if (o.hp <= 0) {
       if (o.explosive) {
@@ -431,9 +462,18 @@ export class DestructibleSystem {
       }
       return true;
     }
-    // non-lethal feedback
+    // non-lethal feedback — wake the body and nudge it with the hit impulse
     o.wobble = 0.22;
     o.wobbleDir.copy(dir);
+    if (o.body) {
+      o.body.wakeUp();
+      if (strength > 0) {
+        const m = o.body.mass();
+        const push = Math.min(2.4, strength * 0.1) * m;
+        o.body.applyImpulse({ x: dir.x * push, y: Math.max(0, dir.y) * push * 0.15, z: dir.z * push }, true);
+        o.body.applyTorqueImpulse({ x: dir.z * push * 0.05, y: rnd(-0.15, 0.15) * push * 0.04, z: -dir.x * push * 0.05 }, true);
+      }
+    }
     if (o.matType === 'metal') {
       ctx.audio.play('drumHit', point, { gain: 0.7 });
     } else {
@@ -447,6 +487,7 @@ export class DestructibleSystem {
   shatter(o, point, dir, strength = 6, explosive = false) {
     if (o.destroyed) return;
     const ctx = this.ctx;
+    this._syncFromBody(o);
     o.destroyed = true;
     const tpl = this.templates.get(o.fragKey);
     const center = this.centerWorld(o, new THREE.Vector3());
@@ -456,6 +497,8 @@ export class DestructibleSystem {
     if (o.body) { ctx.world.removeRigidBody(o.body); o.body = null; }
     if (o.handle !== null && o.handle !== undefined) { ctx.colliderMap.delete(o.handle); o.handle = null; }
     this._removeObstacle(o);
+    // wake every sleeping dynamic object so anything left unsupported (above / around) drops right away
+    this._wakeAll();
 
     if (tpl) {
       const R = ctx.RAPIER, world = ctx.world;
@@ -476,18 +519,20 @@ export class DestructibleSystem {
         const body = world.createRigidBody(bd);
         let cd = R.ColliderDesc.convexHull(fr.hull);
         if (!cd) cd = R.ColliderDesc.cuboid(fr.box.hx, fr.box.hy, fr.box.hz);
-        cd.setDensity(o.density).setFriction(0.78).setRestitution(0.12);
+        cd.setDensity(o.density).setFriction(0.5).setRestitution(0.14).setCollisionGroups(CG.DEBRIS);
         const col = world.createCollider(cd, body);
 
-        const out = _v2.copy(wp).sub(point);
-        if (out.lengthSq() < 1e-4) out.set(rnd(-1, 1), rnd(0.3, 1), rnd(-1, 1));
+        // burst radially outward from the broken object's centre (mostly sideways, little lift)
+        const out = _v2.copy(wp).sub(center);
+        out.y *= 0.35;
+        if (out.lengthSq() < 1e-4) out.set(rnd(-1, 1), 0, rnd(-1, 1));
         out.normalize();
         const massScale = Math.sqrt(Math.min(1.15, 0.17 / Math.max(0.06, fr.radius)));
-        const sp = (2.3 + Math.random() * 2.8 + strength * 0.45) * massScale * (explosive ? 1.45 : 1);
+        const sp = (1.8 + Math.random() * 1.8 + strength * 0.32) * massScale * (explosive ? 1.45 : 1);
         body.setLinvel({
-          x: out.x * sp + dir.x * strength * 0.5 * massScale + rnd(-0.5, 0.5),
-          y: Math.abs(out.y) * sp * 0.75 + 1.3 + Math.random() * 2.4 + Math.max(0, dir.y) * strength * 0.25,
-          z: out.z * sp + dir.z * strength * 0.5 * massScale + rnd(-0.5, 0.5),
+          x: out.x * sp + dir.x * strength * 0.35 * massScale + rnd(-0.4, 0.4),
+          y: Math.abs(out.y) * sp * 0.6 + 0.5 + Math.random() * 1.0 + Math.max(0, dir.y) * strength * 0.15,
+          z: out.z * sp + dir.z * strength * 0.35 * massScale + rnd(-0.4, 0.4),
         }, true);
         body.setAngvel({ x: rnd(-9, 9), y: rnd(-9, 9), z: rnd(-9, 9) }, true);
 
@@ -536,6 +581,8 @@ export class DestructibleSystem {
       _v3.y += 0.35; _v3.normalize();
       this.hit(o, dmg, pos, _v3, impulse * (0.35 + fall * 0.9), 'explosion');
     }
+    // wake everything else in the room as the shockwave passes (stacks shift and settle)
+    this._wakeAll();
     // debris impulse
     const rOut = radius * 1.3;
     for (const db of this.debris) {
@@ -571,15 +618,42 @@ export class DestructibleSystem {
         this.explodeAt(e.pos, e.opts);
       }
     }
-    // hit wobble
+    // dynamic objects: sync visuals from Rapier, wobble overlay, hard fall-impact damage
     for (const o of this.objs) {
-      if (o.destroyed || o.wobble <= 0) continue;
-      o.wobble -= dt;
-      const k = Math.max(0, o.wobble / 0.22);
-      const w = Math.sin(o.wobble * 58) * 0.05 * k;
-      o.root.rotation.x = w * o.wobbleDir.z;
-      o.root.rotation.z = -w * o.wobbleDir.x;
-      if (o.wobble <= 0) { o.root.rotation.x = 0; o.root.rotation.z = 0; }
+      if (o.destroyed || !o.body) continue;
+      const t = o.body.translation(), r = o.body.rotation();
+      o.pos.set(t.x, t.y, t.z);
+      o.quat.set(r.x, r.y, r.z, r.w);
+
+      // fall damage only on a genuinely hard drop (impact speed > 6.2 m/s: falling 2 m+)
+      const vy = o.body.linvel().y;
+      if (o.prevVy < -6.2 && vy > o.prevVy * 0.4) {
+        const dmg = (-o.prevVy - 5.0) * 6.5;
+        if (dmg > 2) {
+          _v1.set(t.x, t.y + o.centerY, t.z);
+          this.hit(o, dmg, _v1, _v2.set(0, 1, 0), 0, 'impact');
+          if (o.destroyed) { o.prevVy = 0; continue; }
+        }
+      }
+      o.prevVy = vy;
+
+      o.root.position.set(t.x, t.y, t.z);
+      o.root.quaternion.set(r.x, r.y, r.z, r.w);
+      if (o.wobble > 0) {
+        o.wobble -= dt;
+        const k = Math.max(0, o.wobble / 0.22);
+        const w = Math.sin(o.wobble * 58) * 0.05 * k;
+        _eW.set(w * o.wobbleDir.z, 0, -w * o.wobbleDir.x);
+        _qW.setFromEuler(_eW);
+        o.root.quaternion.multiply(_qW);
+        if (o.wobble <= 0) o.wobble = 0;
+      }
+      if (o.obstacle) {
+        const hw = o.halfW;
+        o.obstacle.minX = t.x - hw; o.obstacle.maxX = t.x + hw;
+        o.obstacle.minZ = t.z - hw; o.obstacle.maxZ = t.z + hw;
+        o.obstacle.bottom = t.y; o.obstacle.top = t.y + o.height;
+      }
     }
     // debris sync
     for (let i = this.debris.length - 1; i >= 0; i--) {

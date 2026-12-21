@@ -4,7 +4,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { WEAPONS } from './config.js';
-import { rayCast } from './physics.js';
+import { rayCast, CG } from './physics.js';
 
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
 const _v5 = new THREE.Vector3(), _v6 = new THREE.Vector3();
@@ -510,7 +510,7 @@ export class WeaponSystem {
       .setLinvel(vel.x, vel.y, vel.z)
       .setAngvel({ x: rnd(-7, 7), y: rnd(-7, 7), z: rnd(-7, 7) })
       .setLinearDamping(0.06).setAngularDamping(0.25).setCcdEnabled(true));
-    const col = ctx.world.createCollider(R.ColliderDesc.ball(0.058).setRestitution(0.42).setFriction(0.8).setDensity(950), body);
+    const col = ctx.world.createCollider(R.ColliderDesc.ball(0.058).setRestitution(0.42).setFriction(0.8).setDensity(950).setCollisionGroups(CG.PROJECTILE), body);
     ctx.colliderMap.set(col.handle, { kind: 'projectile', ref: null });
 
     const g = new THREE.Group();

@@ -402,7 +402,7 @@ window.__SMASH = {
     ctx.input.yaw = Math.atan2(-dx, -dz);
     ctx.input.pitch = Math.atan2(dy, Math.hypot(dx, dz));
   },
-  objects: () => ctx.destructibles.objs.map((o, i) => ({ i, type: o.type, destroyed: o.destroyed, x: o.pos.x, y: o.pos.y, z: o.pos.z, hp: o.hp })),
+  objects: () => ctx.destructibles.objs.map((o, i) => ({ i, type: o.type, destroyed: o.destroyed, x: o.pos.x, y: o.pos.y, z: o.pos.z, hp: o.hp, sleeping: o.body ? o.body.isSleeping() : null, vy: o.body ? o.body.linvel().y : 0, upY: 1 - 2 * (o.quat.x * o.quat.x + o.quat.z * o.quat.z) })),
   explodeAt: (x, y, z, opts) => ctx.destructibles.explodeAt(new THREE.Vector3(x, y, z), opts || {}),
   breakByIndex: (index, dmg = 9999) => {
     const o = ctx.destructibles.objs[index];
