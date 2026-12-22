@@ -337,5 +337,27 @@ export class AudioEngine {
         d[i] = lp * Math.exp(-t * 30) * 1.1 + Math.sin(ph) * Math.exp(-t * 16) * 1.0;
       }
     }, 0.7);
+
+    // ---- non-lethal dull knock (wood / brick hit, P2) ----
+    B.knock = this._buf(0.22, (d, sr, len) => {
+      let lp = 0, ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        lp += (1 - Math.exp(-TAU * 700 / sr)) * (n - lp);
+        const f = 70 + 90 * Math.exp(-t * 30);
+        ph += TAU * f / sr;
+        d[i] = lp * Math.exp(-t * 46) * 1.1 + Math.sin(ph) * Math.exp(-t * 28) * 0.95;
+      }
+    }, 0.62);
+
+    // ---- non-lethal clink (ceramic / glass tap, P2) ----
+    B.clink = this._buf(0.28, (d, sr, len) => {
+      const partials = [1620, 2450, 3380, 4720].map((f, i) => ({ f: f * rnd(1.04, 0.96), t0: 0, tau: 0.085 - i * 0.016, amp: 0.85 - i * 0.16 }));
+      this._partials(d, sr, len, partials);
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        d[i] += n * Math.exp(-t * 180) * 0.55;
+      }
+    }, 0.55);
   }
 }

@@ -1,5 +1,7 @@
 // ============================================================
 // SMASH ZERO — player controller & input (PC pointer-lock + touch)
+// P1-7: 터치 노트북/iPad+키보드 대응 — 실제 입력에 따라 런타임 전환 +
+//       PointerLock 실패/거부 시에도 드래그 시점·클릭 발사 폴백
 // ============================================================
 import * as THREE from 'three';
 import { PLAYER } from './config.js';
@@ -11,7 +13,12 @@ export class InputController {
     this.ctx = ctx;
     this.canvas = canvas;
     this.camera = ctx.camera;
-    this.isTouch = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+    // 기본값은 coarse 포인터/무호버 터치 기기만 모바일. (터치 노트북은 데스크톱 기본)
+    const mq = window.matchMedia ? window.matchMedia.bind(window) : null;
+    const coarse = !!(mq && mq('(pointer: coarse)').matches);
+    const noHover = !!(mq && mq('(hover: none)').matches);
+    this.inputMode = (coarse || (noHover && (navigator.maxTouchPoints || 0) > 0)) ? 'touch' : 'mouse';
+    this.isTouch = this.inputMode === 'touch';
     this.keys = new Set();
     this.yaw = PLAYER.spawn.yaw;
     this.pitch = PLAYER.spawn.pitch;
@@ -26,6 +33,7 @@ export class InputController {
     this.recoilPitch = 0;
     this.recoilYaw = 0;
     this.pointerLocked = false;
+    this.lockFallback = false;
     this.allowLock = !(new URLSearchParams(location.search).has('nolock'));
     this.enabled = false;
     this.sens = 0.0022;
@@ -34,58 +42,108 @@ export class InputController {
     this._bind();
   }
 
+  // 실제 입력 종류에 따라 모드 전환 (터치 노트북 ↔ 화면 터치)
+  setInputMode(mode) {
+    if (mode !== 'touch' && mode !== 'mouse') return;
+    if (this.inputMode === mode) return;
+    this.inputMode = mode;
+    this.isTouch = mode === 'touch';
+    this.keys.clear();
+    this.joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 };
+    this.dragLook.active = false;
+    this.lockFallback = false;
+    if (this.ctx.weapons) this.ctx.weapons.setTrigger(false);
+    if (this.ctx.ui) {
+      this.ctx.ui.hideJoystick();
+      this.ctx.ui.setTouchUI(this.isTouch);
+    }
+    if (this.isTouch) this.exitPointerLock();
+    console.log('[SMASH] input mode ->', mode);
+  }
+
+  _applyLook(dx, dy, sens) {
+    this.yaw -= dx * sens;
+    this.pitch -= dy * sens;
+    this.pitch = clamp(this.pitch, -1.48, 1.48);
+    this.lookAcc.x += dx; this.lookAcc.y += dy;
+  }
+
   _bind() {
     const canvas = this.canvas;
+    const stNow = () => (this.ctx.getState ? this.ctx.getState() : 'menu');
+
+    // ---- 입력 타입 감지 (캡처 단계): 터치 vs 마우스 ----
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        if (this.inputMode !== 'touch') this.setInputMode('touch');
+      } else if (e.pointerType === 'mouse' || e.pointerType === undefined) {
+        if (this.inputMode !== 'mouse') this.setInputMode('mouse');
+      }
+    }, true);
+    window.addEventListener('touchstart', () => {
+      if (this.inputMode !== 'touch') this.setInputMode('touch');
+    }, { capture: true, passive: true });
 
     // ---------- keyboard ----------
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (e.repeat) return;
+      // 키보드 입력이 들어오면 데스크톱(마우스) 모드로 (iPad+키보드·터치 노트북)
+      if (this.inputMode === 'touch' && /^(Key[WASD]|Space|Digit[1-5]|Key[RM])$/.test(e.code)) this.setInputMode('mouse');
       this.keys.add(e.code);
-      const st = this.ctx.getState ? this.ctx.getState() : 'menu';
+      const st = stNow();
       if (e.code === 'Space') { if (this.enabled) this.jumpQueued = true; }
       else if (/^Digit[1-5]$/.test(e.code)) { if (this.enabled) this.ctx.selectWeapon(parseInt(e.code.slice(5), 10) - 1); }
       else if (e.code === 'KeyR') { if (st === 'playing') this.ctx.resetRoom(); }
       else if (e.code === 'KeyM') { this.ctx.toggleMute(); }
     });
     window.addEventListener('keyup', (e) => { this.keys.delete(e.code); });
-    window.addEventListener('blur', () => { this.keys.clear(); this.ctx.weapons && this.ctx.weapons.setTrigger(false); });
+    window.addEventListener('blur', () => { this.keys.clear(); if (this.ctx.weapons) this.ctx.weapons.setTrigger(false); });
 
-    // ---------- mouse ----------
+    // ---------- pointer lock ----------
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === canvas;
+      if (this.pointerLocked) {
+        this.lockFallback = false;
+        this.dragLook.active = false;
+      }
       if (this.ctx.onPointerLockChange) this.ctx.onPointerLockChange(this.pointerLocked);
     });
+    document.addEventListener('pointerlockerror', () => {
+      // 락 거부/실패 → 드래그 시점 + 클릭 발사 폴백 유지
+      this.lockFallback = true;
+      this.pointerLocked = false;
+    });
+
+    // ---------- mouse ----------
     canvas.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
-      if (this.ctx.getState() !== 'playing') return;
-      if (this.isTouch) return;
-      if (!this.pointerLocked) { this.requestPointerLock(); return; }
-      this.pressFire(true);
+      if (e.button !== 0 || stNow() !== 'playing' || this.inputMode !== 'mouse') return;
+      if (this.pointerLocked) this.pressFire(true);
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.pressFire(false);
     });
     window.addEventListener('mousemove', (e) => {
-      if (!this.pointerLocked || !this.enabled) return;
+      if (!this.enabled || !this.pointerLocked) return;
       const dx = e.movementX || 0, dy = e.movementY || 0;
-      this.yaw -= dx * this.sens;
-      this.pitch -= dy * this.sens;
-      this.pitch = clamp(this.pitch, -1.48, 1.48);
-      this.lookAcc.x += dx; this.lookAcc.y += dy;
+      this._applyLook(dx, dy, this.sens);
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // ---------- pointer (touch look / joystick + desktop drag fallback) ----------
+    // ---------- pointer (mouse click / drag look + touch joystick / drag look) ----------
     canvas.addEventListener('pointerdown', (e) => {
-      if (this.ctx.getState() !== 'playing') return;
-      if (e.pointerType === 'mouse') {
-        if (!this.pointerLocked && !this.isTouch) {
-          this.dragLook = { active: true, id: e.pointerId, lx: e.clientX, ly: e.clientY };
-        }
+      if (stNow() !== 'playing') return;
+      if (e.pointerType === 'mouse' || e.pointerType === undefined) {
+        if (this.inputMode !== 'mouse') this.setInputMode('mouse');
+        if (e.button !== 0) return;
+        if (this.pointerLocked) { this.pressFire(true); return; }
+        // PointerLock 시도 + 실패/거부/미지원이어도 이 클릭으로 발사되고 드래그로 시점 회전
+        this.requestPointerLock();
+        this.dragLook = { active: true, id: e.pointerId, lx: e.clientX, ly: e.clientY };
+        this.pressFire(true);
         return;
       }
-      // touch
+      // touch / pen
       const leftZone = e.clientX < window.innerWidth * 0.45;
       if (leftZone && !this.joy.active) {
         this.joy = { active: true, id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
@@ -96,13 +154,12 @@ export class InputController {
       try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* noop */ }
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (this.pointerLocked) return; // 락 상태 시점 회전은 mousemove(movementX)로 처리
       if (this.dragLook.active && e.pointerId === this.dragLook.id) {
         const dx = e.clientX - this.dragLook.lx, dy = e.clientY - this.dragLook.ly;
         this.dragLook.lx = e.clientX; this.dragLook.ly = e.clientY;
-        const sens = e.pointerType === 'touch' ? 0.0044 : 0.003;
-        this.yaw -= dx * sens; this.pitch -= dy * sens;
-        this.pitch = clamp(this.pitch, -1.48, 1.48);
-        this.lookAcc.x += dx; this.lookAcc.y += dy;
+        const sens = (e.pointerType === 'touch' || e.pointerType === 'pen') ? 0.0044 : 0.003;
+        this._applyLook(dx, dy, sens);
       }
       if (this.joy.active && e.pointerId === this.joy.id) {
         let dx = e.clientX - this.joy.ox, dy = e.clientY - this.joy.oy;
@@ -113,7 +170,10 @@ export class InputController {
       }
     });
     const endPointer = (e) => {
-      if (this.dragLook.active && e.pointerId === this.dragLook.id) this.dragLook.active = false;
+      if (this.dragLook.active && e.pointerId === this.dragLook.id) {
+        if (e.pointerType === 'mouse' || e.pointerType === undefined) this.pressFire(false);
+        this.dragLook.active = false;
+      }
       if (this.joy.active && e.pointerId === this.joy.id) {
         this.joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 };
         this.ctx.ui.hideJoystick();
@@ -124,11 +184,12 @@ export class InputController {
   }
 
   requestPointerLock() {
-    if (this.isTouch || !this.allowLock) return;
+    if (this.isTouch || !this.allowLock) { this.lockFallback = true; return; }
+    if (!this.canvas.requestPointerLock) { this.lockFallback = true; return; }
     try {
-      const p = this.canvas.requestPointerLock && this.canvas.requestPointerLock();
-      if (p && p.catch) p.catch(() => {});
-    } catch (e) { /* noop */ }
+      const p = this.canvas.requestPointerLock();
+      if (p && p.then) p.then(() => { this.lockFallback = false; }).catch(() => { this.lockFallback = true; });
+    } catch (e) { this.lockFallback = true; }
   }
   exitPointerLock() {
     try { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); } catch (e) { /* noop */ }

@@ -1,9 +1,11 @@
 // ============================================================
 // SMASH ZERO — weapons (sledgehammer + 4 procedural guns),
 // viewmodel animation, hitscan, rockets, grenades, casings
+// P0-1: aspect/FOV 적응형 뷰모델 배치 | P1-6: 뷰모델 전면 개선
+// P1-9: 공유 머즐 라이트 1개 | P2: RPG 벽 밀착 발사 보정
 // ============================================================
 import * as THREE from 'three';
-import { WEAPONS } from './config.js';
+import { WEAPONS, CAMERA } from './config.js';
 import { rayCast, CG } from './physics.js';
 
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
@@ -15,6 +17,8 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const easeOut = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 const easeIn = (t) => Math.pow(clamp(t, 0, 1), 3);
 const easeInOut = (t) => { t = clamp(t, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const REF_ASPECT = 1.778;
+const REF_FOV = 72;
 
 function makeFlashTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -39,6 +43,25 @@ function makeFlashTexture() {
   return t;
 }
 
+// 장갑 패브릭 미세 요철용 프로시저럴 노멀 맵
+function makeFabricNormal() {
+  const s = 64;
+  const c = document.createElement('canvas'); c.width = c.height = s;
+  const g = c.getContext('2d');
+  const img = g.createImageData(s, s);
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const i = (y * s + x) * 4;
+    const weave = ((x >> 1) + (y >> 1)) % 2 ? 0.62 : 0.38;
+    const n = 0.5 + (Math.random() - 0.5) * 0.12;
+    const v = Math.round(clamp((weave * 0.5 + n * 0.5) * 255, 0, 255));
+    img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 4);
+  return t;
+}
+
 export class WeaponSystem {
   constructor(ctx) {
     this.ctx = ctx;
@@ -54,6 +77,7 @@ export class WeaponSystem {
     this.sway = { x: 0, y: 0, tx: 0, ty: 0 };
     this.bobPhase = 0;
     this.flashT = 0;
+    this._flashIdx = 0;
     this.rockets = [];
     this.grenades = [];
     this.casings = [];
@@ -64,6 +88,10 @@ export class WeaponSystem {
     this._buildMaterials();
     this._buildViewmodels();
     this._buildCasingPool();
+    // P1-9: 무기별로 붙어 있던 머즐 PointLight 5개 → 공유 PointLight 1개
+    this.muzzleLight = new THREE.PointLight(0xffb060, 0, 9, 2);
+    this.muzzleLight.position.set(0.2, -0.1, -0.6);
+    this.camera.add(this.muzzleLight);
     this.select(0, true);
   }
 
@@ -73,22 +101,29 @@ export class WeaponSystem {
 
   _buildMaterials() {
     const T = this.ctx.assets.textures;
-    this.matMetal = new THREE.MeshStandardMaterial({ color: 0x2c3038, metalness: 0.95, roughness: 0.3, envMapIntensity: 1.3 });
-    this.matSteel = new THREE.MeshStandardMaterial({ color: 0x6a7078, metalness: 1.0, roughness: 0.34, envMapIntensity: 1.3 });
-    this.matDark = new THREE.MeshStandardMaterial({ color: 0x14161a, metalness: 0.72, roughness: 0.48, envMapIntensity: 1.0 });
-    this.matPolymer = new THREE.MeshStandardMaterial({ color: 0x1a1c20, metalness: 0.08, roughness: 0.66, envMapIntensity: 0.9 });
-    this.matOlive = new THREE.MeshStandardMaterial({ color: 0x4b5735, metalness: 0.35, roughness: 0.55, envMapIntensity: 0.9 });
-    this.matRpgTube = new THREE.MeshStandardMaterial({ color: 0x3c4238, metalness: 0.6, roughness: 0.5, envMapIntensity: 1.0 });
-    this.matGrenade = new THREE.MeshStandardMaterial({ color: 0x33412a, metalness: 0.45, roughness: 0.55, flatShading: true });
+    // P1-6: 검은 덩어리 탈피 — 금속/폴리머 명도 대비 강화
+    this.matMetal = new THREE.MeshStandardMaterial({ color: 0x525b66, metalness: 0.9, roughness: 0.34, envMapIntensity: 1.35 });
+    this.matSteel = new THREE.MeshStandardMaterial({ color: 0x9aa5b1, metalness: 1.0, roughness: 0.27, envMapIntensity: 1.45 });
+    this.matDark = new THREE.MeshStandardMaterial({ color: 0x1c2026, metalness: 0.72, roughness: 0.48, envMapIntensity: 1.0 });
+    this.matPolymer = new THREE.MeshStandardMaterial({ color: 0x2e3239, metalness: 0.08, roughness: 0.68, envMapIntensity: 0.9 });
+    this.matPolymerTan = new THREE.MeshStandardMaterial({ color: 0x6d6457, metalness: 0.06, roughness: 0.72, envMapIntensity: 0.9 });
+    this.matOlive = new THREE.MeshStandardMaterial({ color: 0x5d6b42, metalness: 0.35, roughness: 0.52, envMapIntensity: 1.0 });
+    this.matRpgTube = new THREE.MeshStandardMaterial({ color: 0x55604e, metalness: 0.55, roughness: 0.48, envMapIntensity: 1.05 });
+    this.matGrenade = new THREE.MeshStandardMaterial({ color: 0x4b5837, metalness: 0.58, roughness: 0.44, envMapIntensity: 1.05 });
     this.matWood = new THREE.MeshStandardMaterial({
       map: this._tex(T.plywood.map, 2, 2), normalMap: this._tex(T.plywood.normal, 2, 2),
       roughnessMap: this._tex(T.plywood.arm, 2, 2), metalnessMap: this._tex(T.plywood.arm, 2, 2),
-      roughness: 1, metalness: 0.6, color: 0x9a6a3c, envMapIntensity: 0.8,
+      roughness: 1, metalness: 0.4, color: 0x8d5f34, envMapIntensity: 0.8,
     });
-    this.matBrass = new THREE.MeshStandardMaterial({ color: 0xd2a83e, metalness: 1, roughness: 0.22, envMapIntensity: 1.5 });
-    this.matRed = new THREE.MeshStandardMaterial({ color: 0xb5241a, metalness: 0.3, roughness: 0.42 });
+    this.matBrass = new THREE.MeshStandardMaterial({ color: 0xd9b04a, metalness: 1, roughness: 0.22, envMapIntensity: 1.5 });
+    this.matRed = new THREE.MeshStandardMaterial({ color: 0xc42a1d, metalness: 0.3, roughness: 0.42, envMapIntensity: 1.0 });
+    const fab = makeFabricNormal();
+    this.matGlove = new THREE.MeshStandardMaterial({ color: 0x3a3d3f, metalness: 0.04, roughness: 0.92, normalMap: fab, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.45 });
+    this.matGlovePad = new THREE.MeshStandardMaterial({ color: 0x202326, metalness: 0.08, roughness: 0.82, envMapIntensity: 0.5 });
+    this.matLens = new THREE.MeshStandardMaterial({ color: 0x1b3a4a, metalness: 0.1, roughness: 0.08, transparent: true, opacity: 0.36, envMapIntensity: 1.8 });
     this.matGlowRed = new THREE.MeshBasicMaterial({ color: 0xff3a22, toneMapped: false });
     this.matExhaust = new THREE.MeshBasicMaterial({ color: 0xffa040, toneMapped: false, transparent: true, opacity: 0.95 });
+    this.matSkin = new THREE.MeshStandardMaterial({ color: 0x8a6a55, metalness: 0.0, roughness: 0.8 });
   }
 
   _part(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
@@ -98,36 +133,109 @@ export class WeaponSystem {
     return m;
   }
 
+  // 간단한 장갑 손/팔뚝 실루엣 (뷰모델 손맛용)
+  _glove(scale = 1, cuff = true) {
+    const g = new THREE.Group();
+    const M = this.matGlove, P = this.matGlovePad;
+    // palm + knuckle pad
+    g.add(this._part(new THREE.BoxGeometry(0.072, 0.086, 0.088), M, 0, 0, 0));
+    g.add(this._part(new THREE.BoxGeometry(0.068, 0.034, 0.05), P, 0, 0.016, -0.03));
+    // fingers curled forward (4)
+    for (let i = 0; i < 4; i++) {
+      const fx = -0.027 + i * 0.018;
+      g.add(this._part(new THREE.CapsuleGeometry(0.0115, 0.046, 4, 8), M, fx, 0.006, -0.058, Math.PI / 2 - 0.5, 0, 0));
+    }
+    // thumb
+    g.add(this._part(new THREE.CapsuleGeometry(0.0125, 0.04, 4, 8), M, 0.04, 0.022, -0.02, 0.4, 0, -0.85));
+    if (cuff) {
+      g.add(this._part(new THREE.CylinderGeometry(0.034, 0.042, 0.062, 12), P, 0, -0.018, 0.06, Math.PI / 2, 0, 0));
+      g.add(this._part(new THREE.CylinderGeometry(0.04, 0.05, 0.3, 12), M, 0, -0.062, 0.21, Math.PI / 2 - 0.42, 0, 0));
+    }
+    g.scale.setScalar(scale);
+    return g;
+  }
+
   _finishWeapon(group, muzzlePos, extra = {}) {
     const muzzle = new THREE.Object3D();
     muzzle.position.copy(muzzlePos);
     group.add(muzzle);
-    // muzzle flash sprite + light (attached to the viewmodel, in camera space)
     const spriteMat = new THREE.SpriteMaterial({ map: this.flashTex, color: 0xffd9a8, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false });
     const flash = new THREE.Sprite(spriteMat);
     flash.position.copy(muzzlePos);
     flash.scale.setScalar(0.001);
     flash.visible = false;
     group.add(flash);
-    const light = new THREE.PointLight(0xffb060, 0, 9, 2);
-    light.position.copy(muzzlePos);
-    group.add(light);
     group.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
-    return { group, muzzle, flash, light, ...extra };
+    return { group, muzzle, flash, ...extra };
+  }
+
+  // 수류탄 3D 모델 (P1-6): 매끈한 세분화 바디 + 마디 홈 + 퓨즈 칼라 + 안전핀/링 정확 결합
+  _buildGrenadeGroup(withHand = false) {
+    const g = new THREE.Group();
+    const dark = this.matDark, steel = this.matSteel, bodyMat = this.matGrenade, brass = this.matBrass;
+    // smooth segmented body
+    const body = this._part(new THREE.SphereGeometry(0.05, 24, 18), bodyMat, 0, 0, 0);
+    body.scale.set(0.9, 1.16, 0.9);
+    g.add(body);
+    // horizontal grooves (segments)
+    const ry = 0.05 * 1.16;
+    for (const y of [-0.026, 0, 0.026]) {
+      const rr = 0.05 * 0.9 * Math.sqrt(Math.max(0.05, 1 - (y * y) / (ry * ry))) + 0.0008;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.0023, 6, 24), dark);
+      ring.rotation.x = Math.PI / 2; ring.position.y = y;
+      g.add(ring);
+    }
+    // bottom cap
+    g.add(this._part(new THREE.CylinderGeometry(0.013, 0.017, 0.011, 14), dark, 0, -0.059, 0));
+    // fuse collar + neck + head
+    g.add(this._part(new THREE.CylinderGeometry(0.0195, 0.0225, 0.026, 16), steel, 0, 0.066, 0));
+    g.add(this._part(new THREE.CylinderGeometry(0.0125, 0.015, 0.016, 12), dark, 0, 0.086, 0));
+    g.add(this._part(new THREE.CylinderGeometry(0.0105, 0.0105, 0.011, 12), steel, 0, 0.098, 0));
+    // safety lever (spoon) hugging the right side, anchored at the fuze head
+    const leverTop = this._part(new THREE.BoxGeometry(0.014, 0.011, 0.032), steel, 0.019, 0.096, 0);
+    g.add(leverTop);
+    const leverMid = this._part(new THREE.BoxGeometry(0.012, 0.07, 0.022), steel, 0.033, 0.061, 0.004, 0, 0, 0.22);
+    g.add(leverMid);
+    const leverLow = this._part(new THREE.BoxGeometry(0.013, 0.052, 0.024), steel, 0.043, 0.012, 0.004, 0, 0, 0.1);
+    g.add(leverLow);
+    const leverTip = this._part(new THREE.BoxGeometry(0.02, 0.014, 0.026), steel, 0.045, -0.015, 0.004, 0, 0, -0.25);
+    g.add(leverTip);
+    // safety pin passing through collar and lever top hole (X axis), ring attached at the left end
+    const pin = this._part(new THREE.CylinderGeometry(0.0024, 0.0024, 0.076, 8), brass, 0.004, 0.077, 0.0, 0, 0, Math.PI / 2);
+    g.add(pin);
+    const ring = this._part(new THREE.TorusGeometry(0.017, 0.0027, 8, 22), brass, -0.044, 0.061, 0.008, 0.25, 0.15, 0.35);
+    g.add(ring);
+    // small ring loop linking pin end
+    const loop = this._part(new THREE.TorusGeometry(0.005, 0.002, 6, 12), brass, -0.034, 0.075, 0.003, 0.2, 0.3, 0);
+    g.add(loop);
+    // LED indicator on fuze (used by thrown grenade)
+    const led = this._part(new THREE.SphereGeometry(0.009, 10, 8), this.matGlowRed, 0, 0.108, 0);
+    g.add(led);
+    if (withHand) {
+      const hand = this._glove(0.92);
+      hand.position.set(0.012, -0.045, 0.055);
+      hand.rotation.set(-0.35, 0.25, 0.15);
+      g.add(hand);
+      // wrap fingertips around the front-left of the body
+      const thumb = this._part(new THREE.CapsuleGeometry(0.011, 0.035, 4, 8), this.matGlove, -0.036, 0.008, -0.012, 0.25, 0, 0.6);
+      g.add(thumb);
+    }
+    g.userData.led = led;
+    return g;
   }
 
   _buildViewmodels() {
     const M = this.ctx.assets.models;
     this.vm = [];
 
-    // ---------- 1. sledgehammer (Poly Haven scan) ----------
+    // ---------- 1. sledgehammer (Poly Haven scan) — 더 크고 듬직하게 ----------
     {
       const g = new THREE.Group();
       const h = M.hammer.scene.clone(true);
       h.traverse((o) => {
         if (o.isMesh) {
           o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false;
-          if (o.material) { o.material.envMapIntensity = 1.25; }
+          if (o.material) { o.material.envMapIntensity = 1.35; }
         }
       });
       g.add(h);
@@ -137,108 +245,202 @@ export class WeaponSystem {
     // ---------- 2. shotgun ----------
     {
       const g = new THREE.Group();
-      const mm = this.matMetal, md = this.matDark, mp = this.matPolymer, mw = this.matWood;
-      g.add(this._part(new THREE.BoxGeometry(0.052, 0.074, 0.25), mm, 0, 0, 0));
-      g.add(this._part(new THREE.BoxGeometry(0.058, 0.02, 0.2), md, 0, 0.042, -0.01)); // top rib
-      g.add(this._part(new THREE.BoxGeometry(0.012, 0.028, 0.085), md, 0.028, 0.008, -0.02)); // ejection port
-      g.add(this._part(new THREE.CylinderGeometry(0.0155, 0.0155, 0.54, 20), mm, 0, 0.024, -0.38, Math.PI / 2));
-      g.add(this._part(new THREE.CylinderGeometry(0.0195, 0.0195, 0.03, 20), md, 0, 0.024, -0.652, Math.PI / 2));
-      g.add(this._part(new THREE.CylinderGeometry(0.014, 0.014, 0.44, 16), mm, 0, -0.016, -0.36, Math.PI / 2));
-      g.add(this._part(new THREE.CylinderGeometry(0.017, 0.017, 0.022, 16), md, 0, -0.016, -0.592, Math.PI / 2));
-      // pump forend
+      const mm = this.matMetal, ms = this.matSteel, md = this.matDark, mp = this.matPolymer, mw = this.matWood;
+      // receiver + polymer lower
+      g.add(this._part(new THREE.BoxGeometry(0.06, 0.078, 0.27), mm, 0, 0, 0));
+      g.add(this._part(new THREE.BoxGeometry(0.062, 0.022, 0.2), mp, 0, -0.044, -0.02));
+      // top picatinny rail
+      g.add(this._part(new THREE.BoxGeometry(0.03, 0.012, 0.235), md, 0, 0.05, -0.025));
+      for (let i = 0; i < 10; i++) g.add(this._part(new THREE.BoxGeometry(0.034, 0.008, 0.012), md, 0, 0.059, -0.13 + i * 0.023));
+      // barrel (bright steel) + heat shield
+      g.add(this._part(new THREE.CylinderGeometry(0.0165, 0.0165, 0.56, 22), ms, 0, 0.028, -0.39, Math.PI / 2));
+      g.add(this._part(new THREE.CylinderGeometry(0.0225, 0.0225, 0.22, 18), mm, 0, 0.028, -0.43, Math.PI / 2));
+      for (let i = 0; i < 5; i++) g.add(this._part(new THREE.CylinderGeometry(0.024, 0.024, 0.012, 18), md, 0, 0.028, -0.36 - i * 0.036, Math.PI / 2));
+      // magazine tube + cap + clamp
+      g.add(this._part(new THREE.CylinderGeometry(0.0148, 0.0148, 0.46, 18), ms, 0, -0.016, -0.37, Math.PI / 2));
+      g.add(this._part(new THREE.CylinderGeometry(0.018, 0.018, 0.028, 18), md, 0, -0.016, -0.612, Math.PI / 2));
+      g.add(this._part(new THREE.BoxGeometry(0.05, 0.064, 0.022), md, 0, 0.006, -0.545));
+      // front bead sight
+      g.add(this._part(new THREE.BoxGeometry(0.008, 0.008, 0.024), md, 0, 0.05, -0.652));
+      g.add(this._part(new THREE.SphereGeometry(0.0055, 8, 6), this.matBrass, 0, 0.058, -0.655));
+      // rear ghost ring sight
+      g.add(this._part(new THREE.BoxGeometry(0.036, 0.008, 0.02), md, 0, 0.058, 0.06));
+      g.add(this._part(new THREE.TorusGeometry(0.011, 0.0032, 8, 18), md, 0, 0.079, 0.06));
+      // ejection port + bolt
+      g.add(this._part(new THREE.BoxGeometry(0.014, 0.032, 0.095), md, 0.031, 0.012, -0.01));
+      g.add(this._part(new THREE.BoxGeometry(0.012, 0.02, 0.07), ms, 0.033, 0.012, 0.0));
+      // pump forend (ribbed polymer) with side rails
       const pump = new THREE.Group();
-      pump.add(this._part(new THREE.BoxGeometry(0.05, 0.046, 0.17), mp, 0, 0, 0));
-      for (let i = 0; i < 5; i++) pump.add(this._part(new THREE.BoxGeometry(0.055, 0.007, 0.012), md, 0, -0.006, -0.056 + i * 0.028));
-      pump.position.set(0, -0.024, -0.33);
+      pump.add(this._part(new THREE.BoxGeometry(0.06, 0.052, 0.19), mp, 0, 0, 0));
+      for (let i = 0; i < 6; i++) pump.add(this._part(new THREE.BoxGeometry(0.066, 0.008, 0.013), md, 0, -0.006, -0.062 + i * 0.026));
+      for (const sx of [-1, 1]) pump.add(this._part(new THREE.BoxGeometry(0.008, 0.024, 0.14), md, sx * 0.034, 0.006, 0));
+      pump.add(this._part(new THREE.CylinderGeometry(0.023, 0.023, 0.04, 14), mm, 0, 0, -0.105, Math.PI / 2));
+      // left glove on the pump
+      const pumpHand = this._glove(0.86);
+      pumpHand.position.set(-0.006, -0.064, 0.03);
+      pumpHand.rotation.set(0.35, Math.PI, 0.1);
+      pump.add(pumpHand);
+      pump.position.set(0, -0.026, -0.34);
       g.add(pump);
-      // stock + grip (wood)
-      g.add(this._part(new THREE.BoxGeometry(0.042, 0.072, 0.3), mw, 0, -0.045, 0.235, 0.18));
-      g.add(this._part(new THREE.BoxGeometry(0.05, 0.115, 0.03), md, 0, -0.095, 0.388, 0.18));
-      g.add(this._part(new THREE.BoxGeometry(0.036, 0.1, 0.05), mw, 0, -0.082, 0.09, -0.35));
-      g.add(this._part(new THREE.BoxGeometry(0.012, 0.006, 0.07), md, 0, -0.052, 0.02));
-      g.add(this._part(new THREE.BoxGeometry(0.007, 0.03, 0.008), md, 0, -0.04, 0.005, 0.3));
-      g.add(this._part(new THREE.SphereGeometry(0.005, 8, 6), this.matBrass, 0, 0.044, -0.63));
+      // wood stock + cheek pad + recoil pad
+      g.add(this._part(new THREE.BoxGeometry(0.048, 0.08, 0.3), mw, 0, -0.05, 0.24, 0.18));
+      g.add(this._part(new THREE.BoxGeometry(0.04, 0.022, 0.16), md, 0, 0.002, 0.26, 0.06));
+      g.add(this._part(new THREE.BoxGeometry(0.056, 0.122, 0.03), md, 0, -0.1, 0.398, 0.18));
+      // pistol grip + trigger guard
+      g.add(this._part(new THREE.BoxGeometry(0.04, 0.108, 0.056), mw, 0, -0.085, 0.088, -0.38));
+      g.add(this._part(new THREE.BoxGeometry(0.013, 0.007, 0.078), md, 0, -0.054, 0.012));
+      g.add(this._part(new THREE.BoxGeometry(0.008, 0.03, 0.01), ms, 0, -0.042, 0.0, 0.3));
+      // right glove on grip
+      const gripHand = this._glove(0.86);
+      gripHand.position.set(0.008, -0.108, 0.128);
+      gripHand.rotation.set(0.2, Math.PI + 0.25, 0.05);
+      g.add(gripHand);
       // spare shells on the left side
-      g.add(this._part(new THREE.CylinderGeometry(0.0115, 0.0115, 0.06, 10), this.matRed, -0.037, -0.006, 0.0, Math.PI / 2));
-      g.add(this._part(new THREE.CylinderGeometry(0.0115, 0.0115, 0.06, 10), this.matRed, -0.037, -0.006, 0.068, Math.PI / 2));
-      this.vm.push(this._finishWeapon(g, new THREE.Vector3(0, 0.024, -0.675), { pump, pumpBaseZ: -0.33 }));
+      for (let i = 0; i < 3; i++) {
+        const z = -0.04 + i * 0.062;
+        g.add(this._part(new THREE.CylinderGeometry(0.0115, 0.0115, 0.05, 10), this.matRed, -0.04, -0.008, z, Math.PI / 2));
+        g.add(this._part(new THREE.CylinderGeometry(0.012, 0.012, 0.014, 10), this.matBrass, -0.04, -0.008, z + 0.03, Math.PI / 2));
+      }
+      this.vm.push(this._finishWeapon(g, new THREE.Vector3(0, 0.028, -0.675), { pump, pumpBaseZ: -0.34 }));
     }
 
     // ---------- 3. SMG ----------
     {
       const g = new THREE.Group();
-      const mm = this.matMetal, md = this.matDark, mp = this.matPolymer;
-      g.add(this._part(new THREE.BoxGeometry(0.048, 0.062, 0.3), mm, 0, 0, -0.02));
-      g.add(this._part(new THREE.BoxGeometry(0.05, 0.018, 0.25), md, 0, 0.04, -0.035));
-      g.add(this._part(new THREE.BoxGeometry(0.046, 0.052, 0.17), mp, 0, -0.004, -0.24));
-      g.add(this._part(new THREE.CylinderGeometry(0.011, 0.011, 0.11, 16), mm, 0, 0.008, -0.37, Math.PI / 2));
-      g.add(this._part(new THREE.CylinderGeometry(0.016, 0.016, 0.06, 16), md, 0, 0.008, -0.44, Math.PI / 2));
-      for (let i = 0; i < 3; i++) g.add(this._part(new THREE.BoxGeometry(0.036, 0.004, 0.008), mm, 0, 0.008, -0.424 - i * 0.014));
-      g.add(this._part(new THREE.BoxGeometry(0.03, 0.2, 0.046), md, 0, -0.135, -0.075, 0.14));
-      g.add(this._part(new THREE.BoxGeometry(0.032, 0.095, 0.046), mp, 0, -0.085, 0.065, -0.28));
-      g.add(this._part(new THREE.BoxGeometry(0.01, 0.006, 0.06), md, 0, -0.062, 0.012));
-      g.add(this._part(new THREE.BoxGeometry(0.007, 0.028, 0.009), mm, 0, -0.048, 0.005, 0.3));
-      // skeleton stock
-      g.add(this._part(new THREE.BoxGeometry(0.012, 0.012, 0.2), mm, 0, 0.022, 0.225));
-      g.add(this._part(new THREE.BoxGeometry(0.012, 0.012, 0.2), mm, 0, -0.03, 0.225));
-      g.add(this._part(new THREE.BoxGeometry(0.03, 0.092, 0.018), mp, 0, -0.005, 0.335));
-      // red-dot sight
-      g.add(this._part(new THREE.BoxGeometry(0.03, 0.014, 0.06), md, 0, 0.056, -0.03));
-      g.add(this._part(new THREE.TorusGeometry(0.017, 0.0035, 8, 20), md, 0, 0.08, -0.03));
-      g.add(this._part(new THREE.SphereGeometry(0.0032, 8, 6), this.matGlowRed, 0, 0.08, -0.03));
-      this.vm.push(this._finishWeapon(g, new THREE.Vector3(0, 0.008, -0.475)));
+      const mm = this.matMetal, ms = this.matSteel, md = this.matDark, mp = this.matPolymer, mt = this.matPolymerTan;
+      // receiver upper + polymer lower
+      g.add(this._part(new THREE.BoxGeometry(0.052, 0.06, 0.3), mm, 0, 0.012, -0.03));
+      g.add(this._part(new THREE.BoxGeometry(0.048, 0.046, 0.2), mp, 0, -0.03, -0.03));
+      // handguard with vent slots
+      g.add(this._part(new THREE.BoxGeometry(0.052, 0.058, 0.18), mt, 0, 0.006, -0.24));
+      for (let i = 0; i < 4; i++) {
+        g.add(this._part(new THREE.BoxGeometry(0.056, 0.012, 0.02), md, 0, 0.008, -0.29 + i * 0.034));
+      }
+      // top picatinny rail
+      g.add(this._part(new THREE.BoxGeometry(0.03, 0.01, 0.28), md, 0, 0.047, -0.07));
+      for (let i = 0; i < 12; i++) g.add(this._part(new THREE.BoxGeometry(0.034, 0.007, 0.011), md, 0, 0.055, -0.19 + i * 0.022));
+      // red dot sight
+      g.add(this._part(new THREE.BoxGeometry(0.032, 0.018, 0.05), md, 0, 0.066, -0.02));
+      g.add(this._part(new THREE.TorusGeometry(0.019, 0.004, 8, 20), md, 0, 0.095, -0.02));
+      g.add(this._part(new THREE.CircleGeometry(0.017, 20), this.matLens, 0, 0.095, -0.017));
+      g.add(this._part(new THREE.SphereGeometry(0.0032, 8, 6), this.matGlowRed, 0, 0.095, -0.014));
+      // front sight post
+      g.add(this._part(new THREE.BoxGeometry(0.006, 0.028, 0.008), md, 0, 0.052, -0.445));
+      g.add(this._part(new THREE.BoxGeometry(0.024, 0.006, 0.012), md, 0, 0.066, -0.445));
+      // barrel + compensator
+      g.add(this._part(new THREE.CylinderGeometry(0.0115, 0.0115, 0.12, 16), ms, 0, 0.012, -0.38, Math.PI / 2));
+      g.add(this._part(new THREE.CylinderGeometry(0.0175, 0.0175, 0.07, 16), md, 0, 0.012, -0.455, Math.PI / 2));
+      for (let i = 0; i < 3; i++) g.add(this._part(new THREE.CylinderGeometry(0.0195, 0.0195, 0.008, 16), ms, 0, 0.012, -0.43 - i * 0.02, Math.PI / 2));
+      // charging handle
+      g.add(this._part(new THREE.BoxGeometry(0.03, 0.012, 0.02), ms, 0.035, 0.032, 0.02));
+      // magazine (curved) + base plate
+      g.add(this._part(new THREE.BoxGeometry(0.03, 0.21, 0.05), mp, 0, -0.145, -0.075, 0.16));
+      g.add(this._part(new THREE.BoxGeometry(0.034, 0.016, 0.054), ms, 0.006, -0.25, -0.098, 0.16));
+      // grip + trigger
+      g.add(this._part(new THREE.BoxGeometry(0.034, 0.1, 0.05), mp, 0, -0.092, 0.075, -0.3));
+      g.add(this._part(new THREE.BoxGeometry(0.011, 0.006, 0.06), md, 0, -0.06, 0.018));
+      g.add(this._part(new THREE.BoxGeometry(0.007, 0.026, 0.009), ms, 0, -0.048, 0.008, 0.3));
+      // skeleton stock + butt pad
+      g.add(this._part(new THREE.CylinderGeometry(0.0075, 0.0075, 0.21, 8), ms, 0, 0.024, 0.23, Math.PI / 2));
+      g.add(this._part(new THREE.CylinderGeometry(0.0075, 0.0075, 0.21, 8), ms, 0, -0.03, 0.23, Math.PI / 2));
+      g.add(this._part(new THREE.BoxGeometry(0.032, 0.096, 0.02), mp, 0, -0.004, 0.342));
+      // gloves
+      const gh = this._glove(0.84); gh.position.set(0.006, -0.104, 0.115); gh.rotation.set(0.2, Math.PI + 0.2, 0.05); g.add(gh);
+      const lh = this._glove(0.8); lh.position.set(-0.004, -0.05, -0.2); lh.rotation.set(0.3, Math.PI, 0.05); g.add(lh);
+      this.vm.push(this._finishWeapon(g, new THREE.Vector3(0, 0.012, -0.5)));
     }
 
     // ---------- 4. RPG ----------
     {
       const g = new THREE.Group();
-      const mt = this.matRpgTube, md = this.matDark, mp = this.matPolymer;
-      g.add(this._part(new THREE.CylinderGeometry(0.042, 0.042, 1.02, 24), mt, 0, 0, -0.25, Math.PI / 2));
-      g.add(this._part(new THREE.CylinderGeometry(0.042, 0.064, 0.1, 24), mt, 0, 0, -0.8, Math.PI / 2));
-      g.add(this._part(new THREE.CylinderGeometry(0.066, 0.042, 0.12, 24), mt, 0, 0, 0.3, Math.PI / 2));
-      g.add(this._part(new THREE.CylinderGeometry(0.051, 0.051, 0.34, 24), this.matWood, 0, 0, -0.14, Math.PI / 2));
-      g.add(this._part(new THREE.CylinderGeometry(0.054, 0.054, 0.02, 24), md, 0, 0, -0.305, Math.PI / 2));
-      g.add(this._part(new THREE.CylinderGeometry(0.054, 0.054, 0.02, 24), md, 0, 0, 0.025, Math.PI / 2));
+      const mt = this.matRpgTube, ms = this.matSteel, md = this.matDark, mp = this.matPolymer;
+      // tube + flares
+      g.add(this._part(new THREE.CylinderGeometry(0.043, 0.043, 1.02, 24), mt, 0, 0, -0.25, Math.PI / 2));
+      g.add(this._part(new THREE.CylinderGeometry(0.043, 0.066, 0.1, 24), mt, 0, 0, -0.8, Math.PI / 2));
+      g.add(this._part(new THREE.CylinderGeometry(0.068, 0.043, 0.12, 24), mt, 0, 0, 0.3, Math.PI / 2));
+      g.add(this._part(new THREE.CylinderGeometry(0.069, 0.069, 0.016, 24), md, 0, 0, 0.365, Math.PI / 2));
+      // wood heat guard + steel bands
+      g.add(this._part(new THREE.CylinderGeometry(0.052, 0.052, 0.34, 24), this.matWood, 0, 0, -0.14, Math.PI / 2));
+      g.add(this._part(new THREE.CylinderGeometry(0.054, 0.054, 0.018, 24), ms, 0, 0, -0.32, Math.PI / 2));
+      g.add(this._part(new THREE.CylinderGeometry(0.054, 0.054, 0.018, 24), ms, 0, 0, 0.035, Math.PI / 2));
+      // warhead
       const warhead = new THREE.Group();
-      warhead.add(this._part(new THREE.CylinderGeometry(0.043, 0.052, 0.13, 20), this.matOlive, 0, 0, -0.97, Math.PI / 2));
-      warhead.add(this._part(new THREE.CylinderGeometry(0.043, 0.006, 0.16, 20), this.matOlive, 0, 0, -1.11, Math.PI / 2));
+      warhead.add(this._part(new THREE.CylinderGeometry(0.044, 0.054, 0.13, 22), this.matOlive, 0, 0, -0.97, Math.PI / 2));
+      warhead.add(this._part(new THREE.CylinderGeometry(0.044, 0.006, 0.16, 22), this.matOlive, 0, 0, -1.11, Math.PI / 2));
+      warhead.add(this._part(new THREE.CylinderGeometry(0.055, 0.055, 0.016, 22), ms, 0, 0, -0.9, Math.PI / 2));
       warhead.add(this._part(new THREE.SphereGeometry(0.012, 10, 8), this.matRed, 0, 0, -1.19));
       g.add(warhead);
-      g.add(this._part(new THREE.BoxGeometry(0.008, 0.05, 0.02), md, 0, 0.068, -0.68));
-      g.add(this._part(new THREE.BoxGeometry(0.05, 0.04, 0.012), md, 0, 0.066, 0.05));
-      g.add(this._part(new THREE.BoxGeometry(0.034, 0.105, 0.05), mp, 0, -0.1, -0.02, -0.18));
-      g.add(this._part(new THREE.BoxGeometry(0.012, 0.008, 0.075), md, 0, -0.06, -0.085));
-      g.add(this._part(new THREE.BoxGeometry(0.02, 0.04, 0.025), this.matMetal, 0, -0.082, -0.075));
+      // iron sights + optic rail
+      g.add(this._part(new THREE.BoxGeometry(0.008, 0.05, 0.02), md, 0, 0.07, -0.68));
+      g.add(this._part(new THREE.BoxGeometry(0.032, 0.008, 0.02), md, 0, 0.095, -0.68));
+      g.add(this._part(new THREE.BoxGeometry(0.05, 0.04, 0.012), md, 0, 0.068, 0.05));
+      g.add(this._part(new THREE.BoxGeometry(0.018, 0.012, 0.16), md, -0.055, 0.045, -0.12));
+      g.add(this._part(new THREE.CylinderGeometry(0.016, 0.016, 0.16, 16), md, -0.075, 0.062, -0.12, Math.PI / 2));
+      g.add(this._part(new THREE.CircleGeometry(0.014, 16), this.matLens, -0.075, 0.062, -0.042));
+      // grips + trigger
+      g.add(this._part(new THREE.BoxGeometry(0.036, 0.11, 0.052), mp, 0, -0.105, -0.02, -0.18));
+      g.add(this._part(new THREE.BoxGeometry(0.014, 0.008, 0.075), md, 0, -0.062, -0.085));
+      g.add(this._part(new THREE.BoxGeometry(0.022, 0.042, 0.03), ms, 0, -0.082, -0.075));
+      g.add(this._part(new THREE.BoxGeometry(0.032, 0.094, 0.044), mp, 0, -0.1, -0.42, 0.12));
+      // gloves
+      const gh = this._glove(0.86); gh.position.set(0.008, -0.128, 0.06); gh.rotation.set(0.22, Math.PI + 0.18, 0.05); g.add(gh);
+      const lh = this._glove(0.82); lh.position.set(-0.004, -0.112, -0.35); lh.rotation.set(0.3, Math.PI, 0.05); g.add(lh);
       this.vm.push(this._finishWeapon(g, new THREE.Vector3(0, 0, -1.22), { warhead }));
     }
 
     // ---------- 5. grenade (hand-held) ----------
     {
-      const g = new THREE.Group();
-      const body = this._part(new THREE.IcosahedronGeometry(0.046, 1), this.matGrenade, 0, 0, 0);
-      body.scale.set(1, 1.22, 1);
-      g.add(body);
-      g.add(this._part(new THREE.CylinderGeometry(0.016, 0.019, 0.03, 12), this.matDark, 0, 0.066, 0));
-      g.add(this._part(new THREE.CylinderGeometry(0.008, 0.008, 0.028, 10), this.matMetal, 0, 0.092, 0));
-      g.add(this._part(new THREE.BoxGeometry(0.012, 0.07, 0.02), this.matMetal, 0.03, 0.05, 0, 0, 0, -0.25));
-      g.add(this._part(new THREE.TorusGeometry(0.016, 0.0028, 8, 18), this.matBrass, -0.032, 0.062, 0, 0, 0.4, 0));
-      this.vm.push(this._finishWeapon(g, new THREE.Vector3(0, 0.05, 0)));
+      const g = this._buildGrenadeGroup(true);
+      this.vm.push(this._finishWeapon(g, new THREE.Vector3(0, 0.06, 0)));
     }
 
-    // add to root and configure base transforms
+    // base transforms + aspect/FOV-aware layout (P0-1)
     for (let i = 0; i < this.vm.length; i++) {
       const vm = this.vm[i];
       const base = WEAPONS[i].vm;
       vm.basePos = new THREE.Vector3(...base.pos);
       vm.baseRot = new THREE.Euler(...base.rot);
-      vm.group.scale.setScalar(base.scale);
+      vm.baseScale = base.scale;
       vm.group.visible = i === 0;
       this.root.add(vm.group);
     }
-    // small fill light for the viewmodel so guns stay readable in dark corners
-    this.vmLight = new THREE.PointLight(0xdfe8ff, 0.55, 1.8, 2);
+    // viewmodel readable in dark corners (tiny fill light on camera)
+    this.vmLight = new THREE.PointLight(0xdfe8ff, 0.45, 1.8, 2);
     this.vmLight.position.set(0.25, 0.15, 0.1);
     this.camera.add(this.vmLight);
+    this._applyVmBase(this.current);
+  }
+
+  // 기준(PC 16:9, vFOV 72°)에서의 화면 앵커를 유지하며 현재 aspect/FOV에 맞춘 위치·스케일 계산
+  _layout(i) {
+    const vm = this.vm[i];
+    const w = this.list[i];
+    const cam = this.camera;
+    const aspect = cam.aspect || REF_ASPECT;
+    const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+    const refTan = Math.tan(THREE.MathUtils.degToRad(REF_FOV) / 2);
+    const bp = w.vm.pos, zAbs = Math.abs(bp[2]);
+    const ax = bp[0] / (zAbs * refTan * REF_ASPECT);
+    const ay = bp[1] / (zAbs * refTan);
+    const narrow = aspect < 0.85;
+    // 세로에서는 우하단 앵커를 안쪽으로 모아 HUD와 겹치지 않게
+    const axk = narrow ? 0.78 : 1.0;
+    const ayk = narrow ? 0.62 : 1.0;
+    const x = ax * axk * zAbs * tanV * aspect;
+    const y = ay * ayk * zAbs * tanV;
+    const kWidth = (tanV * aspect) / (refTan * REF_ASPECT);
+    let k = kWidth * (narrow ? 1.5 : 1.0);
+    k = clamp(k, 0.4, 1.12);
+    return { x, y, z: bp[2], scale: w.vm.scale * k };
+  }
+
+  _applyVmBase(i) {
+    const vm = this.vm[i];
+    if (!vm) return;
+    const L = this._layout(i);
+    vm.group.position.set(L.x, L.y, L.z);
+    vm.group.rotation.copy(vm.baseRot);
+    vm.group.scale.setScalar(L.scale);
   }
 
   _buildCasingPool() {
@@ -257,9 +459,15 @@ export class WeaponSystem {
     if (i === this.current && !silent) return;
     this.current = i;
     this.switchT = silent ? 1 : 0;
-    for (let k = 0; k < this.vm.length; k++) this.vm[k].group.visible = (k === i);
+    for (let k = 0; k < this.vm.length; k++) {
+      const v = this.vm[k];
+      v.group.visible = (k === i);
+      v.flash.visible = false;
+    }
+    this.muzzleLight.intensity = 0;
+    this._applyVmBase(i);
     const w = this.list[i];
-    if (!silent) this.ctx.audio.play('pump', null, { gain: 0.25, rate: 1.6 }); // click-clack
+    if (!silent) this.ctx.audio.play('pump', null, { gain: 0.25, rate: 1.6 });
     this.ctx.ui && this.ctx.ui.setWeapon(i);
   }
 
@@ -267,7 +475,7 @@ export class WeaponSystem {
     if (down && !this.trigger) {
       this.trigger = true;
       const w = this.list[this.current];
-      if (!w.auto) this.fire(); // semi-auto / melee: fire on press
+      if (!w.auto) this.fire();
     } else if (!down) {
       this.trigger = false;
     }
@@ -291,13 +499,17 @@ export class WeaponSystem {
   _showFlash(i, scale, brightness) {
     const vm = this.vm[i];
     this.flashT = 0.055;
+    this._flashIdx = i;
     vm.flash.visible = true;
     vm.flash.material.rotation = Math.random() * Math.PI * 2;
     vm.flash.material.opacity = 1;
     const s = scale * rnd(0.85, 1.25);
     vm.flash.scale.set(s, s, s);
-    vm.light.intensity = 42 * brightness;
-    this._flashIdx = i;
+    // 공유 머즐 라이트를 현재 무기 머즐 위치로 이동
+    vm.muzzle.getWorldPosition(_v5);
+    this.camera.worldToLocal(_v5);
+    this.muzzleLight.position.copy(_v5);
+    this.muzzleLight.intensity = 34 * brightness;
   }
 
   // ---------- firing ----------
@@ -470,7 +682,15 @@ export class WeaponSystem {
   launchRocket(w) {
     const ctx = this.ctx;
     const b = this._camBasis();
-    const start = b.origin.clone().addScaledVector(b.fwd, 0.85).addScaledVector(b.right, 0.16).addScaledVector(b.up, -0.12);
+    // P2: 벽 밀착 발사 시 벽 안에서 폭발하지 않도록 시작점을 벽 앞으로 당김 (min(0.85, rayToi - 0.1))
+    const probe = rayCast(ctx, b.origin, b.fwd, 0.85 + 0.1, false);
+    const toi = probe ? probe.toi : 0.85;
+    const forward = Math.max(0.08, Math.min(0.85, toi - 0.1));
+    const lateral = forward / 0.85;
+    const start = b.origin.clone()
+      .addScaledVector(b.fwd, forward)
+      .addScaledVector(b.right, 0.16 * lateral)
+      .addScaledVector(b.up, -0.12 * lateral);
     const g = new THREE.Group();
     const mm = this.matOlive, md = this.matDark;
     g.add(this._part(new THREE.CylinderGeometry(0.038, 0.038, 0.46, 16), mm, 0, 0, 0, Math.PI / 2));
@@ -481,7 +701,7 @@ export class WeaponSystem {
     }
     const glow = this._part(new THREE.SphereGeometry(0.06, 10, 8), this.matExhaust, 0, 0, -0.29);
     g.add(glow);
-    const light = new THREE.PointLight(0xff9a48, 26, 11, 2);
+    const light = new THREE.PointLight(0xff9a48, 24, 11, 2);
     light.position.set(0, 0, -0.35);
     g.add(light);
     g.position.copy(start);
@@ -494,7 +714,7 @@ export class WeaponSystem {
     const ctx = this.ctx;
     const b = this._camBasis();
     const p = b.origin.clone().addScaledVector(b.fwd, 0.4).addScaledVector(b.up, -0.15);
-    ctx.fx.dust(p, 0.5, 6, [0.6, 0.58, 0.55], 0.35, 1.5, 0.6);
+    ctx.fx.dust(p, 0.5, 6, [0.16, 0.15, 0.14], 0.2, 1.5, 0.45);
     ctx.fx.sparks(p, b.fwd.clone().negate(), 10, 6);
   }
 
@@ -513,16 +733,9 @@ export class WeaponSystem {
     const col = ctx.world.createCollider(R.ColliderDesc.ball(0.058).setRestitution(0.42).setFriction(0.8).setDensity(950).setCollisionGroups(CG.PROJECTILE), body);
     ctx.colliderMap.set(col.handle, { kind: 'projectile', ref: null });
 
-    const g = new THREE.Group();
-    const bodyMesh = this._part(new THREE.IcosahedronGeometry(0.048, 1), this.matGrenade);
-    bodyMesh.scale.set(1, 1.22, 1);
-    g.add(bodyMesh);
-    g.add(this._part(new THREE.CylinderGeometry(0.016, 0.019, 0.03, 12), this.matDark, 0, 0.066, 0));
-    g.add(this._part(new THREE.CylinderGeometry(0.008, 0.008, 0.028, 10), this.matMetal, 0, 0.092, 0));
-    g.add(this._part(new THREE.BoxGeometry(0.012, 0.07, 0.02), this.matMetal, 0.03, 0.05, 0, 0, 0, -0.25));
-    const ledMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false });
-    const led = this._part(new THREE.SphereGeometry(0.012, 8, 6), ledMat, 0, 0.1, 0);
-    g.add(led);
+    const g = this._buildGrenadeGroup(false);
+    g.scale.setScalar(1.05);
+    const led = g.userData.led;
     g.position.copy(start);
     ctx.scene.add(g);
     this.grenades.push({ mesh: g, led, body, collider: col, handle: col.handle, fuse: w.fuse, tickT: 0, prevSpeed: vel.length(), w, age: 0 });
@@ -553,7 +766,6 @@ export class WeaponSystem {
     this.spreadHeat = Math.max(0, this.spreadHeat - dt * 2.2);
     this.switchT = Math.min(1, this.switchT + dt / 0.22);
 
-    // auto trigger (SMG)
     if (this.trigger && w.auto && this.cooldowns[i] <= 0) this.fire();
 
     // hammer swing timeline
@@ -575,8 +787,8 @@ export class WeaponSystem {
     if (this.flashT > 0) {
       this.flashT -= dt;
       const vm = this.vm[this._flashIdx ?? i];
-      if (this.flashT <= 0) { vm.flash.visible = false; vm.light.intensity = 0; }
-      else { vm.light.intensity *= Math.max(0, 1 - dt * 22); }
+      if (this.flashT <= 0) { vm.flash.visible = false; this.muzzleLight.intensity = 0; }
+      else { vm.light = null; this.muzzleLight.intensity *= Math.max(0, 1 - dt * 22); }
     }
 
     // ---- viewmodel animation ----
@@ -600,13 +812,13 @@ export class WeaponSystem {
         if (r.trailT <= 0) {
           r.trailT = 0.02;
           const tail = _v5.copy(r.pos).addScaledVector(r.dir, -0.35);
-          ctx.fx.dust(tail, 0.2, 1, [0.72, 0.7, 0.68], 0.36, 0.25, 0.75);
+          ctx.fx.dust(tail, 0.18, 1, [0.48, 0.46, 0.44], 0.24, 0.25, 0.6);
           ctx.fx.sparks(tail, r.dir.clone().negate(), 2, 2.5, [3.2, 1.6, 0.5], [1.2, 0.3, 0.05], 0.07);
         }
       } else {
         ctx.scene.remove(r.mesh);
         this.rockets.splice(k, 1);
-        ctx.destructibles.explodeAt(boomPos, { radius: r.w.rocketRadius, damage: r.w.rocketDamage, impulse: r.w.rocketImpulse });
+        ctx.destructibles.explodeAt(boomPos, { radius: r.w.rocketRadius, damage: r.w.rocketDamage, impulse: r.w.rocketImpulse, chain: 1 });
       }
     }
 
@@ -634,7 +846,7 @@ export class WeaponSystem {
         ctx.colliderMap.delete(g.handle);
         try { ctx.world.removeRigidBody(g.body); } catch (e) { /* noop */ }
         this.grenades.splice(k, 1);
-        ctx.destructibles.explodeAt(pos, { radius: g.w.radius, damage: g.w.damage, impulse: g.w.impulse });
+        ctx.destructibles.explodeAt(pos, { radius: g.w.radius, damage: g.w.damage, impulse: g.w.impulse, chain: 1 });
       }
     }
 
@@ -662,7 +874,9 @@ export class WeaponSystem {
     const ctx = this.ctx;
     const vm = this.vm[i];
     const g = vm.group;
-    const p = vm.basePos, r = vm.baseRot;
+    const r = vm.baseRot;
+    const L = this._layout(i);
+    const p = L;
 
     // sway target from look delta
     const lk = ctx.input ? ctx.input.lastLook : null;
@@ -679,7 +893,8 @@ export class WeaponSystem {
 
     // raise after switching
     const dip = (1 - easeOut(this.switchT));
-    oy -= dip * 0.4; rx -= dip * 0.5;
+    const dipK = Math.min(1, (this.camera.aspect || 1.2) / 1.2);
+    oy -= dip * 0.4 * Math.max(0.45, dipK); rx -= dip * 0.5;
 
     // bob
     const mv = ctx.input ? ctx.input.moveAmount : 0;
@@ -707,7 +922,6 @@ export class WeaponSystem {
         }
       }
     } else if (w.id === 'grenade') {
-      // wind-up nudge
       ox += rec * 0.05; rx += rec * 0.4; oz += rec * 0.08;
       oy += Math.sin(performance.now() * 0.002) * 0.004;
       const cool = this.cooldowns[i];
@@ -729,6 +943,7 @@ export class WeaponSystem {
       }
     }
 
+    g.scale.setScalar(L.scale);
     g.position.set(p.x + ox, p.y + oy, p.z + oz);
     g.rotation.set(r.x + rx, r.y + ry, r.z + rz);
   }
@@ -748,6 +963,8 @@ export class WeaponSystem {
     this.trigger = false;
     this.spreadHeat = 0;
     for (const an of this.anim) { an.recoil = 0; an.swingT = -1; an.hitDone = true; an.pumpT = -1; }
+    for (const vm of this.vm) { if (vm.flash) vm.flash.visible = false; }
+    if (this.muzzleLight) this.muzzleLight.intensity = 0;
     this.switchT = 1;
     if (this.vm[1].pump) this.vm[1].pump.position.z = this.vm[1].pumpBaseZ;
   }

@@ -18,6 +18,24 @@ export const GAME = {
   TIME_ATTACK: 60,
   COMBO_WINDOW: 3.4,
   MAX_COMBO_STEPS: 24,
+  // 폭발 연쇄로 동시에 여러 개가 부서질 때 콤보가 무한정 치솟지 않도록 제한
+  EXPLOSION_COMBO_WINDOW: 0.45,
+};
+
+// 폭발 밸런스 (P1-3): 2차 이후 연쇄 폭발은 데미지·반경·충격이 감쇠
+// 반드시 
+export const EXPLOSION = {
+  chainDamageDecay: 0.55,   // 2차 이상 폭발 데미지 배율 (0.55^(chain-1))
+  chainRadiusDecay: 0.88,   // 2차 이상 폭발 반경 배율
+  chainImpulseDecay: 0.78,
+  maxChainDepth: 5,
+};
+
+// 카메라 FOV: 세로 화면에서도 수평 FOV 최소값을 보장 (P0-1)
+export const CAMERA = {
+  baseVFov: 72,
+  minHFov: 70,
+  maxVFov: 110,
 };
 
 export const QUALITY = {
@@ -25,21 +43,25 @@ export const QUALITY = {
     pixelRatioCap: 2,
     shadowSize: 2048,
     bloom: { strength: 0.42, radius: 0.5, threshold: 0.86 },
-    maxDebris: 150,
+    maxDebris: 210,
+    maxRubble: 72,
+    maxFragsPerObject: 30,
     fxScale: 1.0,
     aniso: 8,
     debrisShadows: true,
-    lights: { dir: 1.6, point: 34, exposure: 0.98, env: 0.4 },
+    lights: { dir: 1.5, point: 30, exposure: 0.98, env: 0.42, hemi: 0.55, rim: 0.55, pointCount: 3 },
   },
   medium: {
     pixelRatioCap: 1.25,
-    shadowSize: 1024,
-    bloom: { strength: 0.3, radius: 0.45, threshold: 0.9 },
-    maxDebris: 70,
+    shadowSize: 768,
+    bloom: null,                 // 모바일(medium)은 Bloom off
+    maxDebris: 110,
+    maxRubble: 36,
+    maxFragsPerObject: 18,
     fxScale: 0.6,
     aniso: 4,
     debrisShadows: false,
-    lights: { dir: 1.6, point: 34, exposure: 0.98, env: 0.4 },
+    lights: { dir: 1.5, point: 30, exposure: 1.0, env: 0.44, hemi: 0.64, rim: 0.62, pointCount: 2 },
   },
 };
 
@@ -50,15 +72,15 @@ export const WEAPONS = [
   {
     id: 'hammer', name: '오함마', icon: '🔨', auto: false,
     cooldown: 0.62, swingTime: 0.56, hitTime: 0.21,
-    melee: true, range: 2.7, cone: 0.78, damage: 46, impulse: 10.5,
+    melee: true, range: 1.8, cone: 0.78, damage: 46, impulse: 10.5,
     shake: 0.62, recoil: 0.05, hitstop: 0.045,
-    vm: { pos: [0.58, -0.54, -0.95], rot: [-0.14, 0.5, 0.55], scale: 0.55 },
+    vm: { pos: [0.56, -0.5, -0.95], rot: [-0.14, 0.5, 0.55], scale: 0.72 },
   },
   {
     id: 'shotgun', name: '샷건', icon: '🔫', auto: false,
     cooldown: 0.86, pellets: 12, spread: 0.062, damage: 9.5, impulse: 1.15, range: 45,
     shake: 0.5, recoil: 0.17, kickPitch: 0.055, hitstop: 0.025, pumpTime: 0.5,
-    vm: { pos: [0.2, -0.205, -0.44], rot: [0.015, 0.075, 0.015], scale: 1.0 },
+    vm: { pos: [0.2, -0.2, -0.46], rot: [0.015, 0.075, 0.015], scale: 1.0 },
   },
   {
     id: 'smg', name: 'SMG', icon: '🔫', auto: true,
@@ -68,15 +90,15 @@ export const WEAPONS = [
   },
   {
     id: 'rpg', name: 'RPG', icon: '🚀', auto: false,
-    cooldown: 1.75, rocketSpeed: 33, rocketRadius: 5.2, rocketDamage: 420, rocketImpulse: 17,
+    cooldown: 1.75, rocketSpeed: 33, rocketRadius: 3.6, rocketDamage: 250, rocketImpulse: 14,
     shake: 0.7, recoil: 0.3, kickPitch: 0.08, hitstop: 0.02,
-    vm: { pos: [0.33, -0.26, -0.36], rot: [0.0, 0.12, 0.045], scale: 1.0 },
+    vm: { pos: [0.33, -0.25, -0.38], rot: [0.0, 0.12, 0.045], scale: 1.0 },
   },
   {
     id: 'grenade', name: '수류탄', icon: '💣', auto: false,
-    cooldown: 1.0, fuse: 2.5, throwSpeed: 15.5, throwUp: 3.6, radius: 4.3, damage: 330, impulse: 16,
+    cooldown: 1.0, fuse: 2.5, throwSpeed: 15.5, throwUp: 3.6, radius: 3.0, damage: 180, impulse: 12,
     shake: 0.4, recoil: 0.12, kickPitch: 0.02, hitstop: 0.012,
-    vm: { pos: [0.26, -0.215, -0.42], rot: [0.1, 0.25, 0.12], scale: 1.0 },
+    vm: { pos: [0.24, -0.2, -0.42], rot: [0.1, 0.25, 0.12], scale: 1.0 },
   },
 ];
 
@@ -89,7 +111,7 @@ export const OBJECT_TYPES = {
   tv:         { label: 'TV', hp: 22, points: 200, matType: 'metal', fragKey: 'tv', radius: 0.38, height: 0.46, halfW: 0.3, obstacle: false },
   crate:      { label: '나무 상자', hp: 26, points: 150, matType: 'wood', fragKey: 'crate', radius: 0.72, height: 1.0, halfW: 0.5, obstacle: true },
   drum:       { label: '폭발 드럼통', hp: 20, points: 250, matType: 'metal', fragKey: 'drum', radius: 0.36, height: 0.88, halfW: 0.29, obstacle: true,
-                explosive: true, explode: { radius: 4.3, damage: 300, impulse: 16, delay: 0.17 } },
+                explosive: true, explode: { radius: 2.8, damage: 130, impulse: 11, delay: 0.17 } },
   barrel:     { label: '철제 드럼통', hp: 34, points: 150, matType: 'metal', fragKey: 'barrel', radius: 0.38, height: 0.93, halfW: 0.32, obstacle: true },
   pillar_tall:{ label: '벽돌 기둥', hp: 80, points: 300, matType: 'brick', fragKey: 'pillar_tall', radius: 0.62, height: 6.2, halfW: 0.45, obstacle: true },
   pillar_short:{ label: '벽돌 좌대', hp: 65, points: 200, matType: 'brick', fragKey: 'pillar_short', radius: 0.62, height: 1.2, halfW: 0.45, obstacle: true },

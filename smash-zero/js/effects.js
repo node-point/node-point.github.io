@@ -24,15 +24,18 @@ const VERT = /* glsl */`
   attribute vec3 aColor;
   attribute float aAlpha;
   uniform float uPxScale;
+  uniform float uNearFade;
   varying vec3 vColor;
   varying float vAlpha;
   void main() {
     vColor = aColor;
-    vAlpha = aAlpha;
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    // 카메라 근접 시 소프트 페이드 (연기·먼지가 화면을 덮지 않도록)
+    float fade = mix(1.0, smoothstep(0.45, 2.4, -mv.z), uNearFade);
+    vAlpha = aAlpha * fade;
     gl_Position = projectionMatrix * mv;
     float s = aSize * (uPxScale / max(0.05, -mv.z));
-    gl_PointSize = clamp(s, 1.0, 420.0);
+    gl_PointSize = clamp(s, 1.0, 260.0);
   }
 `;
 const FRAG = /* glsl */`
@@ -93,7 +96,7 @@ export class FX {
     geo.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(cap), 1));
     geo.setDrawRange(0, 0);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uTex: { value: this.tex }, uPxScale: { value: 600 } },
+      uniforms: { uTex: { value: this.tex }, uPxScale: { value: 600 }, uNearFade: { value: blending === THREE.AdditiveBlending ? 0.0 : 1.0 } },
       vertexShader: VERT, fragmentShader: FRAG,
       transparent: true, depthWrite: false, depthTest: true, blending,
     });
@@ -161,46 +164,46 @@ export class FX {
   explosion(pos, radius) {
     const R = radius / 4.5;
     const v = this._tmp;
-    // fireball core
-    this._burst(16, true, () => {
+    // fireball core — 불꽃이 또렷하게 보이도록 크기·수명을 다듬음
+    this._burst(14, true, () => {
       randDir(v); v.y = Math.abs(v.y) * 0.8 + 0.15;
       const sp = rand(1.5, 6.5) * R;
       return {
         x: pos.x + v.x * 0.25, y: Math.max(0.25, pos.y + 0.25 + v.y * 0.2), z: pos.z + v.z * 0.25,
         vx: v.x * sp, vy: v.y * sp * 0.85 + 1.2, vz: v.z * sp,
-        life: rand(0.32, 0.66), max: 0.66, t: 0,
-        s0: rand(0.32, 0.6) * R, s1: rand(0.95, 1.45) * R,
-        c0: [1.55, 0.66, 0.19], c1: [0.42, 0.07, 0.012], a0: 0.95, a1: 0,
-        drag: 3.0, grav: 0.9,
+        life: rand(0.28, 0.58), max: 0.58, t: 0,
+        s0: rand(0.28, 0.52) * R, s1: rand(0.7, 1.05) * R,
+        c0: [1.9, 0.78, 0.2], c1: [0.5, 0.08, 0.012], a0: 0.95, a1: 0,
+        drag: 3.2, grav: 0.9,
       };
     });
-    // white-hot flash puffs (kept small so bloom does not white-out the screen)
-    this._burst(4, true, () => {
+    // white-hot flash puff (small so bloom does not white-out the screen)
+    this._burst(3, true, () => {
       randDir(v); v.y = Math.abs(v.y);
       return {
         x: pos.x, y: Math.max(0.3, pos.y + 0.3), z: pos.z,
         vx: v.x * 1.2, vy: v.y * 1.5 + 0.8, vz: v.z * 1.2,
-        life: 0.17, max: 0.17, t: 0,
-        s0: 0.42 * R, s1: 0.9 * R,
-        c0: [2.0, 1.45, 0.85], c1: [1.1, 0.38, 0.08], a0: 1, a1: 0,
-        drag: 2.0, grav: 0.5,
+        life: 0.14, max: 0.14, t: 0,
+        s0: 0.3 * R, s1: 0.62 * R,
+        c0: [2.1, 1.4, 0.75], c1: [1.0, 0.32, 0.06], a0: 1, a1: 0,
+        drag: 2.2, grav: 0.5,
       };
     });
-    // rolling smoke
-    this._burst(20, false, () => {
+    // rolling smoke — 개수·크기·알파를 크게 줄이고 어두운 그을음 톤으로 (뿌연 베이지 원 제거)
+    this._burst(8, false, () => {
       randDir(v); v.y = Math.abs(v.y) * 0.75 + 0.12;
-      const sp = rand(0.8, 3.4) * R;
+      const sp = rand(0.7, 2.6) * R;
       return {
         x: pos.x + v.x * 0.4, y: Math.max(0.3, pos.y + 0.3 + v.y * 0.5), z: pos.z + v.z * 0.4,
-        vx: v.x * sp, vy: v.y * sp * 0.7 + 0.9, vz: v.z * sp,
-        life: rand(1.0, 2.2), max: 2.2, t: 0,
-        s0: rand(0.5, 0.85) * R, s1: rand(1.9, 3.1) * R,
-        c0: [0.085, 0.08, 0.075], c1: [0.27, 0.26, 0.25], a0: 0.52, a1: 0,
-        drag: 1.5, grav: 0.95,
+        vx: v.x * sp, vy: v.y * sp * 0.6 + 0.7, vz: v.z * sp,
+        life: rand(0.75, 1.55), max: 1.55, t: 0,
+        s0: rand(0.35, 0.55) * R, s1: rand(0.95, 1.45) * R,
+        c0: [0.028, 0.026, 0.025], c1: [0.09, 0.085, 0.082], a0: 0.32, a1: 0,
+        drag: 1.8, grav: 0.75,
       };
     });
     // sparks / embers
-    this._burst(34, true, () => {
+    this._burst(40, true, () => {
       randDir(v); v.y = Math.abs(v.y) * 0.9 + 0.08;
       const sp = rand(5, 19) * Math.sqrt(R);
       return {
@@ -212,33 +215,34 @@ export class FX {
         drag: 0.55, grav: -12.5,
       };
     });
-    // ground dust ring
-    for (let i = 0; i < Math.round(14 * (0.5 + 0.5 * this.scale)); i++) {
-      const a = (i / 14) * Math.PI * 2 + rand(-0.2, 0.2);
-      const sp = rand(2.2, 4.6) * R;
+    // ground dust ring — 낮은 알파의 어두운 먼지
+    const dustN = Math.round(10 * (0.5 + 0.5 * this.scale));
+    for (let i = 0; i < dustN; i++) {
+      const a = (i / dustN) * Math.PI * 2 + rand(-0.2, 0.2);
+      const sp = rand(2.0, 4.0) * R;
       this._push(false, {
         x: pos.x + Math.cos(a) * 0.4, y: 0.12, z: pos.z + Math.sin(a) * 0.4,
-        vx: Math.cos(a) * sp, vy: rand(0.3, 0.8), vz: Math.sin(a) * sp,
-        life: rand(0.6, 1.2), max: 1.2, t: 0,
-        s0: 0.4 * R, s1: 1.25 * R,
-        c0: [0.42, 0.4, 0.38], c1: [0.32, 0.3, 0.29], a0: 0.26, a1: 0,
-        drag: 2.2, grav: 0.15,
+        vx: Math.cos(a) * sp, vy: rand(0.3, 0.7), vz: Math.sin(a) * sp,
+        life: rand(0.5, 1.0), max: 1.0, t: 0,
+        s0: 0.3 * R, s1: 0.8 * R,
+        c0: [0.16, 0.15, 0.145], c1: [0.09, 0.085, 0.08], a0: 0.17, a1: 0,
+        drag: 2.4, grav: 0.15,
       });
     }
-    // shockwave rings
-    this.shockwave(pos, radius * 1.45, 0xffb066);
-    this.addFlashLight(new THREE.Vector3(pos.x, Math.max(0.6, pos.y + 0.7), pos.z), 0xff8b3a, 110 * R, radius * 4.2, 0.3);
+    // shockwave rings — 얇은 고리, 짧은 수명
+    this.shockwave(pos, radius * 1.35, 0xffb066);
+    this.addFlashLight(new THREE.Vector3(pos.x, Math.max(0.6, pos.y + 0.7), pos.z), 0xff8b3a, 85 * R, radius * 3.9, 0.26);
   }
 
   shockwave(pos, maxR, color = 0xffc27a) {
-    const geo = new THREE.RingGeometry(0.9, 1.0, 64);
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    const geo = new THREE.RingGeometry(0.965, 1.0, 64);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(pos.x, Math.max(0.06, pos.y + 0.06), pos.z);
     mesh.scale.setScalar(0.35);
     this.scene.add(mesh);
-    this.rings.push({ mesh, t: 0, dur: 0.46, r0: 0.35, r1: maxR, op: 0.45 });
+    this.rings.push({ mesh, t: 0, dur: 0.32, r0: 0.35, r1: maxR, op: 0.26 });
   }
 
   addFlashLight(pos, color, intensity, distance, dur) {
@@ -256,7 +260,7 @@ export class FX {
         x: pos.x, y: pos.y, z: pos.z,
         vx: v.x * 1.2 + dir.x * 1.4, vy: 0.3 + v.y, vz: v.z * 1.2 + dir.z * 1.4,
         life: rand(0.35, 0.7), max: 0.7, t: 0,
-        s0: 0.07, s1: 0.32, c0: [0.65, 0.63, 0.6], c1: [0.5, 0.5, 0.5], a0: 0.3, a1: 0,
+        s0: 0.07, s1: 0.3, c0: [0.3, 0.29, 0.27], c1: [0.22, 0.22, 0.22], a0: 0.22, a1: 0,
         drag: 3.2, grav: 0.6,
       };
     });
@@ -265,26 +269,26 @@ export class FX {
   impact(point, normal, metal = false) {
     const n = normal || new THREE.Vector3(0, 1, 0);
     this.sparks(point, n, metal ? 12 : 6, metal ? 7 : 4.5);
-    this.dust(point, 0.22, 3, [0.6, 0.58, 0.55], 0.3, 0.4, 0.55);
+    this.dust(point, 0.22, 3, [0.28, 0.26, 0.24], 0.2, 0.4, 0.5);
   }
 
   breakBurst(pos, matType, radius = 0.4) {
     const r = Math.max(0.3, radius);
     if (matType === 'glass') {
       this.sparks(pos, null, 18, 5.5 * r + 2, [1.8, 2.6, 3.2], [0.5, 0.9, 1.2], 0.045);
-      this.dust(pos, r * 0.9, 5, [0.75, 0.85, 0.92], 0.3, 0.5, 0.6);
+      this.dust(pos, r * 0.9, 3, [0.14, 0.18, 0.22], 0.18, 0.5, 0.5);
     } else if (matType === 'ceramic') {
       this.sparks(pos, null, 14, 4.5 * r + 2, [2.6, 1.7, 1.1], [0.9, 0.4, 0.15], 0.05);
-      this.dust(pos, r * 1.0, 8, [0.78, 0.68, 0.58], 0.42, 0.6, 0.8);
+      this.dust(pos, r * 1.0, 5, [0.1, 0.085, 0.075], 0.2, 0.6, 0.65);
     } else if (matType === 'wood') {
       this.sparks(pos, null, 10, 4.2 * r + 1.5, [2.0, 1.4, 0.7], [0.8, 0.45, 0.18], 0.055);
-      this.dust(pos, r * 1.1, 9, [0.55, 0.4, 0.25], 0.42, 0.5, 0.9);
+      this.dust(pos, r * 1.1, 6, [0.09, 0.065, 0.04], 0.22, 0.5, 0.75);
     } else if (matType === 'brick') {
       this.sparks(pos, null, 8, 3.5 * r + 1.5, [2.0, 0.9, 0.5], [0.7, 0.3, 0.15], 0.05);
-      this.dust(pos, r * 1.3, 16, [0.62, 0.4, 0.32], 0.5, 0.5, 1.25);
+      this.dust(pos, r * 1.3, 8, [0.075, 0.06, 0.055], 0.24, 0.5, 0.95);
     } else { // metal
       this.sparks(pos, null, 22, 7.5 * r + 2, [3.4, 2.3, 0.8], [1.4, 0.4, 0.05], 0.05);
-      this.dust(pos, r * 0.9, 5, [0.25, 0.25, 0.26], 0.4, 0.5, 0.7);
+      this.dust(pos, r * 0.9, 3, [0.05, 0.05, 0.055], 0.22, 0.5, 0.6);
     }
   }
 

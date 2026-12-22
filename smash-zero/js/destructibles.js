@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { DestructibleMesh, FractureOptions } from '@dgreenheck/three-pinata';
-import { OBJECT_TYPES, LAYOUT, TABLES, PLAYER } from './config.js';
+import { OBJECT_TYPES, LAYOUT, TABLES, PLAYER, EXPLOSION } from './config.js';
 import { quatFromYaw, CG } from './physics.js';
 
 const _v1 = new THREE.Vector3();
@@ -14,8 +14,122 @@ const _v3 = new THREE.Vector3();
 const _eW = new THREE.Euler();
 const _qW = new THREE.Quaternion();
 const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const BREAK_SOUND = { ceramic: 'ceramicBreak', glass: 'glassBreak', wood: 'woodBreak', brick: 'brickBreak', metal: 'metalBreak' };
+
+// ---------- procedural cross-section textures (P1-1) ----------
+// 파편 내부 단면이 단색 살몬/베이지로 보이지 않도록 어두운 거친 재질의 캔버스 텍스처를 생성한다.
+function makeSectionTexture(kind, size = 256) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d');
+  const S = size;
+  const px = g.createImageData(S, S);
+  const data = px.data;
+  // deterministic-ish hash noise
+  const hash = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+  const fbm = (x, y) => { let v = 0, a = 0.5, fx = x, fy = y; for (let o = 0; o < 4; o++) { v += a * hash(Math.floor(fx), Math.floor(fy)); fx *= 2.03; fy *= 2.03; a *= 0.5; } return v; };
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4;
+      let r, gr, b;
+      if (kind === 'brick') {
+        // 어두운 파손 벽돌 + 회색 모르타르: 가로줄마다 벽돌 반쪽씩 엇갈린 패턴
+        const bh = 32, bw = 64, row = Math.floor(y / bh);
+        const ox = (row % 2) * (bw / 2);
+        const bx = (x + ox) % bw, by = y % bh;
+        const joint = bx < 4 || by < 4;
+        const n = fbm(x * 0.045, y * 0.045);
+        const n2 = hash(x * 0.9, y * 0.9);
+        if (joint) {
+          const m = 0.19 + n * 0.13 + (n2 - 0.5) * 0.06;
+          r = m * 58; gr = m * 54; b = m * 50;
+        } else {
+          const tone = 0.55 + 0.45 * n;
+          const brick = 0.5 + 0.5 * hash(row * 7.1 + Math.floor((x + ox) / bw) * 3.7, row);
+          r = (0.19 + brick * 0.15) * tone * 255; gr = (0.075 + brick * 0.05) * tone * 255; b = (0.055 + brick * 0.03) * tone * 255;
+          r *= 0.75 + n2 * 0.35; gr *= 0.75 + n2 * 0.35; b *= 0.75 + n2 * 0.35;
+        }
+      } else if (kind === 'wood') {
+        // 어두운 나무결: 불규칙 세로 결 + 검은 균열
+        const warp = fbm(x * 0.016, y * 0.011) * 40;
+        const streak = fbm((x + warp) * 0.085, y * 0.022);
+        const fine = fbm(x * 0.21, y * 0.06);
+        const crack = fbm(x * 0.06, y * 0.02);
+        const dark = crack > 0.74 ? 0.5 : 1;
+        const t = (0.26 + streak * 0.55 + fine * 0.28) * dark;
+        r = t * 86; gr = t * 56; b = t * 31;
+      } else if (kind === 'ceramic') {
+        // 짙은 흙/도자기 파손 단면: 먹색에 가까운 짙은 갈색 + 미립 입자
+        const n = fbm(x * 0.05, y * 0.05);
+        const speck = hash(x * 1.7, y * 1.7);
+        const crack = Math.abs(fbm(x * 0.03 + 4.1, y * 0.03 + 1.7) - 0.5) < 0.022 ? 1.55 : 1;
+        const t = (0.42 + n * 0.42) * crack * (0.88 + speck * 0.24);
+        r = t * 78; gr = t * 64; b = t * 58;
+      } else { // metal — brushed dark steel
+        const n = fbm(x * 0.015, y * 0.11);
+        const streak = hash(x * 0.25, Math.floor(y / 3));
+        const t = 0.32 + n * 0.28 + (streak - 0.5) * 0.1;
+        r = t * 88; gr = t * 96; b = t * 108;
+      }
+      data[i] = clamp(r, 0, 255); data[i + 1] = clamp(gr, 0, 255); data[i + 2] = clamp(b, 0, 255); data[i + 3] = 255;
+    }
+  }
+  g.putImageData(px, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.repeat.set(2, 2);
+  t.anisotropy = 4;
+  return t;
+}
+
+// ---------- vertex-clustering geometry simplification (P1-9) ----------
+// 스캔 모델(도자기·유리병)의 외형은 유지하면서 작은 셀 단위로 정점을 묶어 삼각형 수를 크게 줄인다.
+function simplifyGeometry(geom, cell = 0.011) {
+  try {
+    const src = geom.index ? geom.toNonIndexed() : geom;
+    const pos = src.attributes.position, nor = src.attributes.normal, uv = src.attributes.uv;
+    if (!pos || pos.count < 120) return geom;
+    const cells = new Map();
+    const remap = new Int32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const key = Math.round(x / cell) + ',' + Math.round(y / cell) + ',' + Math.round(z / cell);
+      let c = cells.get(key);
+      if (!c) { c = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, u: 0, v: 0, n: 0, idx: cells.size }; cells.set(key, c); }
+      c.x += x; c.y += y; c.z += z;
+      if (nor) { c.nx += nor.getX(i); c.ny += nor.getY(i); c.nz += nor.getZ(i); }
+      if (uv) { c.u += uv.getX(i); c.v += uv.getY(i); }
+      c.n += 1;
+      remap[i] = c.idx;
+    }
+    const vCount = cells.size;
+    const outPos = new Float32Array(vCount * 3), outNor = new Float32Array(vCount * 3), outUv = new Float32Array(vCount * 2);
+    for (const c of cells.values()) {
+      const k = c.idx;
+      outPos[k * 3] = c.x / c.n; outPos[k * 3 + 1] = c.y / c.n; outPos[k * 3 + 2] = c.z / c.n;
+      let nx = c.nx / c.n, ny = c.ny / c.n, nz = c.nz / c.n;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      outNor[k * 3] = nx / l; outNor[k * 3 + 1] = ny / l; outNor[k * 3 + 2] = nz / l;
+      outUv[k * 2] = c.u / c.n; outUv[k * 2 + 1] = c.v / c.n;
+    }
+    const indices = [];
+    for (let i = 0; i < pos.count; i += 3) {
+      const a = remap[i], b = remap[i + 1], c2 = remap[i + 2];
+      if (a === b || b === c2 || a === c2) continue;
+      indices.push(a, b, c2);
+    }
+    if (indices.length < 60) return geom;
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(outNor, 3));
+    out.setAttribute('uv', new THREE.BufferAttribute(outUv, 2));
+    out.setIndex(indices);
+    out.computeBoundingBox(); out.computeBoundingSphere();
+    return out;
+  } catch (e) { return geom; }
+}
 const BOTTLE_NODES = ['wine_bottles_01_bordeaux', 'wine_bottles_01_alsace', 'wine_bottles_01_burgundy', 'wine_bottles_01_champagne'];
 
 // ---------- geometry helpers ----------
@@ -61,10 +175,14 @@ export class DestructibleSystem {
     this.templates = new Map();
     this.objs = [];
     this.debris = [];
+    this.rubble = [];          // 정적 바닥 잔해 풀 (물리 없이 오래 남는 파편)
     this.pending = [];
     this.time = 0;
-    this.maxDebris = ctx.q ? ctx.q.maxDebris : 150;
+    this.maxDebris = ctx.q ? ctx.q.maxDebris : 210;
+    this.maxRubble = ctx.q ? ctx.q.maxRubble : 72;
+    this.maxFragsPerObject = ctx.q ? ctx.q.maxFragsPerObject : 30;
     this.debrisShadows = ctx.q ? ctx.q.debrisShadows : true;
+    this.simplifyStats = {};
     this.totalPoints = 0;
     this.destroyedPoints = 0;
     this.destroyedCount = 0;
@@ -96,12 +214,16 @@ export class DestructibleSystem {
       map: this._tex(B.map), normalMap: this._tex(B.normal), roughnessMap: this._tex(B.arm), metalnessMap: this._tex(B.arm),
       roughness: 1, metalness: 1, color: 0xd9c9bd, envMapIntensity: 0.75,
     });
-    // inner fracture faces
-    this.innerCeramic = new THREE.MeshStandardMaterial({ color: 0xa65a38, roughness: 0.92, metalness: 0.0 });
-    this.innerGlass = new THREE.MeshStandardMaterial({ color: 0x4d7a66, roughness: 0.12, metalness: 0.25, envMapIntensity: 1.6 });
-    this.innerWood = new THREE.MeshStandardMaterial({ color: 0xa47c4e, roughness: 0.9, metalness: 0.0 });
-    this.innerBrick = new THREE.MeshStandardMaterial({ color: 0x8f4f3b, roughness: 0.95, metalness: 0.0 });
-    this.innerMetal = new THREE.MeshStandardMaterial({ color: 0x3a3e45, roughness: 0.48, metalness: 0.85 });
+    // inner fracture faces (P1-1): 단색 살몬/베이지가 아닌 어두운 프로시저럴 단면 재질 + 양면 렌더
+    const secTex = { brick: makeSectionTexture('brick'), wood: makeSectionTexture('wood'), ceramic: makeSectionTexture('ceramic'), metal: makeSectionTexture('metal') };
+    this.sectionTextures = secTex;
+    this.innerCeramic = new THREE.MeshStandardMaterial({ map: secTex.ceramic, roughness: 0.84, metalness: 0.02, envMapIntensity: 0.45, side: THREE.DoubleSide });
+    this.innerGlass = new THREE.MeshStandardMaterial({ color: 0x29453f, roughness: 0.12, metalness: 0.28, envMapIntensity: 1.5, side: THREE.DoubleSide });
+    this.innerWood = new THREE.MeshStandardMaterial({ map: secTex.wood, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.4, side: THREE.DoubleSide });
+    this.innerBrick = new THREE.MeshStandardMaterial({ map: secTex.brick, roughness: 0.96, metalness: 0.0, envMapIntensity: 0.35, bumpMap: secTex.brick, bumpScale: 0.02, side: THREE.DoubleSide });
+    this.innerMetal = new THREE.MeshStandardMaterial({ map: secTex.metal, roughness: 0.5, metalness: 0.85, envMapIntensity: 1.0, side: THREE.DoubleSide });
+    // 파편 외피도 양면으로 처리해 뒤에서 봐도 텅 빈 면이 드러나지 않게
+    for (const m of [this.crateMat, this.crateFrameMat, this.brickMat]) { m.side = THREE.DoubleSide; }
 
     // shared procedural geometries
     this.geoms = {
@@ -126,6 +248,34 @@ export class DestructibleSystem {
     boost(this.assets.models.drum.scene, 1.25);
     boost(this.assets.models.barrel.scene, 1.15);
     boost(this.assets.models.bottles.scene, 1.3);
+
+    // 원본 고폴리곤 메시(판깨기 템플릿용)를 보관한 뒤, 렌더용 클론 지오메트리를 경량화 (P1-9)
+    this._origGeoms = { vase: null, bottle: [] };
+    this._origMats = { vase: null, bottle: [] };
+    try {
+      const tris = (g) => Math.round((g.index ? g.index.count : g.attributes.position.count) / 3);
+      const vaseMesh = this._firstMesh(this.assets.models.vase.scene);
+      if (vaseMesh) {
+        this._origGeoms.vase = vaseMesh.geometry; this._origMats.vase = vaseMesh.material;
+        const before = tris(vaseMesh.geometry);
+        const simple = simplifyGeometry(vaseMesh.geometry, 0.011);
+        vaseMesh.geometry = simple;
+        this.simplifyStats.vase = { before, after: tris(simple) };
+      }
+      for (let v = 0; v < 4; v++) {
+        const node = this._bottleNode(v);
+        let glass = null;
+        node.traverse((o) => { if (!glass && o.isMesh && o.material && /glass/i.test(o.material.name)) glass = o; });
+        if (!glass) glass = this._firstMesh(node);
+        if (glass) {
+          this._origGeoms.bottle[v] = glass.geometry; this._origMats.bottle[v] = glass.material;
+          const before = tris(glass.geometry);
+          const simple = simplifyGeometry(glass.geometry, 0.01);
+          glass.geometry = simple;
+          this.simplifyStats['bottle' + v] = { before, after: tris(simple) };
+        }
+      }
+    } catch (e) { console.warn('[SMASH] simplify skipped', e && e.message); }
   }
 
   _firstMesh(root) { let r = null; root.traverse((o) => { if (!r && o.isMesh) r = o; }); return r; }
@@ -136,9 +286,10 @@ export class DestructibleSystem {
   }
 
   // ---------- fracture templates (three-pinata) ----------
-  _makeTemplate(key, geometry, outerMat, innerMat, fragCount) {
-    const g = sanitizeForFracture(geometry);
-    const frags = [];
+  _fractureGeom(g, outerMat, innerMat, fragCount, frags) {
+    // 양면 렌더: 파편 옆/뒤에서 봐도 텅 비지 않게
+    if (outerMat && outerMat.isMaterial) outerMat.side = THREE.DoubleSide;
+    if (innerMat && innerMat.isMaterial) innerMat.side = THREE.DoubleSide;
     try {
       const dm = new DestructibleMesh(g, outerMat, innerMat);
       const opts = new FractureOptions({
@@ -164,12 +315,50 @@ export class DestructibleSystem {
           hull: new Float32Array(pts),
           radius: Math.max(0.02, fg.boundingSphere.radius),
           box: { hx: Math.max(0.012, size.x / 2), hy: Math.max(0.012, size.y / 2), hz: Math.max(0.012, size.z / 2) },
+          maxDim: Math.max(size.x, size.y, size.z),
         });
       }
     } catch (e) {
-      console.warn('[SMASH] fracture fallback for', key, e && e.message);
+      console.warn('[SMASH] fracture fallback', e && e.message);
     }
+    return frags;
+  }
+
+  _makeTemplate(key, geometry, outerMat, innerMat, fragCount) {
+    const g = sanitizeForFracture(geometry);
+    const frags = [];
+    try { this._fractureGeom(g, outerMat, innerMat, fragCount, frags); }
+    catch (e) { console.warn('[SMASH] fracture failed for', key, e && e.message); }
     if (frags.length === 0) this._fallbackFragments(g, outerMat, innerMat, frags);
+    this.templates.set(key, { key, frags, count: frags.length });
+    return frags.length;
+  }
+
+  // 큰 상자·기둥은 높이 방향으로 잘라 조각내어 납작한 거대 뚜껑/판자 덩어리가 생기지 않게 한다.
+  _makeLayeredTemplate(key, w, h, d, perMeter, outerMat, innerMat, layers, perLayer) {
+    const frags = [];
+    try {
+      for (let l = 0; l < layers; l++) {
+        const sh = h / layers;
+        const geo = boxGeom(w, sh, d, perMeter);
+        geo.translate(0, l * sh, 0);
+        const g = sanitizeForFracture(geo);
+        const sub = [];
+        this._fractureGeom(g, outerMat, innerMat, perLayer, sub);
+        if (sub.length === 0) {
+          const fb = [];
+          this._fallbackFragments(g, outerMat, innerMat, fb);
+          for (const fr of fb) { fr.center.y += 0; }
+          sub.push(...fb);
+        }
+        frags.push(...sub);
+        geo.dispose();
+      }
+    } catch (e) { console.warn('[SMASH] layered fracture failed for', key, e && e.message); }
+    if (frags.length === 0) {
+      const g = sanitizeForFracture(boxGeom(w, h, d, perMeter));
+      this._fallbackFragments(g, outerMat, innerMat, frags);
+    }
     this.templates.set(key, { key, frags, count: frags.length });
     return frags.length;
   }
@@ -198,9 +387,11 @@ export class DestructibleSystem {
     const M = this.assets.models;
     const jobs = [];
 
-    // scanned / authored models
+    // scanned / authored models (원본 고해상도 지오메트리로 파편 골격 생성)
     const vaseMesh = this._firstMesh(M.vase.scene);
-    jobs.push(['vase', vaseMesh.geometry, vaseMesh.material, this.innerCeramic, 14]);
+    const vaseGeom = this._origGeoms.vase || vaseMesh.geometry;
+    const vaseMat = this._origMats.vase || vaseMesh.material;
+    jobs.push(['vase', vaseGeom, vaseMat, this.innerCeramic, 14]);
 
     // bottles (4 variants) — fracture the glass body mesh
     for (let v = 0; v < 4; v++) {
@@ -208,7 +399,9 @@ export class DestructibleSystem {
       let glass = null;
       node.traverse((o) => { if (!glass && o.isMesh && o.material && /glass/i.test(o.material.name)) glass = o; });
       if (!glass) glass = this._firstMesh(node);
-      jobs.push(['bottle' + v, glass.geometry, glass.material, this.innerGlass, 12]);
+      const bg = this._origGeoms.bottle[v] || glass.geometry;
+      const bm = this._origMats.bottle[v] || glass.material;
+      jobs.push(['bottle' + v, bg, bm, this.innerGlass, 12]);
     }
 
     const tvMesh = this._firstMesh(M.tv.scene);
@@ -220,19 +413,27 @@ export class DestructibleSystem {
     const barrelMesh = this._firstMesh(M.barrel.scene);
     jobs.push(['barrel', barrelMesh.geometry, barrelMesh.material, this.innerMetal, 20]);
 
-    // large solids are split into small chunks (≈30) so rubble stays low and does not prop up
-    // intact objects stacked above — they fall through/to the floor as they should
-    jobs.push(['crate1', this.geoms.crate1, this.crateMat, this.innerWood, 30]);
-    jobs.push(['crate075', this.geoms.crate075, this.crateMat, this.innerWood, 22]);
-    jobs.push(['pillar_tall', this.geoms.pillar_tall, this.brickMat, this.innerBrick, 38]);
-    jobs.push(['pillar_short', this.geoms.pillar_short, this.brickMat, this.innerBrick, 22]);
+    // solid boxes — layered fracture keeps chunk sizes small & avoids huge flat slabs
+    const boxJobs = [
+      ['crate1', 1.0, 1.0, 1.0, 1.15, this.crateMat, this.innerWood, 3, 8],
+      ['crate075', 0.75, 0.75, 0.75, 1.35, this.crateMat, this.innerWood, 2, 6],
+      ['pillar_short', 0.9, 1.2, 0.9, 0.9, this.brickMat, this.innerBrick, 3, 6],
+      ['pillar_tall', 0.9, 6.2, 0.9, 0.78, this.brickMat, this.innerBrick, 10, 5],
+    ];
 
+    const totalJobs = jobs.length + boxJobs.length;
     let done = 0;
     for (const [key, geom, outer, inner, count] of jobs) {
       this._makeTemplate(key, geom, outer, inner, count);
       done++;
-      if (onProgress) onProgress(done / jobs.length, key);
+      if (onProgress) onProgress(done / totalJobs, key);
       await new Promise((r) => setTimeout(r, 0)); // let the loader UI paint
+    }
+    for (const [key, w, h, d, pm, outer, inner, layers, perLayer] of boxJobs) {
+      this._makeLayeredTemplate(key, w, h, d, pm, outer, inner, layers, perLayer);
+      done++;
+      if (onProgress) onProgress(done / totalJobs, key);
+      await new Promise((r) => setTimeout(r, 0));
     }
   }
 
@@ -446,7 +647,7 @@ export class DestructibleSystem {
   }
 
   // ---------- damage & destruction ----------
-  hit(o, dmg, point, dir, strength = 6, source = 'weapon') {
+  hit(o, dmg, point, dir, strength = 6, source = 'weapon', chain = 1) {
     if (!o || o.destroyed) return false;
     const ctx = this.ctx;
     this._syncFromBody(o);
@@ -455,10 +656,12 @@ export class DestructibleSystem {
       if (o.explosive) {
         const c = this.centerWorld(o, new THREE.Vector3());
         const ex = o.typeDef.explode;
-        this.shatter(o, point, dir, strength * 1.15, true);
-        this.scheduleExplosion(c, ex, ex.delay);
+        this.shatter(o, point, dir, strength * 1.15, true, source, chain);
+        // 직접 타격으로 터진 드럼은 1차 폭발, 폭발에 휩쓸려 터진 드럼은 다음 체인
+        const nextChain = source === 'explosion' ? chain + 1 : 1;
+        if (nextChain <= EXPLOSION.maxChainDepth) this.scheduleExplosion(c, ex, ex.delay, nextChain);
       } else {
-        this.shatter(o, point, dir, strength, false);
+        this.shatter(o, point, dir, strength, false, source, chain);
       }
       return true;
     }
@@ -474,21 +677,25 @@ export class DestructibleSystem {
         o.body.applyTorqueImpulse({ x: dir.z * push * 0.05, y: rnd(-0.15, 0.15) * push * 0.04, z: -dir.x * push * 0.05 }, true);
       }
     }
+    // 비살상 타격음 (P2): '깨짐' 소리 대신 둔탁/금속/유리 타격음
     if (o.matType === 'metal') {
-      ctx.audio.play('drumHit', point, { gain: 0.7 });
+      ctx.audio.play('drumHit', point, { gain: 0.62, rate: 1.1 });
+    } else if (o.matType === 'wood' || o.matType === 'brick') {
+      ctx.audio.play('knock', point, { gain: 0.55 });
     } else {
-      ctx.audio.play(BREAK_SOUND[o.matType], point, { gain: 0.42, rate: 1.18 });
+      ctx.audio.play('clink', point, { gain: 0.5 });
     }
     ctx.fx.sparks(point, dir, 6, 4.2, [2.4, 1.5, 0.6]);
-    ctx.fx.dust(point, 0.2, 3, [0.6, 0.58, 0.55], 0.28, 0.4, 0.5);
+    ctx.fx.dust(point, 0.2, 3, [0.24, 0.22, 0.2], 0.2, 0.4, 0.45);
     return false;
   }
 
-  shatter(o, point, dir, strength = 6, explosive = false) {
+  shatter(o, point, dir, strength = 6, explosive = false, source = 'weapon', chain = 1) {
     if (o.destroyed) return;
     const ctx = this.ctx;
     this._syncFromBody(o);
     o.destroyed = true;
+    o.breakSource = source; o.breakChain = chain;
     const tpl = this.templates.get(o.fragKey);
     const center = this.centerWorld(o, new THREE.Vector3());
 
@@ -503,7 +710,14 @@ export class DestructibleSystem {
     if (tpl) {
       const R = ctx.RAPIER, world = ctx.world;
       const quat = o.quat;
-      for (const fr of tpl.frags) {
+      // 조각 예산: 오브젝트당 물리 파편 수를 제한하고, 나머지는 오래 남는 정적 바닥 잔해로 전환 (P1-2)
+      const sorted = tpl.frags.map((fr) => ({ fr, r: fr.radius })).sort((a, b) => b.r - a.r);
+      const reserve = sorted.length > 4 ? Math.min(4, Math.floor(sorted.length * 0.25)) : 0;
+      const budget = Math.min(this.maxFragsPerObject || 30, sorted.length - reserve);
+      const physList = sorted.slice(0, Math.max(1, budget)).map((x) => x.fr);
+      const rubbleList = sorted.slice(Math.max(1, budget)).map((x) => x.fr);
+
+      for (const fr of physList) {
         const wp = _v1.copy(fr.center).applyQuaternion(quat).add(o.pos).clone();
         const mesh = new THREE.Mesh(fr.geom, fr.mats);
         mesh.position.copy(wp);
@@ -515,11 +729,11 @@ export class DestructibleSystem {
         const bd = R.RigidBodyDesc.dynamic()
           .setTranslation(wp.x, wp.y, wp.z)
           .setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w })
-          .setLinearDamping(0.06).setAngularDamping(0.4);
+          .setLinearDamping(0.08).setAngularDamping(0.5);
         const body = world.createRigidBody(bd);
         let cd = R.ColliderDesc.convexHull(fr.hull);
         if (!cd) cd = R.ColliderDesc.cuboid(fr.box.hx, fr.box.hy, fr.box.hz);
-        cd.setDensity(o.density).setFriction(0.5).setRestitution(0.14).setCollisionGroups(CG.DEBRIS);
+        cd.setDensity(o.density).setFriction(0.62).setRestitution(0.1).setCollisionGroups(CG.DEBRIS);
         const col = world.createCollider(cd, body);
 
         // burst radially outward from the broken object's centre (mostly sideways, little lift)
@@ -536,13 +750,14 @@ export class DestructibleSystem {
         }, true);
         body.setAngvel({ x: rnd(-9, 9), y: rnd(-9, 9), z: rnd(-9, 9) }, true);
 
-        const db = { mesh, body, collider: col, handle: col.handle, born: this.time };
+        const db = { mesh, body, collider: col, handle: col.handle, born: this.time, radius: fr.radius };
         ctx.colliderMap.set(col.handle, { kind: 'debris', ref: db });
         this.debris.push(db);
       }
+      if (rubbleList.length) this._spawnFloorRubble(rubbleList, o, strength);
     }
-    // debris cap
-    while (this.debris.length > this.maxDebris) this.removeDebrisAt(0);
+    // debris cap — 작은/잠든 조각부터 정리해 큰 파편과 중앙 잔해 흔적이 남도록
+    this._trimDebris();
 
     // vfx + audio + scoring
     ctx.fx.breakBurst(center, o.matType, Math.max(0.28, o.boundR));
@@ -552,16 +767,62 @@ export class DestructibleSystem {
     if (ctx.onBreak) ctx.onBreak(o);
   }
 
-  scheduleExplosion(pos, ex, delay = 0.16) {
-    this.pending.push({ t: this.time + delay, pos: pos.clone(), opts: { radius: ex.radius, damage: ex.damage, impulse: ex.impulse } });
+  // 물리 없이 바닥에 남는 잔해(정적 파편 풀) — 폭발 직후 잔해가 모두 지워져도 바닥 흔적이 유지된다.
+  _spawnFloorRubble(frags, o, strength = 6) {
+    const ctx = this.ctx;
+    const span = Math.max(0.45, o.boundR * 1.25);
+    for (const fr of frags) {
+      const ang = rnd(0, Math.PI * 2), dist = rnd(0.12, span);
+      const px = clamp(o.pos.x + Math.cos(ang) * dist, -9.35, 9.35);
+      const pz = clamp(o.pos.z + Math.sin(ang) * dist, -8.35, 8.35);
+      const mesh = new THREE.Mesh(fr.geom, fr.mats);
+      const rest = Math.min(fr.box.hx, fr.box.hy, fr.box.hz);
+      mesh.position.set(px, Math.max(0.012, rest * rnd(0.45, 0.95)), pz);
+      mesh.rotation.set(rnd(-0.32, 0.32), rnd(0, Math.PI * 2), rnd(-0.32, 0.32));
+      mesh.castShadow = this.debrisShadows;
+      mesh.receiveShadow = false;
+      ctx.scene.add(mesh);
+      this.rubble.push({ mesh, born: this.time });
+    }
+    while (this.rubble.length > this.maxRubble) {
+      const old = this.rubble.shift();
+      if (old && old.mesh) ctx.scene.remove(old.mesh);
+    }
+  }
+
+  _trimDebris() {
+    while (this.debris.length > this.maxDebris) {
+      let pick = 0, best = Infinity;
+      for (let i = 0; i < this.debris.length; i++) {
+        const d = this.debris[i];
+        const age = this.time - d.born;
+        let s = (d.radius || 0.1) * 80;
+        if (d.body.isSleeping()) s -= 40; else s += 60;
+        if (age < 0.9) s += 45;
+        s -= age * 0.25;
+        if (s < best) { best = s; pick = i; }
+      }
+      this.removeDebrisAt(pick);
+    }
+  }
+
+  scheduleExplosion(pos, ex, delay = 0.16, chain = 1) {
+    this.pending.push({ t: this.time + delay, pos: pos.clone(), opts: { radius: ex.radius, damage: ex.damage, impulse: ex.impulse, chain } });
   }
 
   explodeAt(pos, opts = {}) {
     const ctx = this.ctx;
-    const radius = opts.radius ?? 4.6, damage = opts.damage ?? 320, impulse = opts.impulse ?? 15;
+    const chain = Math.max(1, opts.chain | 0 || 1);
+    // 연쇄 감쇠 (P1-3): 2차 이후 폭발은 데미지·반경·충격이 단계별로 줄어든다
+    const dMult = Math.pow(EXPLOSION.chainDamageDecay, chain - 1);
+    const rMult = Math.pow(EXPLOSION.chainRadiusDecay, chain - 1);
+    const iMult = Math.pow(EXPLOSION.chainImpulseDecay, chain - 1);
+    const radius = (opts.radius ?? 3.5) * rMult;
+    const damage = (opts.damage ?? 250) * dMult;
+    const impulse = (opts.impulse ?? 14) * iMult;
     ctx.fx.explosion(pos, radius);
-    ctx.audio.play('explosion', pos, { gain: 1.0, ref: 7, rolloff: 0.85 });
-    ctx.audio.play('thud', null, { gain: 0.55, rate: 0.75 });
+    ctx.audio.play('explosion', pos, { gain: chain > 1 ? 0.8 : 1.0, ref: 7, rolloff: 0.85 });
+    ctx.audio.play('thud', null, { gain: 0.5, rate: 0.75 });
     const cam = ctx.camera.getWorldPosition(_v1);
     const dp = cam.distanceTo(pos);
     ctx.addShake(Math.min(1, Math.max(0.1, 1 - dp / (radius * 3.4)) * 1.05));
@@ -579,7 +840,7 @@ export class DestructibleSystem {
       _v3.copy(cp).sub(pos);
       if (_v3.lengthSq() < 1e-4) _v3.set(0, 1, 0);
       _v3.y += 0.35; _v3.normalize();
-      this.hit(o, dmg, pos, _v3, impulse * (0.35 + fall * 0.9), 'explosion');
+      this.hit(o, dmg, pos, _v3, impulse * (0.35 + fall * 0.9), 'explosion', chain);
     }
     // wake everything else in the room as the shockwave passes (stacks shift and settle)
     this._wakeAll();
@@ -675,6 +936,8 @@ export class DestructibleSystem {
       try { ctx.world.removeRigidBody(db.body); } catch (e) { /* noop */ }
     }
     this.debris = [];
+    for (const rb of this.rubble) { if (rb && rb.mesh) ctx.scene.remove(rb.mesh); }
+    this.rubble = [];
     for (const o of this.objs) {
       ctx.scene.remove(o.root);
       if (o.body) { try { ctx.world.removeRigidBody(o.body); } catch (e) { /* noop */ } o.body = null; }

@@ -14,11 +14,12 @@ export class UI {
       menu: this.$('menu'), loadingBox: this.$('loading-box'), loadFill: this.$('load-fill'), loadLabel: this.$('load-label'),
       modeSelect: this.$('mode-select'), controlsHint: this.$('controls-hint'), pause: this.$('pause'), result: this.$('result'),
       resScore: this.$('res-score'), resPct: this.$('res-pct'), resCombo: this.$('res-combo'), btnRetry: this.$('btn-retry'), btnFree: this.$('btn-free'),
-      btnMute: this.$('btn-mute'), btnQuality: this.$('btn-quality'), btnReset: this.$('btn-reset'),
+      btnMute: this.$('btn-mute'), btnQuality: this.$('btn-quality'), btnReset: this.$('btn-reset'), btnPause: this.$('btn-pause'),
       btnFire: this.$('btn-fire'), btnJump: this.$('btn-jump'), joystick: this.$('joystick'), joystickKnob: this.$('joystick-knob'),
       modeBadge: this.$('mode-badge'), perf: this.$('perf'),
     };
     this.slots = [];
+    this._popupList = [];
     this.isTouch = ctx.input ? ctx.input.isTouch : false;
     this._lastHud = {};
     this._buildSlots();
@@ -47,6 +48,7 @@ export class UI {
     this.el.btnMute.addEventListener('click', (e) => { e.stopPropagation(); ctx.toggleMute(); });
     this.el.btnQuality.addEventListener('click', (e) => { e.stopPropagation(); ctx.toggleQuality(); });
     this.el.btnReset.addEventListener('click', (e) => { e.stopPropagation(); ctx.resetRoom(); });
+    if (this.el.btnPause) this.el.btnPause.addEventListener('click', (e) => { e.stopPropagation(); if (ctx.pause) ctx.pause(); });
     for (const card of this.el.modeSelect.querySelectorAll('.mode-card')) {
       card.addEventListener('click', () => { ctx.startGame(card.dataset.mode); });
     }
@@ -74,8 +76,9 @@ export class UI {
     document.body.classList.toggle('touch', !!isTouch);
     this.el.btnFire.classList.toggle('hidden', !isTouch);
     this.el.btnJump.classList.toggle('hidden', !isTouch);
+    if (this.el.btnPause) this.el.btnPause.classList.toggle('hidden', !isTouch);
     this.el.controlsHint.innerHTML = isTouch
-      ? '<b>모바일</b> 왼쪽 화면 드래그 = 이동 조이스틱 · 오른쪽 드래그 = 시점 회전 · <b>발사</b>/<b>점프</b> 버튼 · 하단 무기 슬롯(1~5) 터치 교체 · 상단 <b>고/중</b> 화질 전환 · <b>↺</b> 리셋'
+      ? '<b>모바일</b> 왼쪽 화면 드래그 = 이동 조이스틱 · 오른쪽 드래그 = 시점 회전 · <b>발사</b>/<b>점프</b> 버튼 · 우상단 ⏸ 일시정지 · 하단 무기 슬롯(1~5) 터치 교체 · 상단 <b>고/중</b> 화질 전환 · <b>↺</b> 리셋'
       : '<span class="k">WASD</span> 이동 · <span class="k">Space</span> 점프 · <span class="k">마우스</span> 조준 · <span class="k">좌클릭</span> 발사 · <span class="k">1~5</span> 무기 · <span class="k">R</span> 리셋 · <span class="k">M</span> 음소거 · <span class="k">Esc</span> 일시정지';
   }
 
@@ -123,14 +126,42 @@ export class UI {
 
   popupAt(x, y, text, combo = false) {
     const box = this.el.popups;
-    while (box.childElementCount >= 9) box.removeChild(box.firstElementChild);
+    const now = performance.now();
+    const W = window.innerWidth, H = window.innerHeight;
+    // 화면 밖으로 잘리지 않도록 여백 확보
+    let px = Math.min(W - 70, Math.max(70, x));
+    let py = Math.min(H - 100, Math.max(80, y));
+    // 겹침 방지: 최근 팝업과 62px 이내면 위/옆으로 스택 오프셋 (P2)
+    this._popupList = this._popupList.filter((p) => now - p.t < 1000 && p.el.isConnected);
+    for (let k = 0; k < 4; k++) {
+      const clash = this._popupList.some((p) => Math.hypot(p.x - px, p.y - py) < 66);
+      if (!clash) break;
+      py -= 30; px += (k % 2 === 0 ? 30 : -58);
+      px = Math.min(W - 70, Math.max(70, px));
+    }
+    while (box.childElementCount >= 12) {
+      const first = box.firstElementChild;
+      this._popupList = this._popupList.filter((p) => p.el !== first);
+      box.removeChild(first);
+    }
     const d = document.createElement('div');
     d.className = 'popup' + (combo ? ' combo' : '');
     d.textContent = text;
-    d.style.left = `${x + (Math.random() * 44 - 22)}px`;
-    d.style.top = `${y + (Math.random() * 26 - 13)}px`;
+    d.style.left = `${px}px`;
+    d.style.top = `${py}px`;
     box.appendChild(d);
-    setTimeout(() => d.remove(), 1000);
+    const rec = { el: d, x: px, y: py, t: now };
+    this._popupList.push(rec);
+    setTimeout(() => {
+      d.remove();
+      const i = this._popupList.indexOf(rec);
+      if (i >= 0) this._popupList.splice(i, 1);
+    }, 1000);
+  }
+
+  clearPopups() {
+    if (this.el.popups) this.el.popups.innerHTML = '';
+    this._popupList = [];
   }
 
   showJoystick(x, y) {

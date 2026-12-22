@@ -17,7 +17,11 @@ const canvas = document.getElementById('game');
 const params = new URLSearchParams(location.search);
 const perfOn = params.has('perf');
 
-const isCoarse = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+// P1-7: maxTouchPoints>0 만으로 모바일 모드로 잠그지 않는다.
+// (pointer: coarse) / (hover: none) 기반 기본값 + 실제 첫 입력(터치 vs 마우스)에 따라 런타임 전환.
+const mqCoarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+const mqNoHover = !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
+const isCoarse = mqCoarse || (mqNoHover && (navigator.maxTouchPoints || 0) > 0);
 
 const ctx = {
   canvas,
@@ -50,10 +54,23 @@ ctx.audio = new AudioEngine();
 ctx.input = new InputController(ctx, canvas);
 ctx.ui = new UI(ctx);
 ctx.getState = () => gameState;
+let hadPointerLock = false;
 ctx.onPointerLockChange = (locked) => {
-  if (locked && gameState === 'paused') resumeGameInternal();
-  else if (!locked && gameState === 'playing' && !ctx.input.isTouch) pauseGame();
+  if (locked) {
+    hadPointerLock = true;
+    if (gameState === 'paused') resumeGameInternal();
+  } else if (hadPointerLock && gameState === 'playing' && ctx.input.inputMode === 'mouse') {
+    // 포인터락을 실제로 얻은 상태에서만 Escape 이탈을 일시정지로 처리 (락 실패 폴백은 계속 플레이)
+    hadPointerLock = false;
+    pauseGame();
+  }
 };
+ctx.setInputMode = (mode) => {
+  if (!ctx.input) return;
+  ctx.input.setInputMode(mode);
+  if (mode === 'touch') ctx.input.exitPointerLock();
+};
+ctx.pause = () => pauseGame();
 
 // ---------- game state ----------
 let gameState = 'loading';           // loading | menu | playing | paused | ended
@@ -69,6 +86,7 @@ const game = {
 let shakeTrauma = 0;
 let hitStopT = 0;
 let aimTimer = 0;
+let lastExplosionBreakT = -10;
 let fps = 60, fpsAcc = 0, fpsFrames = 0;
 
 const _tmpA = new THREE.Vector3(), _tmpB = new THREE.Vector3(), _tmpC = new THREE.Vector3();
@@ -84,10 +102,22 @@ function comboMultFor(combo) {
 function fmtMult(m) { return Number.isInteger(m) ? `${m}` : m.toFixed(1); }
 
 ctx.onBreak = (o) => {
-  game.combo += 1;
+  const nowT = performance.now() / 1000;
+  const src = o.breakSource || 'weapon';
+  let comboGain = 1;
+  let multCap = Infinity;
+  // 폭발 유래 동시 연쇄 파괴 콤보 폭증 제한 (P1-3): 같은 폭발 연쇄 안에서는 콤보 +1을 첫 파괴에만 적용
+  if (src === 'explosion') {
+    if (nowT - lastExplosionBreakT < GAME.EXPLOSION_COMBO_WINDOW) {
+      comboGain = 0;
+      multCap = 1.5;
+    }
+    lastExplosionBreakT = nowT;
+  }
+  game.combo += comboGain;
   if (game.combo > game.maxCombo) game.maxCombo = game.combo;
-  game.comboTimer = GAME.COMBO_WINDOW;
-  const mult = comboMultFor(game.combo);
+  if (comboGain > 0) game.comboTimer = GAME.COMBO_WINDOW;
+  const mult = Math.min(multCap, comboMultFor(game.combo));
   const gained = Math.round(o.points * mult);
   game.score += gained;
   if (ctx.destructibles) {
@@ -100,7 +130,7 @@ ctx.onBreak = (o) => {
   if (v.z < 1) {
     const x = (v.x * 0.5 + 0.5) * window.innerWidth;
     const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
-    ctx.ui.popupAt(x, y, `+${gained}${game.combo >= 2 ? `  ×${fmtMult(mult)}` : ''}`, game.combo >= 2);
+    ctx.ui.popupAt(x, y, `+${gained}${game.combo >= 2 && comboGain > 0 ? `  ×${fmtMult(mult)}` : ''}`, game.combo >= 2 && comboGain > 0);
   }
 };
 
@@ -140,6 +170,7 @@ function startGame(mode) {
   ctx.ui.showResult(false);
   ctx.ui.showPause(false);
   ctx.ui.showHUD(true);
+  ctx.ui.clearPopups();
   setState('playing');
   ctx.input.setEnabled(true);
   if (!ctx.input.isTouch) ctx.input.requestPointerLock();
@@ -158,6 +189,7 @@ function resetRoom() {
   ctx.input.resetToSpawn();
   shakeTrauma = 0; hitStopT = 0;
   ctx.ui.showResult(false);
+  ctx.ui.clearPopups();
   if (gameState === 'ended') {
     setState('playing');
     ctx.input.setEnabled(true);
@@ -416,18 +448,33 @@ window.__SMASH = {
   toggleMute: () => ctx.toggleMute(),
   pause: () => pauseGame(),
   resume: () => resumeGameInternal(),
+  renderStats: () => {
+    const r = renderer; const prev = r.info.autoReset;
+    r.info.autoReset = false; r.info.reset();
+    ctx.composer.render();
+    const out = { calls: r.info.render.calls, tris: r.info.render.triangles, points: r.info.render.points,
+      geometries: r.info.memory.geometries, textures: r.info.memory.textures, programs: r.info.programs ? r.info.programs.length : null };
+    r.info.autoReset = prev;
+    return out;
+  },
   getStats: () => ({
     state: gameState, mode: game.mode, score: game.score, combo: game.combo, maxCombo: game.maxCombo,
     timeLeft: game.timeLeft, destroyPct: game.destroyPct,
     destroyed: ctx.destructibles ? ctx.destructibles.destroyedCount : 0,
     total: ctx.destructibles ? ctx.destructibles.objs.length : 0,
     debris: ctx.destructibles ? ctx.destructibles.debris.length : 0,
+    rubble: ctx.destructibles ? ctx.destructibles.rubble.length : 0,
+    maxDebris: ctx.destructibles ? ctx.destructibles.maxDebris : 0,
     rocketCount: ctx.weapons ? ctx.weapons.rockets.length : 0,
     grenadeCount: ctx.weapons ? ctx.weapons.grenades.length : 0,
     weapon: ctx.weapons ? ctx.weapons.current : 0,
     yaw: ctx.input.yaw, pitch: ctx.input.pitch, pos: ctx.input.pos.toArray(),
+    inputMode: ctx.input.inputMode, pointerLocked: ctx.input.pointerLocked, lockFallback: !!ctx.input.lockFallback,
     quality: ctx.quality, fps,
+    fov: camera.fov, aspect: camera.aspect,
+    hfov: 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * 180 / Math.PI,
   }),
+  setInputMode: (mode) => ctx.setInputMode(mode),
   render: () => ctx.composer.render(),
   step: (seconds) => {
     const n = Math.max(1, Math.round(seconds * 60));
