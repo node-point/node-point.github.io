@@ -575,9 +575,11 @@ body.ui-hidden .attr-mini{opacity:0;pointer-events:none}
 #btn-lock:active svg{stroke:#9ee7ff}
 
 @media (max-width:760px){
-  .hud-base{font-size:9.5px;margin-top:7px;gap:5px;padding-left:9px;max-width:100%}
+  /* v13 — 휴대폰에서는 시대 이름 대신 실제 표시 중인 위성·촬영일을 HUD 바닥 줄에 보여준다 */
+  .hud-base{font-size:9.5px;margin-top:7px;gap:5px;padding-left:9px;max-width:calc(100vw - 148px)}
   .hud-base span{padding-left:7px}
-  .hud-base span:nth-of-type(2){display:none}
+  .hud-base b{display:none}
+  .hud-base span:nth-of-type(1){display:none}
 }
 
 /* v4 모바일 — v12: 작은 휴대폰(≤480)은 로고 마크만 남기고 다크 버튼을 노출한다 */

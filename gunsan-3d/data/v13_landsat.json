@@ -1,0 +1,382 @@
+{
+ "version": "v13",
+ "bbox_lonlat": [
+  126.16,
+  35.7,
+  127.0,
+  36.2
+ ],
+ "grid": {
+  "w": 2400,
+  "h": 1765,
+  "crs": "EPSG:3857",
+  "px_m_3857": 38.96
+ },
+ "images": [
+  {
+   "year": 1984,
+   "date": "1984-07-30",
+   "datetime": "1984-07-30T01:40:41.000006Z",
+   "sat": "Landsat 5",
+   "sensor": "TM",
+   "platform": "landsat-5",
+   "instrument": [
+    "tm"
+   ],
+   "scene_id": "LT05_L2SP_116035_19840730_02_T1",
+   "scene_cloud_pct": 4.0,
+   "local_cloud_pct": 1.08,
+   "local_water_pct": 54.1,
+   "gsd_m": 30,
+   "proj_epsg": 32652,
+   "wrs": "116/035",
+   "collection": "T1",
+   "sun_elevation": 58.1,
+   "file": "img/v13_sat_1984.webp",
+   "bytes": 1248412,
+   "webp_size": [
+    2400,
+    1765
+   ],
+   "bbox_lonlat": [
+    126.16,
+    35.7,
+    127.0,
+    36.2
+   ],
+   "corners_ll": [
+    [
+     126.16,
+     36.2
+    ],
+    [
+     127.0,
+     36.2
+    ],
+    [
+     127.0,
+     35.7
+    ],
+    [
+     126.16,
+     35.7
+    ]
+   ],
+   "source": "USGS/NASA Landsat Collection 2 Level-2 (30m) via Microsoft Planetary Computer STAC",
+   "stac_api": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LT05_L2SP_116035_19840730_02_T1"
+  },
+  {
+   "year": 1990,
+   "date": "1990-03-09",
+   "datetime": "1990-03-09T01:32:12.027056Z",
+   "sat": "Landsat 5",
+   "sensor": "TM",
+   "platform": "landsat-5",
+   "instrument": [
+    "tm"
+   ],
+   "scene_id": "LT05_L2SP_116035_19900309_02_T1",
+   "scene_cloud_pct": 1.0,
+   "local_cloud_pct": 0.83,
+   "local_water_pct": 54.0,
+   "gsd_m": 30,
+   "proj_epsg": 32652,
+   "wrs": "116/035",
+   "collection": "T1",
+   "sun_elevation": 38.6,
+   "file": "img/v13_sat_1990.webp",
+   "bytes": 1573494,
+   "webp_size": [
+    2400,
+    1765
+   ],
+   "bbox_lonlat": [
+    126.16,
+    35.7,
+    127.0,
+    36.2
+   ],
+   "corners_ll": [
+    [
+     126.16,
+     36.2
+    ],
+    [
+     127.0,
+     36.2
+    ],
+    [
+     127.0,
+     35.7
+    ],
+    [
+     126.16,
+     35.7
+    ]
+   ],
+   "source": "USGS/NASA Landsat Collection 2 Level-2 (30m) via Microsoft Planetary Computer STAC",
+   "stac_api": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LT05_L2SP_116035_19900309_02_T1"
+  },
+  {
+   "year": 1995,
+   "date": "1995-02-19",
+   "datetime": "1995-02-19T01:22:39.160088Z",
+   "sat": "Landsat 5",
+   "sensor": "TM",
+   "platform": "landsat-5",
+   "instrument": [
+    "tm"
+   ],
+   "scene_id": "LT05_L2SP_116035_19950219_02_T1",
+   "scene_cloud_pct": 0.0,
+   "local_cloud_pct": 0.26,
+   "local_water_pct": 56.5,
+   "gsd_m": 30,
+   "proj_epsg": 32652,
+   "wrs": "116/035",
+   "collection": "T1",
+   "sun_elevation": 31.2,
+   "file": "img/v13_sat_1995.webp",
+   "bytes": 1640272,
+   "webp_size": [
+    2400,
+    1765
+   ],
+   "bbox_lonlat": [
+    126.16,
+    35.7,
+    127.0,
+    36.2
+   ],
+   "corners_ll": [
+    [
+     126.16,
+     36.2
+    ],
+    [
+     127.0,
+     36.2
+    ],
+    [
+     127.0,
+     35.7
+    ],
+    [
+     126.16,
+     35.7
+    ]
+   ],
+   "source": "USGS/NASA Landsat Collection 2 Level-2 (30m) via Microsoft Planetary Computer STAC",
+   "stac_api": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LT05_L2SP_116035_19950219_02_T1"
+  },
+  {
+   "year": 2000,
+   "date": "2000-05-07",
+   "datetime": "2000-05-07T01:47:02.988081Z",
+   "sat": "Landsat 5",
+   "sensor": "TM",
+   "platform": "landsat-5",
+   "instrument": [
+    "tm"
+   ],
+   "scene_id": "LT05_L2SP_116035_20000507_02_T1",
+   "scene_cloud_pct": 0.0,
+   "local_cloud_pct": 0.13,
+   "local_water_pct": 54.7,
+   "gsd_m": 30,
+   "proj_epsg": 32652,
+   "wrs": "116/035",
+   "collection": "T1",
+   "sun_elevation": 59.9,
+   "file": "img/v13_sat_2000.webp",
+   "bytes": 1306332,
+   "webp_size": [
+    2400,
+    1765
+   ],
+   "bbox_lonlat": [
+    126.16,
+    35.7,
+    127.0,
+    36.2
+   ],
+   "corners_ll": [
+    [
+     126.16,
+     36.2
+    ],
+    [
+     127.0,
+     36.2
+    ],
+    [
+     127.0,
+     35.7
+    ],
+    [
+     126.16,
+     35.7
+    ]
+   ],
+   "source": "USGS/NASA Landsat Collection 2 Level-2 (30m) via Microsoft Planetary Computer STAC",
+   "stac_api": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LT05_L2SP_116035_20000507_02_T1"
+  },
+  {
+   "year": 2005,
+   "date": "2005-10-12",
+   "datetime": "2005-10-12T01:59:28.726069Z",
+   "sat": "Landsat 5",
+   "sensor": "TM",
+   "platform": "landsat-5",
+   "instrument": [
+    "tm"
+   ],
+   "scene_id": "LT05_L2SP_116035_20051012_02_T1",
+   "scene_cloud_pct": 1.0,
+   "local_cloud_pct": 0.03,
+   "local_water_pct": 56.3,
+   "gsd_m": 30,
+   "proj_epsg": 32652,
+   "wrs": "116/035",
+   "collection": "T1",
+   "sun_elevation": 42.4,
+   "file": "img/v13_sat_2005.webp",
+   "bytes": 1329984,
+   "webp_size": [
+    2400,
+    1765
+   ],
+   "bbox_lonlat": [
+    126.16,
+    35.7,
+    127.0,
+    36.2
+   ],
+   "corners_ll": [
+    [
+     126.16,
+     36.2
+    ],
+    [
+     127.0,
+     36.2
+    ],
+    [
+     127.0,
+     35.7
+    ],
+    [
+     126.16,
+     35.7
+    ]
+   ],
+   "source": "USGS/NASA Landsat Collection 2 Level-2 (30m) via Microsoft Planetary Computer STAC",
+   "stac_api": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LT05_L2SP_116035_20051012_02_T1"
+  },
+  {
+   "year": 2010,
+   "date": "2010-09-24",
+   "datetime": "2010-09-24T02:01:35.626050Z",
+   "sat": "Landsat 5",
+   "sensor": "TM",
+   "platform": "landsat-5",
+   "instrument": [
+    "tm"
+   ],
+   "scene_id": "LT05_L2SP_116035_20100924_02_T1",
+   "scene_cloud_pct": 1.0,
+   "local_cloud_pct": 0.43,
+   "local_water_pct": 54.0,
+   "gsd_m": 30,
+   "proj_epsg": 32652,
+   "wrs": "116/035",
+   "collection": "T1",
+   "sun_elevation": 48.5,
+   "file": "img/v13_sat_2010.webp",
+   "bytes": 1162652,
+   "webp_size": [
+    2400,
+    1765
+   ],
+   "bbox_lonlat": [
+    126.16,
+    35.7,
+    127.0,
+    36.2
+   ],
+   "corners_ll": [
+    [
+     126.16,
+     36.2
+    ],
+    [
+     127.0,
+     36.2
+    ],
+    [
+     127.0,
+     35.7
+    ],
+    [
+     126.16,
+     35.7
+    ]
+   ],
+   "source": "USGS/NASA Landsat Collection 2 Level-2 (30m) via Microsoft Planetary Computer STAC",
+   "stac_api": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LT05_L2SP_116035_20100924_02_T1"
+  },
+  {
+   "year": 2013,
+   "date": "2013-09-16",
+   "datetime": "2013-09-16T02:13:25.368482Z",
+   "sat": "Landsat 8",
+   "sensor": "OLI/TIRS",
+   "platform": "landsat-8",
+   "instrument": [
+    "oli",
+    "tirs"
+   ],
+   "scene_id": "LC08_L2SP_116035_20130916_02_T1",
+   "scene_cloud_pct": 0.02,
+   "local_cloud_pct": 0.07,
+   "local_water_pct": 53.0,
+   "gsd_m": 30,
+   "proj_epsg": 32652,
+   "wrs": "116/035",
+   "collection": "T1",
+   "sun_elevation": 52.2,
+   "file": "img/v13_sat_2013.webp",
+   "bytes": 1165634,
+   "webp_size": [
+    2400,
+    1765
+   ],
+   "bbox_lonlat": [
+    126.16,
+    35.7,
+    127.0,
+    36.2
+   ],
+   "corners_ll": [
+    [
+     126.16,
+     36.2
+    ],
+    [
+     127.0,
+     36.2
+    ],
+    [
+     127.0,
+     35.7
+    ],
+    [
+     126.16,
+     35.7
+    ]
+   ],
+   "source": "USGS/NASA Landsat Collection 2 Level-2 (30m) via Microsoft Planetary Computer STAC",
+   "stac_api": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LC08_L2SP_116035_20130916_02_T1"
+  }
+ ]
+}

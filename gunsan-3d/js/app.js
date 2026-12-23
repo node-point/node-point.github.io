@@ -1,5 +1,19 @@
 /* ============================================================
-   군산 3D 타임맵 v12 · 1899 — 2026
+   군산 3D 타임맵 v13 · 1899 — 2026
+   - v13 (2026-12-23): 1984~2013 실제 공공 위성사진(Landsat) 보강 + 1930 자막·글꼴 확인.
+     · 1984~2013: USGS/NASA Landsat Collection 2 Level-2 (30m) — Microsoft Planetary Computer STAC
+       에서 군산을 담은 cloud-free 에 가까운 path116/row035 장면을 받아 EPSG:3857 격자
+       (2400×1765, 38.96 m/px)로 정사 매칭한 WebP 7장(img/v13_sat_*.webp, 총 8.99MB).
+       연도표: 1984-07-30 L5 · 1990-03-09 L5 · 1995-02-19 L5 · 2000-05-07 L5 · 2005-10-12 L5 ·
+       2010-09-24 L5 · 2013-09-16 L8. 1984~2013 사이 해는 그 해 이하 가장 최근 장면을 쓴다.
+       MapLibre image source 레이어 2장(ls-a/ls-b)을 크로스페이드로 갈아 끼워 메모리를 아낀다.
+       이 구간은 v12 복원 덮개(논밭·옛 바다·옛 섬·교량 마스크·2026 산림 패턴)를 걷고, 포인트 틴트만
+       v12보다 조금 옅게(바다 38%·강 34%·호수 40%·산 30%) 얹고 밝기 상한을 낮춰(bmax 0.72) 위성사진 자체 색이 잘 보이게 했다.
+       1899~1983 은 v12 복원/지도 베이스를 유지한다(위성사진이라고 표기하지 않음).
+     · HUD 바닥 줄에 실제 표시 중인 연도·위성 출처(‘실제 위성 · Landsat 5 (1990-03-09)’,
+       ‘실제 위성 · Esri Wayback (2015-06-24)’, ‘최신 위성 · Esri World Imagery (2026)’)를 그대로 표기.
+     · 자막 오타 재검색: 소스 전체 0건(정본 ‘일제강점기’). v12 검수 캡처의 자형은
+       컨테이너 폰트 폴백이 ‘강’을 ‘감’처럼 그린 것으로, v13 검수는 한글 폰트(fontconfig)를 물려 확인했다.
    - v12 (2026-12-23): 대표님 승인 — A 자연스러운 반투명 포인트 틴트 + B 검수 결함 9건.
      · A 포인트 틴트(실사 질감 유지): 산·숲에 딥 에메랄드 #2D8A56 37% 틴트(forest-tint-*),
        바다(서해·외항, 2026 포함 전 시대)에 딥 마린 블루 #0B4F7C 40% 틴트 + 해안선 밝은 림 #7DD3FC,
@@ -111,6 +125,23 @@ const WAYBACK = [
 const wbTiles = (id) =>
   `https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${id}/{z}/{y}/{x}`;
 
+/* v13 — 1984~2013 실제 공공 위성사진 (USGS/NASA Landsat Collection 2 Level-2, 30m).
+   Microsoft Planetary Computer STAC(무인증 SAS 토큰)에서 군산 path116/row035 구름 적은 장면을
+   받아 EPSG:3857 격자로 정사 매칭한 WebP (자료 설명 data/v13_landsat.json, scripts/build_v13_landsat.py).
+   좌표: 좌상단 [126.16,36.20] → 우상단 [127.00,36.20] → 우하단 [127.00,35.70] → 좌하단 [126.16,35.70]. */
+const LANDSAT_CORNERS = [[126.16, 36.20], [127.00, 36.20], [127.00, 35.70], [126.16, 35.70]];
+const LANDSAT = [
+  { year: 1984, date: '1984-07-30', sat: 'Landsat 5', file: 'img/v13_sat_1984.webp', cloud: 1.08, scene: 'LT05_L2SP_116035_19840730_02_T1' },
+  { year: 1990, date: '1990-03-09', sat: 'Landsat 5', file: 'img/v13_sat_1990.webp', cloud: 0.83, scene: 'LT05_L2SP_116035_19900309_02_T1' },
+  { year: 1995, date: '1995-02-19', sat: 'Landsat 5', file: 'img/v13_sat_1995.webp', cloud: 0.26, scene: 'LT05_L2SP_116035_19950219_02_T1' },
+  { year: 2000, date: '2000-05-07', sat: 'Landsat 5', file: 'img/v13_sat_2000.webp', cloud: 0.13, scene: 'LT05_L2SP_116035_20000507_02_T1' },
+  { year: 2005, date: '2005-10-12', sat: 'Landsat 5', file: 'img/v13_sat_2005.webp', cloud: 0.03, scene: 'LT05_L2SP_116035_20051012_02_T1' },
+  { year: 2010, date: '2010-09-24', sat: 'Landsat 5', file: 'img/v13_sat_2010.webp', cloud: 0.43, scene: 'LT05_L2SP_116035_20100924_02_T1' },
+  { year: 2013, date: '2013-09-16', sat: 'Landsat 8', file: 'img/v13_sat_2013.webp', cloud: 0.07, scene: 'LC08_L2SP_116035_20130916_02_T1' },
+];
+const LANDSAT_FIRST = 1984;
+const LANDSAT_LAST = 2013;
+
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 /* ---------------- 시대 챕터 (카메라 · 자막) ---------------- */
@@ -166,6 +197,9 @@ const FINALE = {
 /* v5 — 네 시대 모두 최근 위성사진과 같은 자연색. 색 보정은 공통값 하나로 통일하고,
    바랜 필름·한지 질감은 없앴다. 시대 차이는 '바닥에 깔리는 내용'(논밭 덮개·옛 도로·물)으로만 낸다. */
 const PHOTO_PAINT = { sat: 0.18, con: 0.03, bmin: 0.0, bmax: 1.0, hue: 0 };
+/* v13 — Landsat 진천연색 합성본은 이미 백분위 스트레치·채도 보정(1.22)을 마쳤다.
+   앱의 다른 시대 화면과 톤을 맞추기 위해 밝기 상한을 낮추고(bmax 0.72) 대비·채도를 살짝 올린다. */
+const LS_ADJUST = { sat: 0.14, con: 0.10, bmin: 0.0, bmax: 0.72, hue: 0 };
 
 /* v8 — 위성 소스별 색 보정값.
    2026년 최신 위성(sat-cur)을 기준으로 삼아, 같은 지역의 2014~2025 Wayback 타일을 받아
@@ -180,6 +214,8 @@ const PHOTO_ADJUST = {
   'sat-wb2021': { sat: 0.112, con: -0.016, bmin: 0.031, bmax: 0.953, hue: 0.0 },
   'sat-wb2023': { sat: 0.117, con: -0.017, bmin: 0.035, bmax: 0.958, hue: 0.0 },
   'sat-wb2025': { sat: 0.103, con: -0.014, bmin: 0.021, bmax: 0.95, hue: 0.0 },
+  'ls1984': LS_ADJUST, 'ls1990': LS_ADJUST, 'ls1995': LS_ADJUST, 'ls2000': LS_ADJUST,
+  'ls2005': LS_ADJUST, 'ls2010': LS_ADJUST, 'ls2013': LS_ADJUST,
 };
 
 const ERAS = [
@@ -195,8 +231,8 @@ const ERAS = [
     water: 0.97,
   },
   {
-    id: 'print', from: 1946, to: 1989, name: '산업화기 · 자연색 복원',
-    note: '실제 논밭·산림 색 그대로에 그 시절 도로망과 매립 이전 바다를 겹쳤습니다.',
+    id: 'print', from: 1946, to: 1989, name: '산업화기 · 자연색',
+    note: '1983년까지는 복원 바닥, 1984년부터는 Landsat 5 실제 위성사진 위에 그 시절 도로망을 얹습니다.',
     accent: '#c2793c',
     grade: 'none',
     paper: 0, grain: 0.02, vig: 0.05,
@@ -207,7 +243,7 @@ const ERAS = [
   },
   {
     id: 'digital', from: 1990, to: 2009, name: '도시도 · 자연색',
-    note: '2014년 위성사진에 1990~2000년대 도로망을 얹은 도시도입니다. 색은 최근 사진과 같습니다.',
+    note: '1990~2009년은 Landsat 5 실제 위성사진(1990·1995·2000·2005년 장면) 위에 그 시절 도로망을 얹습니다.',
     accent: '#5f9a86',
     grade: 'none',
     paper: 0, grain: 0.015, vig: 0.04,
@@ -218,7 +254,7 @@ const ERAS = [
   },
   {
     id: 'photo', from: 2010, to: 2026, name: '실제 위성 + 3D',
-    note: '2014년부터는 Esri Wayback 의 실제 그해 위성사진을, 2026년은 최신 위성사진을 씁니다.',
+    note: '2010~2013년은 Landsat 실제 위성, 2014~2025년은 Esri Wayback, 2026년은 Esri 최신 위성사진입니다.',
     accent: '#8fb0c9',
     grade: 'none',
     paper: 0, grain: 0.015, vig: 0.04,
@@ -390,6 +426,10 @@ const state = {
   recAnim: null,
   infraAnim: null,
   wbId: null,
+  lsOn: false,          // v13 — Landsat 실제 위성 레이어 표시 중
+  lsLayer: null,        // 지금 보이는 ls-a / ls-b
+  lsYear: null,         // 지금 올려진 Landsat 장면 연도
+  lsFade: null,         // 크로스페이드 rAF 핸들
   lastInteract: 0,
 };
 
@@ -555,7 +595,7 @@ const map = new maplibregl.Map({
 map.addControl(new maplibregl.AttributionControl({
   compact: true,
   customAttribution:
-    '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Esri World Imagery · Esri Wayback',
+    '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Esri World Imagery · Esri Wayback · USGS/NASA Landsat',
 }), 'bottom-right');
 
 /* 거점 라벨 */
@@ -737,7 +777,7 @@ function updateHud(y) {
   if (base) {
     const until = Math.min(END_YEAR, state.snap + 4);
     const span = state.snap >= END_YEAR ? '2026' : `${state.snap}–${until}`;
-    const photo = photoLabel(state.snap);
+    const photo = photoLabel(state.year);
     base.innerHTML = `<b>${era.name}</b><span>${span} 스냅샷</span><span>${photo}</span>`;
     if (base.dataset.snap !== String(state.snap)) {
       base.dataset.snap = String(state.snap);
@@ -766,47 +806,189 @@ function updateHud(y) {
   }
 }
 
-/* 바닥 지도 이름.
-   2014년 이전 화면은 복원 바닥(Landuse 덮개 + 옛 도로)이므로, 바탕 타일 이름을 그대로 쓰면
-   '1930년인데 실제 위성 2014-06-11'처럼 읽혀 혼란스럽다. 복원임을 그대로 밝힌다. */
-function photoLabel(snap) {
-  const target = photoFor(snap);
-  if (snap < 2014) return '복원 바닥';
-  if (target === 'sat-cur') return '최신 위성 2026';
-  const w = WAYBACK.find((x) => `sat-wb${x.year}` === target);
-  return w ? `실제 위성 ${w.date}` : '';
+/* 바닥 지도 이름 — v13: 실제 표시 중인 연도·위성 출처를 그대로 밝힌다.
+   · 1899~1983: 복원 바닥 (실제 위성이라고 부르지 않는다)
+   · 1984~2013: USGS/NASA Landsat 5·8 실제 위성 (그 해 이하 가장 최근 장면)
+   · 2014~2025: Esri World Imagery Wayback · 2026: Esri World Imagery 최신 */
+function landsatFor(y) {
+  if (y < LANDSAT_FIRST || y > LANDSAT_LAST) return null;
+  let best = LANDSAT[0];
+  for (const l of LANDSAT) if (l.year <= y) best = l;
+  return best;
 }
-function photoFor(snap) {
-  if (snap >= END_YEAR) return 'sat-cur';
+function waybackFor(y) {
   let best = WAYBACK[0];
-  for (const w of WAYBACK) if (w.year <= snap + 1) best = w;
-  return `sat-wb${best.year}`;
+  for (const w of WAYBACK) if (w.year <= y) best = w;
+  return best;
+}
+function photoFor(y) {
+  if (y >= END_YEAR) return 'sat-cur';
+  if (y >= 2014) return `sat-wb${waybackFor(y).year}`;
+  const l = landsatFor(y);
+  if (l) return `ls${l.year}`;
+  return 'base';
+}
+const isLandsatPhoto = (t) => typeof t === 'string' && t.startsWith('ls');
+function photoLabel(y) {
+  const target = photoFor(y);
+  if (target === 'base') return '복원 바닥';
+  if (target === 'sat-cur') return '최신 위성 · Esri World Imagery (2026)';
+  if (isLandsatPhoto(target)) {
+    const l = LANDSAT.find((x) => `ls${x.year}` === target);
+    return l ? `실제 위성 · ${l.sat} (${l.date})` : '';
+  }
+  const w = WAYBACK.find((x) => `sat-wb${x.year}` === target);
+  return w ? `실제 위성 · Esri Wayback (${w.date})` : '';
 }
 
 /* ---------------- 5년 스냅샷 적용 ---------------- */
 const PHOTO_LAYERS = ['sat', 'sat-wb'];
 const activeSatLayer = () => (state.photo === 'sat-cur' ? 'sat' : 'sat-wb');
 
-function setPhoto(snap) {
-  const target = photoFor(snap);
-  const layer = target === 'sat-cur' ? 'sat' : 'sat-wb';
-  if (!map.getLayer(layer)) return;
+/* v13 — Landsat 이미지 레이어 2장을 번갈아 쓰며 크로스페이드한다.
+   한 번에 2장(디코딩 약 2×17MB)만 들고 있어, 7개 연도를 모두 소스로 올리지 않는다. */
+const LS_LAYERS = ['ls-a', 'ls-b'];
+const LS_FADE_MS = 620;
+
+function ensureLandsatLayers(entry) {
+  if (map.getSource('ls-a')) return true;
+  if (!map.getLayer('ground')) return false;
+  try {
+    /* 첫 장면을 곧바로 url 로 넣는다 — 1984 를 먼저 받았다가 바꿔 끼우면 중단된 요청(AbortError)이 남는다. */
+    const url = (entry || LANDSAT[0]).file;
+    map.addSource('ls-a', { type: 'image', url, coordinates: LANDSAT_CORNERS });
+    map.addSource('ls-b', { type: 'image', url, coordinates: LANDSAT_CORNERS });
+    for (const id of LS_LAYERS) {
+      map.addLayer({
+        id, type: 'raster', source: id, minzoom: 0, maxzoom: 20,
+        layout: { visibility: 'none' },
+        paint: {
+          'raster-opacity': 0, 'raster-fade-duration': 0, 'raster-resampling': 'linear',
+          'raster-saturation': LS_ADJUST.sat, 'raster-contrast': LS_ADJUST.con,
+          'raster-brightness-min': LS_ADJUST.bmin, 'raster-brightness-max': LS_ADJUST.bmax,
+          'raster-hue-rotate': LS_ADJUST.hue,
+        },
+      }, 'ground');
+    }
+  } catch (e) {
+    console.warn('landsat layer failed', e);
+    return false;
+  }
+  return true;
+}
+
+function fadeLandsat(nextLayer, toOpacity, ms) {
+  const ids = LS_LAYERS.filter((id) => map.getLayer(id));
+  if (!ids.length) return;
+  if (state.lsFade) { cancelAnimationFrame(state.lsFade); state.lsFade = null; }
+  const from = {};
+  for (const id of ids) from[id] = Number(map.getPaintProperty(id, 'raster-opacity') || 0);
+  const t0 = performance.now();
+  const step = (t) => {
+    // rAF 타임스탬프는 performance.now() 보다 살짝 이를 수 있어 0~1 로 꼭 물린다
+    const p = Math.max(0, Math.min(1, (t - t0) / Math.max(1, ms)));
+    const e = easeInOutCubic(p);
+    for (const id of ids) {
+      const target = id === nextLayer ? toOpacity : 0;
+      const v = from[id] + (target - from[id]) * e;
+      try { map.setPaintProperty(id, 'raster-opacity', Math.max(0, Math.min(1, v))); } catch (err) { /* 무시 */ }
+    }
+    if (p < 1) {
+      state.lsFade = requestAnimationFrame(step);
+    } else {
+      state.lsFade = null;
+      for (const id of ids) {
+        try {
+          map.setPaintProperty(id, 'raster-opacity', id === nextLayer ? toOpacity : 0);
+          if (id !== nextLayer) map.setLayoutProperty(id, 'visibility', 'none');
+        } catch (err) { /* 무시 */ }
+      }
+    }
+  };
+  state.lsFade = requestAnimationFrame(step);
+}
+
+function showLandsat(entry, opts = {}) {
+  const fresh = !map.getSource('ls-a');
+  if (fresh) {
+    if (!ensureLandsatLayers(entry)) return;
+    // 두 레이어가 이미 entry.file 로 만들어졌으므로 그대로 페이드 인만 한다.
+    state.lsLayer = LS_LAYERS[0];
+    state.lsYear = entry.year;
+    state.lsOn = true;
+    if (state.mode !== 'sat' || !map.getLayer('ls-a')) return;
+    map.setLayoutProperty('ls-a', 'visibility', 'visible');
+    try { map.setPaintProperty('ls-a', 'raster-opacity', 0); } catch (e) { /* 무시 */ }
+    fadeLandsat('ls-a', 1, opts.instant ? 120 : LS_FADE_MS);
+    return;
+  }
+  if (state.lsOn && state.lsYear === entry.year && state.lsLayer) return;
+  const cur = state.lsLayer || LS_LAYERS[0];
+  const next = cur === 'ls-a' ? 'ls-b' : 'ls-a';
+  const url = entry.file;
+  const swap = () => {
+    try {
+      const src = map.getSource(next);
+      if (src && typeof src.updateImage === 'function') src.updateImage({ url, coordinates: LANDSAT_CORNERS });
+    } catch (e) { console.warn('ls updateImage', e); }
+    state.lsLayer = next;
+    state.lsYear = entry.year;
+    state.lsOn = true;
+    if (state.mode !== 'sat' || !map.getLayer(next)) return;
+    map.setLayoutProperty(next, 'visibility', 'visible');
+    try { map.setPaintProperty(next, 'raster-opacity', 0); } catch (e) { /* 무시 */ }
+    fadeLandsat(next, 1, opts.instant ? 120 : LS_FADE_MS);
+  };
+  try {
+    const img = new Image();
+    img.onload = swap;
+    img.onerror = swap;
+    img.src = url;
+  } catch (e) { swap(); }
+}
+
+function hideLandsat(opts = {}) {
+  if (!state.lsLayer && !state.lsOn) return;
+  state.lsOn = false;
+  fadeLandsat(null, 0, opts.instant ? 100 : LS_FADE_MS);
+  state.lsLayer = null;
+  state.lsYear = null;
+}
+
+function setPhoto(y, opts = {}) {
+  const target = photoFor(y);
   if (target === state.photo) return;
   state.photo = target;
-  for (const id of PHOTO_LAYERS) {
-    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', id === layer ? 'visible' : 'none');
-  }
-  /* v10 — 과거 위성은 소스 하나를 돌려쓴다. setTiles() 는 그 소스의 타일 캐시를 비우므로,
-     재생으로 2014 → 2025 를 지나도 예전 세대 타일이 메모리에 쌓이지 않는다. */
-  if (target !== 'sat-cur') {
-    const w = WAYBACK.find((x) => `sat-wb${x.year}` === target);
-    const src = map.getSource('sat-wb');
-    if (w && src && typeof src.setTiles === 'function' && state.wbId !== w.id) {
-      state.wbId = w.id;
-      try { src.setTiles([wbTiles(w.id)]); } catch (e) { /* 무시 */ }
+  document.body.dataset.photo = target;
+
+  if (isLandsatPhoto(target)) {
+    const entry = LANDSAT.find((x) => `ls${x.year}` === target);
+    for (const id of PHOTO_LAYERS) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
+    }
+    if (entry) showLandsat(entry, opts);
+  } else {
+    hideLandsat(opts);
+    // 'base'(1899~1983 복원 바닥)는 v12 처럼 Wayback 2014 타일 위에 복원 덮개를 얹는다.
+    const keep = target === 'sat-cur' ? 'sat' : 'sat-wb';
+    if (map.getLayer(keep)) {
+      for (const id of PHOTO_LAYERS) {
+        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', id === keep ? 'visible' : 'none');
+      }
+    }
+    /* v10 — 과거 위성은 소스 하나를 돌려쓴다. setTiles() 는 그 소스의 타일 캐시를 비우므로,
+       재생으로 2014 → 2025 를 지나도 예전 세대 타일이 메모리에 쌓이지 않는다. */
+    if (target !== 'sat-cur') {
+      const w = target === 'base' ? WAYBACK[0] : WAYBACK.find((x) => `sat-wb${x.year}` === target);
+      const src = map.getSource('sat-wb');
+      if (w && src && typeof src.setTiles === 'function' && state.wbId !== w.id) {
+        state.wbId = w.id;
+        try { src.setTiles([wbTiles(w.id)]); } catch (e) { /* 무시 */ }
+      }
     }
   }
   applyPhotoAdjust(target);
+  applyPhotoOverlayPolicy();
   setTimeout(prefetchAhead, 900);
 }
 
@@ -871,19 +1053,37 @@ function prefetchAhead() {
   try {
     if (!map.getCenter()) return;
   } catch (e) { return; }
-  // 다음 시대에 쓸 위성 타일만 미리 받는다(지금 쓰는 소스는 지도가 이미 받고 있다)
-  const nextSnap = snapYear(state.snap) + 5;
-  const next = photoFor(Math.min(END_YEAR, nextSnap));
+  // 다음 시대에 쓸 위성 타일(또는 Landsat 이미지 파일)만 미리 받는다
+  const next = photoFor(Math.min(END_YEAR, state.year + 5));
   if (next && next !== state.photo && !prefetched.has(next) && prefetched.size < 12) {
     prefetched.add(next);
+    if (isLandsatPhoto(next)) {
+      const l = LANDSAT.find((x) => `ls${x.year}` === next);
+      if (l) { const img = new Image(); img.src = l.file; }
+      return;
+    }
     prefetchSource(next);
   }
 }
 
 function applyPhotoAdjust(key) {
+  if (isLandsatPhoto(key)) {
+    for (const id of LS_LAYERS) {
+      if (!map.getLayer(id)) continue;
+      try {
+        map.setPaintProperty(id, 'raster-saturation', LS_ADJUST.sat);
+        map.setPaintProperty(id, 'raster-contrast', LS_ADJUST.con);
+        map.setPaintProperty(id, 'raster-brightness-min', LS_ADJUST.bmin);
+        map.setPaintProperty(id, 'raster-brightness-max', LS_ADJUST.bmax);
+        map.setPaintProperty(id, 'raster-hue-rotate', LS_ADJUST.hue);
+      } catch (e) { /* 무시 */ }
+    }
+    return;
+  }
   const id = key === 'sat-cur' ? 'sat' : 'sat-wb';
   if (!map.getLayer(id)) return;
-  const p = PHOTO_ADJUST[key] || PHOTO_PAINT;
+  const lookup = key === 'base' ? 'sat-wb2014' : key;
+  const p = PHOTO_ADJUST[lookup] || PHOTO_PAINT;
   try {
     map.setPaintProperty(id, 'raster-saturation', p.sat);
     map.setPaintProperty(id, 'raster-contrast', p.con);
@@ -981,6 +1181,60 @@ function applyWater(era, snap) {
     setP('brg-river-fill', 'fill-opacity', dark ? 0 : RIVER_OP);
     setP('brg-river-tex', 'fill-opacity', dark ? 0 : 0.06);
     setP('brg-river-feather', 'line-opacity', 0);
+  }
+}
+
+/* v13 — 1984~2013 Landsat 실제 위성사진이 바닥일 때(v12 복원 덮개가 실제 사진을 가리지 않도록):
+   논밭 덮개·옛 바다·옛 섬·교량 마스크·2026 산림 패턴 레이어를 걷고, 포인트 틴트(산·바다·금강·호수)는
+   v12(40·36·45·37%)보다 조금 옅게(바다 38%·강 34%·호수 40%·산 30%) 해 위성사진 자체의 색과 질감이 잘 보이게 한다.
+   다크(벡터) 보기나 1899~1983 복원 바닥에서는 v12 값을 그대로 되돌린다. */
+const REAL_OVERLAY_LAYERS = [
+  'oldland-a-lo', 'oldland-a-hi', 'oldland-b-lo', 'oldland-b-hi', 'oldland-feather', 'oldland-feather-soft',
+  'isl-land', 'isl-shore',
+  'rec-tidal', 'rec-flat', 'rec-sea', 'rec-lake', 'rec-sea-tint', 'rec-tidal-b', 'rec-tidal-veil',
+  'rec-feather', 'rec-shore', 'rec-soft',
+  'brg-mask', 'sm-mask', 'brg-river-fill', 'brg-river-tex', 'brg-river-feather',
+  'forest-lo', 'forest-hi',
+];
+const LS_TINT = {
+  sea: 0.38, river: 0.34, lake: 0.40, forest: 0.30,
+  rimSea: 0.48, rimRiver: 0.26, rimLake: 0.48, glow: 0.09,
+};
+function applyPhotoOverlayPolicy() {
+  const real = state.mode === 'sat' && isLandsatPhoto(state.photo);
+  const setP = (id, prop, v) => {
+    if (!map.getLayer(id)) return;
+    try { map.setPaintProperty(id, prop, v); } catch (e) { /* 무시 */ }
+  };
+  const setV = (id, v) => {
+    if (!map.getLayer(id)) return;
+    try { map.setLayoutProperty(id, 'visibility', v); } catch (e) { /* 무시 */ }
+  };
+  for (const id of REAL_OVERLAY_LAYERS) setV(id, real ? 'none' : 'visible');
+  if (real) {
+    setP('core-veil', 'fill-opacity', 0);
+    setP('forest-tint-lo', 'fill-opacity', LS_TINT.forest);
+    setP('forest-tint-hi', 'fill-opacity', LS_TINT.forest);
+    setP('forest-feather', 'line-opacity', FOREST.edgeOp * 0.6);
+    setP('sea-fill', 'fill-opacity', LS_TINT.sea);
+    setP('sea-tex', 'fill-opacity', 0);
+    setP('sea-edge', 'line-opacity', LS_TINT.rimSea);
+    setP('sea-glow', 'line-opacity', LS_TINT.glow);
+    setP('wtr-fill', 'fill-opacity', ['match', ['get', 'kind'], 'river', LS_TINT.river, LS_TINT.lake]);
+    setP('wtr-tex', 'fill-opacity', 0);
+    setP('wtr-edge', 'line-opacity', ['match', ['get', 'kind'], 'river', LS_TINT.rimRiver, LS_TINT.rimLake]);
+    setP('wtr-glow', 'line-opacity', LS_TINT.glow * 0.8);
+    applyRoads(state.snap, eraAt(state.snap));
+  } else {
+    const sat = state.mode === 'sat';
+    for (const id of ['forest-lo', 'forest-hi']) setP(id, 'fill-opacity', sat ? FOREST.op : FOREST.opDark);
+    for (const id of ['forest-tint-lo', 'forest-tint-hi']) setP(id, 'fill-opacity', sat ? FOREST.tintOp : FOREST.tintOpDark);
+    setP('forest-feather', 'line-opacity', sat ? FOREST.edgeOp : FOREST.edgeOpDark);
+    if (sat) {
+      applyOldLand(state.snap);
+      applyWater(eraAt(state.snap), state.snap);
+      applyRoads(state.snap, eraAt(state.snap));
+    }
   }
 }
 
@@ -1146,9 +1400,11 @@ function applyRoads(snap, era) {
   map.setPaintProperty('road-grid', 'line-color', era.road.grid);
   map.setPaintProperty('road-minor', 'line-color', era.road.minor);
   map.setPaintProperty('road-major', 'line-color', era.road.major);
-  map.setPaintProperty('road-grid', 'line-opacity', era.road.opacity * 0.95);
-  map.setPaintProperty('road-minor', 'line-opacity', era.road.opacity * 0.7);
-  map.setPaintProperty('road-major', 'line-opacity', era.road.opacity);
+  /* v13 — Landsat 실제 위성 위에서는 옛 도로 선을 옅게(55%) 얹어 사진을 가리지 않는다. */
+  const rk = (state.mode === 'sat' && isLandsatPhoto(state.photo)) ? 0.55 : 1;
+  map.setPaintProperty('road-grid', 'line-opacity', era.road.opacity * rk * 0.95);
+  map.setPaintProperty('road-minor', 'line-opacity', era.road.opacity * rk * 0.7);
+  map.setPaintProperty('road-major', 'line-opacity', era.road.opacity * rk);
 }
 
 function applySnapshot(snap, opts = {}) {
@@ -1157,13 +1413,14 @@ function applySnapshot(snap, opts = {}) {
   const eraChanged = era.id !== state.eraId;
   state.eraId = era.id;
 
-  setPhoto(snap);
+  setPhoto(state.year, opts);
   applyPhotoPaint(era);
   applyFilm(era);
   applyRoads(snap, era);
   applyOldLand(snap);
   applyRec(snap, { instant: opts.instant });
   applyWater(era, snap);
+  applyPhotoOverlayPolicy();
 
   if (map.getLayer('tone')) {
     map.setPaintProperty('tone', 'fill-color', era.tint.color);
@@ -1224,6 +1481,7 @@ function applyYear(year, opts = {}) {
 
   const snap = snapYear(y);
   if (snap !== state.snap || opts.forceSnap) applySnapshot(snap, opts);
+  else setPhoto(y, opts);   // v13 — 5년 스냅샷 안에서도 해가 바뀌면 위성 장면(1984/1990/…/2013/2014)이 바뀐다
 
   const slider = $('#yearRange');
   if (slider && slider.value !== String(y)) slider.value = String(y);
@@ -1684,11 +1942,32 @@ const DARK_ROOF = '#2b3a49';
 function setMode(mode, opts = {}) {
   state.mode = mode;
   const sat = mode === 'sat';
-  const act = activeSatLayer();
-  for (const id of PHOTO_LAYERS) {
-    if (!map.getLayer(id)) continue;
-    map.setLayoutProperty(id, 'visibility', (sat && id === act) ? 'visible' : 'none');
-    if (sat) map.setPaintProperty(id, 'raster-opacity', 1);
+  /* v13 — 1984~2013 Landsat 실제 위성 레이어(ls-a/ls-b)는 위성 보기에서만 보인다. */
+  const lsEntry = isLandsatPhoto(state.photo) ? LANDSAT.find((x) => `ls${x.year}` === state.photo) : null;
+  const lsOn = sat && !!lsEntry && ensureLandsatLayers(lsEntry);
+  if (state.lsFade) { cancelAnimationFrame(state.lsFade); state.lsFade = null; }
+  if (lsOn) {
+    for (const id of PHOTO_LAYERS) { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none'); }
+    const shown = state.lsLayer || LS_LAYERS[0];
+    for (const id of LS_LAYERS) {
+      if (!map.getLayer(id)) continue;
+      map.setLayoutProperty(id, 'visibility', id === shown ? 'visible' : 'none');
+      map.setPaintProperty(id, 'raster-opacity', id === shown ? 1 : 0);
+    }
+    state.lsLayer = shown;
+    state.lsOn = true;
+  } else {
+    for (const id of LS_LAYERS) {
+      if (!map.getLayer(id)) continue;
+      map.setLayoutProperty(id, 'visibility', 'none');
+      map.setPaintProperty(id, 'raster-opacity', 0);
+    }
+    const act = activeSatLayer();
+    for (const id of PHOTO_LAYERS) {
+      if (!map.getLayer(id)) continue;
+      map.setLayoutProperty(id, 'visibility', (sat && id === act) ? 'visible' : 'none');
+      if (sat) map.setPaintProperty(id, 'raster-opacity', 1);
+    }
   }
   const vec = (id, vis) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis); };
   vec('ground', sat ? 'none' : 'visible');
@@ -1743,6 +2022,7 @@ function setMode(mode, opts = {}) {
 
   // v7 — 위성 모드에서는 바다·호수를 칠하지 않는다(위성사진 물빛 그대로). 모드를 바꾸면 다시 계산한다.
   applyWater(era, state.snap);
+  applyPhotoOverlayPolicy();
 
   $('#view-sat').classList.toggle('is-on', sat);
   $('#view-dark').classList.toggle('is-on', !sat);
@@ -2481,6 +2761,28 @@ window.__gunsan = {
   camera: () => ({ center: map.getCenter().toArray(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }),
   view: () => ({ ...overviewView() }),
   photo: () => state.photo,
+  photoFor, photoLabel: (y) => photoLabel(Number.isFinite(y) ? y : state.year),
+  landsat: () => LANDSAT.map((l) => ({ ...l })),
+  landsatCorners: () => LANDSAT_CORNERS,
+  /* v13 — 지금 어떤 위성 레이어가 어떤 파일로 얼마의 불투명도로 떠 있는지 검수용 */
+  lsInfo: () => {
+    const layers = {};
+    for (const id of ['ls-a', 'ls-b']) {
+      const s = map.getSource(id);
+      layers[id] = s ? {
+        url: s.url || (typeof s.serialize === 'function' ? (s.serialize().url || '') : ''),
+        coords: s.coordinates || null,
+        visibility: map.getLayer(id) ? map.getLayoutProperty(id, 'visibility') : null,
+        opacity: map.getLayer(id) ? map.getPaintProperty(id, 'raster-opacity') : null,
+      } : null;
+    }
+    return {
+      mode: state.mode, year: state.year, target: photoFor(state.year), label: photoLabel(state.year),
+      on: state.lsOn, active: state.lsLayer, lsYear: state.lsYear,
+      hud: ($('#hudBase') ? $('#hudBase').innerText : ''), layers,
+    };
+  },
+  hudBase: () => ($('#hudBase') ? $('#hudBase').innerText : ''),
   maskFraction: () => {
     let n = 0;
     for (const f of state.landuse) {
