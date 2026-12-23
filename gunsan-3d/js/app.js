@@ -1,5 +1,23 @@
 /* ============================================================
-   군산 3D 타임맵 v13 · 1899 — 2026
+   군산 3D 타임맵 v14 · 1899 — 2026
+   - v14 (2026-12-23): 대표님 승인 5개 항목 — 연혁 정정 · 육지 저수지 색 통일 · 군산CC 연도 분리.
+     · 군산CC(옥서면 옥봉리, 4,240,782㎡ · 인공 호수 47만 평): ~2003년 천일염 폐염전 → 2004-06-24 기공 →
+       2005-11-16 27홀 → 2006-10-23 36홀 추가 → 2007-05-25 총 81홀 개장.
+       복원 바닥(1899~1983)에서 2014 Wayback 사진에 비치던 골프장을 부지 덮개(논밭 타일)로 가리고,
+       인공 호수(OSM water_hazard 0.983㎢)는 2004년까지 숨김 · 2005년 33% · 2006년 66% · 2007년부터 100%
+       (다른 내륙 호수와 같은 딥 틸블루 #0E5F78 82%). 실제 위성사진(Landsat/Esri) 원본은 그대로 둔다.
+     · 육지 안 저수지·호수(은파호수·옥구저수지·옥녀저수지·월명호수·성덕저수지 등): #1994A6 45% →
+       전 연도 동일한 딥 틸블루 #0E5F78 82% (Landsat 구간도 82%).
+     · 옛 전군도로(번영로, 국도26호선): era 1935 → 1908 (1908년 10월 개통 · 1975년 4차선 확장·벚꽃길).
+       OSM 실제 번영로로 개정면~대야면 방향(126.768→126.860)까지 이어 붙임.
+       전주~군산 산업화도로(신 전군간도로, 국도21호선 자동차전용도로, 현 새만금북로): era 2010 → 2002
+       (2002-05-28 개통 · 45.5km) — OSM 실제 구간으로 126.7745→126.852 연결.
+     · 오식도(군산2국가산단): 1989-08-10 지정·편입 · 1993-05-30 착공 · 2007-01-31 준공 →
+       섬·매립 폴리곤 전환 연도 1994 → 2007.
+     · 새만금 방조제: 1991-11-28 착공 · 1994-07 제1·3호 끝막이 · 2003-06 제4호 끝막이 ·
+       2006-04-21 제2호 최종 끝막이(바다가 닫힌 날) · 2010-04-27 준공 · 2022-05-12 수변도시 물막이.
+       방조제 선·마스크를 4구간(1~4호)으로 나눠 각 끝막이 연도에 나타나게 하고, 새만금 내측 다짐 연도 2010 → 2006.
+     · v13 보존: v13/ · downloads/gunsan-3d-versions/v13/.
    - v13 (2026-12-23): 1984~2013 실제 공공 위성사진(Landsat) 보강 + 1930 자막·글꼴 확인.
      · 1984~2013: USGS/NASA Landsat Collection 2 Level-2 (30m) — Microsoft Planetary Computer STAC
        에서 군산을 담은 cloud-free 에 가까운 path116/row035 장면을 받아 EPSG:3857 격자
@@ -167,13 +185,13 @@ const CHAPTERS = [
   {
     from: 1990, to: 1999, pace: 520, accent: '#5f9a86',
     label: '택지개발 · 하굿둑', title: '금강 하굿둑과 택지개발',
-    line: '금강 하구가 민물호수로 바뀌고, 수송·나운에 새 택지가 열립니다.',
+    line: '금강 하구가 민물호수로 바뀌고, 1991년 새만금 방조제가 첫 삽을 뜹니다. 수송·나운에 새 택지가 열립니다.',
     light: { anchor: 'viewport', color: '#ffffff', intensity: 0.58, position: [1.15, 216, 34] },
   },
   {
     from: 2000, to: 2014, pace: 545, accent: '#6b93b8',
     label: '새만금 방조제', title: '새만금, 바다를 가두다',
-    line: '33.9km 방조제가 닫히며 401㎢ 갯벌이 땅이 됩니다. 세계에서 가장 긴 방조제입니다.',
+    line: '2006년 최종 끝막이로 33.9km 방조제가 바다를 닫고, 2010년 준공과 함께 401㎢ 갯벌이 땅이 됩니다.',
     light: { anchor: 'viewport', color: '#ffffff', intensity: 0.59, position: [1.15, 210, 32] },
   },
   {
@@ -327,11 +345,14 @@ const FOREST = { op: 0.8, opDark: 0.42, edge: '#4a6850', edgeOp: 0.3, edgeOpDark
 
 /* v12 — 현재 수면(바다·금강·호수) 레이어 스타일.
    위성 모드에서는 위성사진 물빛을 그대로 두지 않고, 물 종류별 포인트 컬러 반투명 틴트를 얹는다
-   (실사 질감 유지): 바다 #0B4F7C 40% + 해안선 림 #7DD3FC · 강 #1D6E9E 36% · 호수 #1994A6 45% + 물가 선 #99F6E4.
+   (실사 질감 유지): 바다 #0B4F7C 40% + 해안선 림 #7DD3FC · 강 #1D6E9E 36%.
+   v14 — 육지 안 저수지·호수(은파호수·옥구저수지·옥녀저수지·월명호수·성덕저수지 등)는
+   40~45% 반투명(#1994A6)이라 바닥 색에 따라 들쭉날쭉했다. 전 연도 동일한 진한 딥 틸블루
+   #0E5F78 · 불투명도 82% 로 일괄 통일한다(복원 바닥·Landsat·Wayback·2026 모두 같은 값).
    다크(벡터) 모드에서는 같은 색으로 95% 채운다. */
 const WATER = {
-  sea: '#0B4F7C', river: '#1D6E9E', lake: '#1994A6',
-  seaTint: 0.40, riverTint: 0.36, lakeTint: 0.45,
+  sea: '#0B4F7C', river: '#1D6E9E', lake: '#0E5F78',
+  seaTint: 0.40, riverTint: 0.36, lakeTint: 0.82,
   darkOp: 0.95, texOpacity: 0,
   rimSea: '#7DD3FC', rimLake: '#99F6E4',
   rimSeaOp: 0.55, rimRiverOp: 0.30, rimLakeOp: 0.55,
@@ -339,6 +360,19 @@ const WATER = {
   glowOp: 0.12, glowOpDark: 0.25,
   edgeW: 1.2,
 };
+
+/* v14 — 군산CC(옥서면 옥봉리) 연도 분리.
+   ~2003년 천일염 폐염전 → 2004-06-24 기공식 → 2005-11-16 27홀 등록 → 2006-10-23 36홀 추가 →
+   2007-05-25 총 81홀 개장(인공 호수 47만 평 완성).
+   · 복원 바닥(1899~1983)에서는 2014 Wayback 사진에 찍힌 골프장이 옛 지도에 비치지 않도록
+     부지(OSM way 95038747, 4.19㎢)를 논밭 타일로 덮는다(1984~2013 Landsat·2014~ 위성에서는 안 덮음).
+   · 인공 호수(OSM golf=water_hazard, 0.983㎢)는 2004년까지 숨김 · 2005년 33% · 2006년 66% · 2007년부터 100%. */
+const GSCC = { coverUntil: 2004, partial: { 2004: 0, 2005: 0.33, 2006: 0.66 } };
+function gunsanCCFactor(y) {
+  if (y >= 2007) return 1;
+  if (y <= 2003) return 0;
+  return GSCC.partial[y] ?? 0;
+}
 
 /* 건물 자재·용도별 색 — 실제 건축 재료 톤 (쨍한 원색 금지) */
 const CAT_COLOR = ['match', ['get', 'cat'],
@@ -430,6 +464,8 @@ const state = {
   lsLayer: null,        // 지금 보이는 ls-a / ls-b
   lsYear: null,         // 지금 올려진 Landsat 장면 연도
   lsFade: null,         // 크로스페이드 rAF 핸들
+  ccSite: null,         // v14 — 군산CC 부지(복원 바닥 덮개용)
+  ccLake: null,         // v14 — 군산CC 인공 호수(2007년부터 표시)
   lastInteract: 0,
 };
 
@@ -633,7 +669,8 @@ function buildIslandLabels() {
     el.innerHTML = `<b>${escapeHtml(it.name)}</b><i>매립 전 섬</i>`;
     el.style.display = 'none';
     new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(it.label).addTo(map);
-    islandLabelEls.push({ el, year: it.year });
+    /* v14 — 라벨은 label_until(오식도 1993 = 착공) 까지만, 섬 몸통·매립 마스크는 year(오식도 2007 = 준공) 까지 */
+    islandLabelEls.push({ el, year: it.label_until ?? it.year });
   }
 }
 function syncLabels() {
@@ -1196,8 +1233,9 @@ const REAL_OVERLAY_LAYERS = [
   'brg-mask', 'sm-mask', 'brg-river-fill', 'brg-river-tex', 'brg-river-feather',
   'forest-lo', 'forest-hi',
 ];
+/* v14 — Landsat 구간에서 호수도 다른 연도와 같은 82%(딥 틸블루)로 통일. 바다·강·산은 v13 값 유지. */
 const LS_TINT = {
-  sea: 0.38, river: 0.34, lake: 0.40, forest: 0.30,
+  sea: 0.38, river: 0.34, lake: 0.82, forest: 0.30,
   rimSea: 0.48, rimRiver: 0.26, rimLake: 0.48, glow: 0.09,
 };
 function applyPhotoOverlayPolicy() {
@@ -1236,6 +1274,32 @@ function applyPhotoOverlayPolicy() {
       applyRoads(state.snap, eraAt(state.snap));
     }
   }
+  applyGunsanCC();
+}
+
+/* v14 — 군산CC 연도 분리(호수 농도·부지 덮개) — 해가 바뀔 때마다(state.year) 다시 건다.
+   · 인공 호수: 2004년까지 0 · 2005년 33% · 2006년 66% · 2007년부터 100% × (딥 틸블루 82% — Landsat·복원·2026 동일)
+   · 부지 덮개: 복원 바닥(상태.photo 가 Landsat 이 아니고 위성 모드이며 2004년 미만)에서만 보인다. */
+function applyGunsanCC() {
+  const dark = state.mode !== 'sat';
+  const real = !dark && isLandsatPhoto(state.photo);
+  const f = gunsanCCFactor(state.year);
+  const setP = (id, prop, v) => {
+    if (!map.getLayer(id)) return;
+    try { map.setPaintProperty(id, prop, v); } catch (e) { /* 무시 */ }
+  };
+  const setV = (id, v) => {
+    if (!map.getLayer(id)) return;
+    try { map.setLayoutProperty(id, 'visibility', v); } catch (e) { /* 무시 */ }
+  };
+  const fillOp = dark ? WATER.darkOp * f : (real ? LS_TINT.lake * f : WATER.lakeTint * f);
+  const rimOp = dark ? 0.7 * f : (real ? LS_TINT.rimLake * f : WATER.rimLakeOp * f);
+  const glowOp = (dark ? WATER.glowOpDark : (real ? LS_TINT.glow : WATER.glowOp)) * 0.8 * f;
+  setP('gcc-wtr-fill', 'fill-opacity', fillOp);
+  setP('gcc-wtr-edge', 'line-opacity', rimOp);
+  setP('gcc-wtr-glow', 'line-opacity', glowOp);
+  const ccCover = !real && state.mode === 'sat' && state.year < GSCC.coverUntil;
+  for (const id of ['gcc-land-lo', 'gcc-land-hi', 'gcc-land-feather']) setV(id, ccCover ? 'visible' : 'none');
 }
 
 /* 매립 레이어 */
@@ -1393,7 +1457,10 @@ function applyRoads(snap, era) {
     map.setLayoutProperty(id, 'visibility', show ? 'visible' : 'none');
   }
   if (!show) return;
-  const eraFilter = ['<=', ['get', 'era'], snap];
+  /* v14 — 도로 연대는 5년 스냅샷(snap)이 아니라 실제 연도(state.year)로 자른다.
+     era 1908(전군도로·번영로)·2002(전주~군산 산업화도로)처럼 개통연도가 중요한 길이
+     1908·2002 해에 바로 보이도록( snap 1905·2000 에 묶이지 않게 ). */
+  const eraFilter = ['<=', ['get', 'era'], state.year];
   map.setFilter('road-grid', ['all', ['==', ['get', 'cls'], 'grid'], eraFilter]);
   map.setFilter('road-minor', ['all', ['==', ['get', 'cls'], 'minor'], eraFilter]);
   map.setFilter('road-major', ['all', ['==', ['get', 'cls'], 'major'], eraFilter]);
@@ -1487,6 +1554,8 @@ function applyYear(year, opts = {}) {
   if (slider && slider.value !== String(y)) slider.value = String(y);
   updateHud(y);
   syncChips(y);
+  applyGunsanCC();   // v14 — 군산CC 호수 부분 표시(2005·2006)·부지 덮개 연도 전환
+  if (state.mode === 'sat') applyRoads(snap, eraAt(snap));   // v14 — 해마다 도로 연대 반영(1908 번영로·2002 산업화도로)
 
   const animate = opts.animate !== false && y > prev && y - prev <= 3;
   if (animate) animateRise(prev, y);
@@ -1695,7 +1764,7 @@ function buildLegend() {
   }
   const extra = document.createElement('li');
   extra.className = 'legend-sea';
-  extra.innerHTML = '<span class="sw sw--sea"></span><span>바다·금강·호수<em>딥 마린 · 리버 · 아쿠아 틴트</em></span>';
+  extra.innerHTML = '<span class="sw sw--sea"></span><span>바다·금강·호수<em>딥 마린 · 리버 · 딥 틸블루(호수 82%)</em></span>';
   ul.appendChild(extra);
   const extra2 = document.createElement('li');
   extra2.className = 'legend-tidal';
@@ -1980,6 +2049,8 @@ function setMode(mode, opts = {}) {
     'oldland-feather', 'oldland-feather-soft']) {
     vec(id, sat ? 'visible' : 'none');
   }
+  // v14 — 군산CC 부지 덮개(복원 바닥 전용) — 세부 표시 여부는 바로 뒤 applyPhotoOverlayPolicy 가 정한다
+  for (const id of ['gcc-land-lo', 'gcc-land-hi', 'gcc-land-feather']) vec(id, sat ? 'visible' : 'none');
   // v8 — 산·숲은 두 보기 모두에서 보이되, 다크(벡터) 보기에서는 눈에 튀지 않게 낮춘다
   for (const id of ['forest-lo', 'forest-hi']) {
     if (map.getLayer(id)) map.setPaintProperty(id, 'fill-opacity', sat ? FOREST.op : FOREST.opDark);
@@ -2108,6 +2179,36 @@ async function addLayers() {
         'line-opacity': 0.35,
       },
     });
+  }
+
+  /* v14 — 군산CC 부지 덮개(복원 바닥 1899~1983 전용 · 1984~2013 Landsat·2014~ 위성에서는 숨김).
+     복원 바닥은 2014 Wayback 사진 위에 덮개를 얹는데, 군산CC(옛 천일염 폐염전) 자리는 v9_oldland 논밭
+     덮개가 미치지 않아 2014년 사진의 골프장·인공 호수가 1899~1983 화면에 그대로 비쳤다.
+     부지(OSM way 95038747, 4.19㎢)를 같은 논밭 타일로 덮어 골프장·호수가 없는 상태로 표시한다. */
+  if (state.ccSite) {
+    map.addSource('gccsite', { type: 'geojson', data: state.ccSite, tolerance: 0.4 });
+    if (hasField) {
+      const gtex = FIELD_USE[0];
+      const gop = Math.min(0.97, gtex.op + (IS_MOBILE ? 0.05 : 0));
+      map.addLayer({
+        id: 'gcc-land-lo', type: 'fill', source: 'gccsite', maxzoom: 13.2,
+        paint: { 'fill-pattern': `${gtex.id}-lo`, 'fill-opacity': gop },
+      });
+      map.addLayer({
+        id: 'gcc-land-hi', type: 'fill', source: 'gccsite', minzoom: 13.2,
+        paint: { 'fill-pattern': `${gtex.id}-hi`, 'fill-opacity': gop },
+      });
+      map.addLayer({
+        id: 'gcc-land-feather', type: 'line', source: 'gccsite',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#6f6e55',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3, 12, 6, 15, 10, 18, 16],
+          'line-blur': ['interpolate', ['linear'], ['zoom'], 9, 2, 12, 4, 15, 6, 18, 9],
+          'line-opacity': 0.35,
+        },
+      });
+    }
   }
 
   /* v8 유지 — 1899~1945 화면에서 당시 시가지 핵심부를 살짝 눌러, 오늘의 콘크리트 시가지가
@@ -2368,6 +2469,32 @@ async function addLayers() {
     },
   });
 
+  /* v14 — 군산CC 인공 호수(OSM golf=water_hazard, 0.983㎢) — 2004년까지 숨김 · 2005·2006 부분 · 2007년부터 표시.
+     다른 내륙 호수(wtr-fill)와 같은 딥 틸블루 #0E5F78 82% · 물가 선 #99F6E4. */
+  if (state.ccLake) {
+    map.addSource('gccwtr', { type: 'geojson', data: state.ccLake, tolerance: 0.3 });
+    map.addLayer({
+      id: 'gcc-wtr-fill', type: 'fill', source: 'gccwtr',
+      paint: { 'fill-color': WATER.lake, 'fill-opacity': 0 },
+    });
+    map.addLayer({
+      id: 'gcc-wtr-glow', type: 'line', source: 'gccwtr',
+      paint: {
+        'line-color': WATER.glowLake,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 14, 3.2, 17, 5.5],
+        'line-blur': 3, 'line-opacity': 0,
+      },
+    });
+    map.addLayer({
+      id: 'gcc-wtr-edge', type: 'line', source: 'gccwtr',
+      paint: {
+        'line-color': WATER.rimLake,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 14, 0.9, 17, 1.6],
+        'line-blur': 0.4, 'line-opacity': 0,
+      },
+    });
+  }
+
   /* v7 — 완공 연도 이전에는 교량·방조제가 지나는 수면을 덮는다 (없는 다리 지우기).
      단색이 아니라 옛 바다와 똑같은 텍스처로 덮으므로 주변 바다에 띠나 자국이 남지 않는다. */
   map.addSource('brg', { type: 'geojson', data: state.bridgeMasks || EMPTY_FC });
@@ -2562,6 +2689,7 @@ async function addLayers() {
      옛 갯벌·바다(rec-*)와 그 경계 페더도 함께 올려, 1930년 화면에 지금 도로가 물을 가로지르던 선을 없앤다. */
   for (const id of ['brg-mask', 'brg-river-fill', 'brg-river-tex', 'brg-river-feather',
     'wtr-tex', 'wtr-fill', 'wtr-glow', 'wtr-edge',
+    'gcc-wtr-fill', 'gcc-wtr-glow', 'gcc-wtr-edge',
     'sea-tex', 'sea-fill', 'sea-glow', 'sea-edge', 'sm-mask',
     'rec-lake', 'rec-sea', 'rec-sea-tint', 'rec-flat', 'rec-tidal', 'rec-tidal-b', 'rec-tidal-veil', 'rec-feather', 'rec-shore', 'rec-soft',
     /* v11 — 옛 섬(isl-*)과 산·숲(forest-*)을 바다·갯벌 위로 올린다. v10 까지는 forest 가 rec 아래에
@@ -2635,6 +2763,9 @@ async function boot() {
   try { landuse = await getJSON('data/v4_landuse.geojson'); } catch (e) { console.warn('landuse', e); }
   try { oldland = await getJSON('data/v9_oldland.geojson'); } catch (e) { console.warn('oldland', e); }
   try { roads = await getJSON('data/v4_roads.geojson'); } catch (e) { console.warn('roads', e); }
+  /* v14 — 군산CC 부지·인공 호수(OSM way 95038747 · golf=water_hazard, scripts/build_v14.py). */
+  let gcc = { features: [] };
+  try { gcc = await getJSON('data/v14_gunsancc.geojson'); } catch (e) { console.warn('gunsancc', e); }
   /* v11 — 휴대폰은 옥탑·건물 그림자 자료를 아예 받지 않는다(레이어도 만들지 않는다).
      photoRatio 가 낮아 그림자·옥탑이 보이지도 않는데, 27,548채 그림자 폴리곤이 메모리를 차지했다. */
   if (!IS_MOBILE) {
@@ -2654,6 +2785,11 @@ async function boot() {
   state.roads = roads.features || [];
   state.roofs = roofs;
   state.shadows = shadows;
+  const _gccF = (gcc && gcc.features) || [];
+  const _gccSite = _gccF.find((f) => f.properties && f.properties.kind === 'golf_site');
+  const _gccLake = _gccF.find((f) => f.properties && f.properties.kind === 'gcc_lake');
+  state.ccSite = _gccSite ? { type: 'FeatureCollection', features: [_gccSite] } : null;
+  state.ccLake = _gccLake ? { type: 'FeatureCollection', features: [_gccLake] } : null;
   for (const f of state.recFeatures) state.recAlpha[f.properties.id] = 1;
   for (const f of state.infraFeatures) state.infraProg[f.properties.id] = 0;
 
@@ -2822,6 +2958,21 @@ window.__gunsan = {
     };
   },
   /* v11 — 옛 섬 감수·검수용 */
+  /* v14 — 군산CC 연도 분리·호수 색 검수용 */
+  gunsanCC: () => {
+    const f = gunsanCCFactor(state.year);
+    const vis = (id) => (map.getLayer(id) ? map.getLayoutProperty(id, 'visibility') !== 'none' : null);
+    return {
+      year: state.year, factor: f, siteLoaded: !!state.ccSite, lakeLoaded: !!state.ccLake,
+      coverVisible: vis('gcc-land-lo') || vis('gcc-land-hi'),
+      fillOpacity: map.getLayer('gcc-wtr-fill') ? map.getPaintProperty('gcc-wtr-fill', 'fill-opacity') : null,
+      edgeOpacity: map.getLayer('gcc-wtr-edge') ? map.getPaintProperty('gcc-wtr-edge', 'line-opacity') : null,
+      water: { lake: WATER.lake, lakeTint: WATER.lakeTint, lsLake: LS_TINT.lake,
+               seaTint: WATER.seaTint, riverTint: WATER.riverTint },
+      wtrFill: { color: map.getLayer('wtr-fill') ? map.getPaintProperty('wtr-fill', 'fill-color') : null,
+                 opacity: map.getLayer('wtr-fill') ? map.getPaintProperty('wtr-fill', 'fill-opacity') : null },
+    };
+  },
   islandCount: () => state.islands.length,
   islandList: () => state.islands.map((it) => ({
     id: it.id, name: it.name, year: it.year, elev: it.elev, label: it.label,
