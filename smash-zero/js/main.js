@@ -14,6 +14,7 @@ import { InputController } from './input.js';
 import { UI } from './ui.js';
 import { STAGE_LIST, buildStage, disposeStage } from './stages.js';
 import { LightSystem } from './lights.js';
+import { PropSystem } from './props.js';
 
 const canvas = document.getElementById('game');
 const params = new URLSearchParams(location.search);
@@ -55,6 +56,8 @@ ctx.fx = new FX(ctx);
 ctx.audio = new AudioEngine();
 ctx.input = new InputController(ctx, canvas);
 ctx.ui = new UI(ctx);
+ctx.props = new PropSystem(ctx);
+ctx.ready = false;
 ctx.getState = () => gameState;
 ctx.resizeLightGlow = () => resize(ctx);
 
@@ -199,6 +202,8 @@ function loadStage(id, opts = {}) {
   ctx.stageObstacles = stage.obstacles;
   ctx.destructibles.clearAll();
   ctx.destructibles.spawnAll(stage.layout);
+  // v2.1: 정적 소품 콜라이더·반응(소리·데칼·히트마커·파괴) — 반드시 spawnAll 뒤(파괴율 분모 합산)
+  ctx.props.build(stage);
 
   // lights (fixtures + zone mapping)
   ctx.lights.build(stage.lights, stage);
@@ -230,6 +235,7 @@ function previewStage(id) {
 }
 
 function startGame(mode, stageId) {
+  if (!ctx.ready) return; // 파편 템플릿 준비 전 시작 방지 (v2.1 S-2: 메뉴 먼저 표시)
   if (stageId && stageId !== currentStageId) loadStage(stageId);
   ctx.audio.init();
   ctx.audio.resume();
@@ -239,6 +245,7 @@ function startGame(mode, stageId) {
   game.destroyPct = 0;
   ctx.fx.reset();
   ctx.destructibles.reset();
+  if (ctx.props) ctx.props.reset();
   if (ctx.lights) ctx.lights.reset();
   ctx.weapons.reset();
   ctx.input.setStage(currentStage.spawn, currentStage.bounds);
@@ -269,6 +276,7 @@ function resetRoom() {
   game.destroyPct = 0;
   ctx.fx.reset();
   ctx.destructibles.reset();
+  if (ctx.props) ctx.props.reset();
   if (ctx.lights) ctx.lights.reset();
   ctx.weapons.reset();
   ctx.input.setStage(currentStage.spawn, currentStage.bounds);
@@ -309,6 +317,7 @@ function goMenu() {
   ctx.input.exitPointerLock();
   ctx.fx.reset();
   if (ctx.destructibles) ctx.destructibles.reset();
+  if (ctx.props) ctx.props.reset();
   if (ctx.lights) ctx.lights.reset();
   if (ctx.weapons) ctx.weapons.reset();
   if (currentStage) ctx.input.setStage(currentStage.spawn, currentStage.bounds);
@@ -349,6 +358,7 @@ function updateAim() {
     const info = ctx.colliderMap.get(hit.handle);
     if (info && info.kind === 'object') on = true;
     else if (info && info.kind === 'light') on = true;
+    else if (info && info.kind === 'prop') on = true;
     else if (info && info.kind === 'debris' && w.melee) on = true;
   }
   if (!on && w.melee) {
@@ -400,6 +410,7 @@ function simulate(gdt, realDt = gdt) {
 
   ctx.weapons.update(gdt);
   ctx.destructibles.update(gdt);
+  if (ctx.props) ctx.props.update(gdt);
   if (ctx.lights) ctx.lights.update(gdt);
   ctx.fx.update(gdt);
 
@@ -457,7 +468,8 @@ function frame(now) {
     ctx.fx.update(dt);
   }
 
-  if (gameState === 'playing' || gameState === 'paused') {
+  // v2.1(E-2): 일시정지 중에는 셰이크를 누적/적용하지 않음 (재개 시 카메라가 튀던 문제)
+  if (gameState === 'playing') {
     if (shakeTrauma > 0) {
       shakeTrauma = Math.max(0, shakeTrauma - dt * 1.7);
       const s = shakeTrauma * shakeTrauma;
@@ -466,6 +478,8 @@ function frame(now) {
       camera.rotation.z += (Math.random() * 2 - 1) * 0.04 * s;
       camera.rotation.x += (Math.random() * 2 - 1) * 0.02 * s;
     }
+  } else if (gameState === 'paused') {
+    shakeTrauma = 0; // 일시정지 진입 시 남은 트라우마 초기화
   }
 
   ctx.audio.setListener(camera);
@@ -495,9 +509,6 @@ async function boot() {
 
     ctx.ui.setLoadProgress(0.68, '파편 절단 템플릿');
     ctx.destructibles = new DestructibleSystem(ctx);
-    await ctx.destructibles.buildTemplates((p, key) => {
-      ctx.ui.setLoadProgress(0.68 + p * 0.24, `파편 절단 템플릿 ${key}`);
-    });
 
     ctx.ui.setLoadProgress(0.94, '조명 시스템');
     ctx.lights = new LightSystem(ctx);
@@ -506,20 +517,27 @@ async function boot() {
     ctx.weapons = new WeaponSystem(ctx);
     ctx.ui.setQualityLabel(ctx.quality);
     ctx.ui.setMuteLabel(ctx.audio.muted);
-
+    // v2.1(S-2): 스토어/리뷰가 2초 만에 잡아도 로딩 바가 아니라 메뉴(스테이지 선택)가 보이도록
+    //   에셋·스테이지 준비가 끝나면 바로 메뉴를 띄우고, 무거운 파편 템플릿은 메뉴 뒤에서 마저 만든다.
     ctx.ui.setLoadProgress(0.99, '스테이지 준비');
     loadStage('warehouse');
 
     window.addEventListener('resize', () => resize(ctx));
     document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-    ctx.ui.setLoadProgress(1, '완료');
-    ctx.ui.showReady();
+    if (!ctx.audio.supported) ctx.ui.setAudioNotice(true);
     setState('menu');
     ctx.ui.showMenu(true);
     ctx.ui.showHUD(false);
-
+    ctx.ui.showReady(true); // 스테이지 카드는 즉시 표시, 로딩 박스는 템플릿 준비 중 표시
     requestAnimationFrame((t) => { last = t; requestAnimationFrame(frame); });
+
+    await ctx.destructibles.buildTemplates((p, key) => {
+      ctx.ui.setLoadProgress(0.7 + p * 0.29, `파편 절단 템플릿 ${key}`);
+    });
+    ctx.ready = true;
+    ctx.ui.setLoadProgress(1, '완료');
+    ctx.ui.hideLoadingBox();
   } catch (err) {
     console.error('[SMASH] boot failed', err);
     const lb = document.getElementById('load-label');
@@ -532,7 +550,8 @@ async function boot() {
 window.__SMASH = {
   ctx, game,
   get state() { return gameState; },
-  stages: () => STAGE_LIST.map((s) => ({ id: s.id, num: s.num, name: s.name, icon: s.icon, indoor: s.indoor })),
+  ready: () => !!ctx.ready,
+  stages: () => STAGE_LIST.map((s) => ({ id: s.id, num: s.num, name: s.name, short: s.short, icon: s.icon, indoor: s.indoor })),
   stage: () => currentStageId,
   start: (mode = 'free', stageId = null) => startGame(mode, stageId),
   switchStage: (id) => switchStage(id),
@@ -554,6 +573,9 @@ window.__SMASH = {
   objects: () => ctx.destructibles.objs.map((o, i) => ({ i, type: o.type, destroyed: o.destroyed, x: o.pos.x, y: o.pos.y, z: o.pos.z, hp: o.hp, sleeping: o.body ? o.body.isSleeping() : null, vy: o.body ? o.body.linvel().y : 0, upY: 1 - 2 * (o.quat.x * o.quat.x + o.quat.z * o.quat.z) })),
   lights: () => ctx.lights.stats(),
   lightStats: () => ctx.lights.stats(),
+  propStats: () => ctx.props ? ctx.props.stats() : null,
+  decalStats: () => ({ holes: ctx.fx ? ctx.fx.decalCount : 0, scorch: ctx.fx ? ctx.fx.scorchCount : 0 }),
+  propsNear: (x, y, z, maxD = 3) => ctx.props ? ctx.props.props.filter((p) => !p.destroyed && Math.hypot(p.x - x, p.y - y, p.z - z) <= maxD).map((p) => ({ mat: p.mat, x: p.x, y: p.y, z: p.z, hp: p.hp, maxHp: p.maxHp, breakable: p.breakable, label: p.label })) : [],
   breakLight: (i, dmg = 9999) => {
     const fx = ctx.lights.fixtures[i];
     if (!fx) return false;

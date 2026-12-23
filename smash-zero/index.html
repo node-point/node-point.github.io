@@ -2,9 +2,10 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#07090c">
-<title>SMASH ZERO v2 — 1인칭 실사 3D 파괴 게임 · 5스테이지</title>
+<meta name="description" content="파괴 본능 3D — 5개 스테이지(실내 3·야외 2)의 불을 끄고 모든 걸 부수는 1인칭 3D 파괴 게임">
+<title>파괴 본능 3D — 1인칭 3D 파괴 게임 · 5스테이지</title>
 <link rel="stylesheet" href="./styles.css">
 <script type="importmap">
 {
@@ -72,9 +73,10 @@
   <!-- ================= MENU ================= -->
   <div id="menu" class="overlay">
     <div class="menu-inner">
-      <div class="tag">1인칭 실사 3D 파괴 게임 · v2</div>
-      <h1 class="title">SMASH <span>ZERO</span></h1>
+      <div class="tag">1인칭 3D 파괴 게임 · v2.1</div>
+      <h1 class="title">파괴 <span>본능</span> 3D</h1>
       <p class="subtitle">5개 스테이지의 불을 끄고, 모든 걸 부숴라 — 실내 3 · 야외 2</p>
+      <div id="menu-weapons" aria-label="무기 5종"></div>
 
       <div id="loading-box">
         <div class="load-label" id="load-label">에셋 로딩 준비 중…</div>
@@ -95,6 +97,7 @@
         </div>
       </div>
 
+      <div id="audio-notice" class="hidden">🔇 이 브라우저(인앱 웹뷰)는 Web Audio를 지원하지 않아 소리 없이 진행됩니다.</div>
       <div class="controls-hint" id="controls-hint"></div>
     </div>
   </div>
@@ -111,7 +114,7 @@
       </div>
       <div class="pause-stage-label">스테이지 빠른 전환</div>
       <div id="pause-stage-list" class="switch-row"></div>
-      <p class="small">WASD 이동 · Space 점프 · 1~5 무기 · R 리셋 · M 음소거 · Esc 일시정지</p>
+      <p class="small" id="pause-hint">WASD 이동 · Space 점프 · 1~5 무기 · R 리셋 · M 음소거 · Esc 일시정지</p>
     </div>
   </div>
 

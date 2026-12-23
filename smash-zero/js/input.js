@@ -146,8 +146,10 @@ export class InputController {
         this.pressFire(true);
         return;
       }
-      // touch / pen
-      const leftZone = e.clientX < window.innerWidth * 0.45;
+      // touch / pen — v2.1(E-3): 왼쪽 전체가 조이스틱이면 왼쪽 위에서 시점 회전이 불가하던 문제
+      //   → 왼쪽 '아래' 구역만 조이스틱, 왼쪽 위·오른쪽은 시점 회전 드래그
+      const joyZone = e.clientX < window.innerWidth * 0.45 && e.clientY > window.innerHeight * 0.36;
+      const leftZone = joyZone;
       if (leftZone && !this.joy.active) {
         this.joy = { active: true, id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
         this.ctx.ui.showJoystick(e.clientX, e.clientY);

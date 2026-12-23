@@ -3,6 +3,7 @@
 // ============================================================
 import { WEAPONS, GAME } from './config.js';
 import { STAGE_LIST } from './stages.js';
+import { weaponIconSvg } from './icons.js';
 
 export class UI {
   constructor(ctx) {
@@ -34,6 +35,7 @@ export class UI {
     this._lastHud = {};
     this.selectedStage = STAGE_LIST[0].id;
     this._buildSlots();
+    this._buildMenuWeapons();
     this._buildStageCards();
     this._buildSwitchRow();
     this._bind();
@@ -47,13 +49,22 @@ export class UI {
       const b = document.createElement('button');
       b.className = 'w-slot';
       b.type = 'button';
-      b.innerHTML = `<span class="key">${i + 1}</span><span class="ico">${w.icon}</span><span class="nm">${w.name}</span><div class="cd"><i></i></div>`;
+      b.setAttribute('aria-label', `${w.name} 무기`);
+      // v2.1: 이모지 대신 무기별 전용 커스텀 SVG 아이콘 (오함마·샷건·SMG·RPG·수류탄 5종 구분)
+      b.innerHTML = `<span class="key">${i + 1}</span><span class="ico">${weaponIconSvg(w.id)}</span><span class="nm">${w.name}</span><div class="cd"><i></i></div>`;
       const onDown = (e) => { e.preventDefault(); e.stopPropagation(); this.ctx.selectWeapon(i); };
       b.addEventListener('pointerdown', onDown);
       b.addEventListener('contextmenu', (e) => e.preventDefault());
       box.appendChild(b);
       this.slots.push({ btn: b, cd: b.querySelector('.cd > i') });
     });
+  }
+
+  _buildMenuWeapons() {
+    // v2.1: 메뉴에서도 무기 5종 전용 아이콘을 보여 준다
+    const box = this.$('menu-weapons');
+    if (!box) return;
+    box.innerHTML = WEAPONS.map((w) => `<span class="mw"><i>${weaponIconSvg(w.id)}</i>${w.name}</span>`).join('');
   }
 
   _buildStageCards() {
@@ -89,7 +100,8 @@ export class UI {
       b.className = 'switch-btn';
       b.type = 'button';
       b.dataset.stage = s.id;
-      b.innerHTML = `<span class="sw-ico">${s.icon}</span><span>${s.name.split(' ')[0]}</span><span class="sw-lb">${s.indoor ? '실내' : '야외'}</span>`;
+      // v2.1: '야외 건설·부두 야드'가 '야외 / 야외'로 중복되던 버튼 라벨을 짧은 스테이지 이름으로 교체
+      b.innerHTML = `<span class="sw-ico">${s.icon}</span><span class="sw-nm">${s.short || s.name.split(' ')[0]}</span><span class="sw-lb">${s.indoor ? '실내' : '야외'}</span>`;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         if (this.ctx.switchStage) this.ctx.switchStage(s.id);
@@ -141,8 +153,12 @@ export class UI {
     this.el.btnJump.classList.toggle('hidden', !isTouch);
     if (this.el.btnPause) this.el.btnPause.classList.toggle('hidden', !isTouch);
     this.el.controlsHint.innerHTML = isTouch
-      ? '<b>모바일</b> 왼쪽 드래그 = 이동 · 오른쪽 드래그 = 시점 · <b>발사</b>/<b>점프</b> · 하단 슬롯(1~5) 무기 · 상단 <b>스테이지 칩</b> 또는 ⏸ = 일시정지·스테이지 전환 · <b>고/중</b> 화질 · <b>↺</b> 리셋'
+      ? '<b>모바일</b> 왼쪽 아래 드래그 = 이동 · 그 밖의 화면 드래그 = 시점 · <b>발사</b>/<b>점프</b> · 하단 무기 슬롯 · 상단 <b>스테이지 칩</b> 또는 일시정지 버튼 = 일시정지·스테이지 전환 · <b>고화질/중화질</b> · 리셋은 일시정지 메뉴에'
       : '<span class="k">WASD</span> 이동 · <span class="k">Space</span> 점프 · <span class="k">마우스</span> 조준 · <span class="k">좌클릭</span> 발사 · <span class="k">1~5</span> 무기 · <span class="k">R</span> 리셋 · <span class="k">M</span> 음소거 · <span class="k">Esc</span> 일시정지 · <b>스테이지 전환</b>은 일시정지 메뉴에서';
+    const ph = this.$('pause-hint');
+    if (ph) ph.textContent = isTouch
+      ? '왼쪽 아래 드래그 = 이동 · 그 밖의 화면 드래그 = 시점 · 발사/점프 버튼 · 하단 무기 슬롯'
+      : 'WASD 이동 · Space 점프 · 1~5 무기 · R 리셋 · M 음소거 · Esc 일시정지';
   }
 
   selectStage(id) {
@@ -170,13 +186,15 @@ export class UI {
     this.el.loadFill.style.width = `${Math.round(p * 100)}%`;
     if (label) this.el.loadLabel.textContent = `에셋 로딩 중… ${label} (${Math.round(p * 100)}%)`;
   }
-  showReady() {
-    this.el.loadingBox.classList.add('hidden');
+  showReady(keepLoading = false) {
+    // v2.1(S-2): 에셋이 준비되면 바로 메뉴를 띄우고, 파편 템플릿은 뒤에서 마저 준비한다.
+    if (!keepLoading) this.el.loadingBox.classList.add('hidden');
     this.el.stageSelect.classList.remove('hidden');
-    this.el.loadLabel.textContent = '준비 완료';
+    this.el.loadLabel.textContent = keepLoading ? '파편 템플릿 준비 중…' : '준비 완료';
     this.selectStage(this.selectedStage);
     this.updateStageCards();
   }
+  hideLoadingBox() { this.el.loadingBox.classList.add('hidden'); this.el.loadLabel.textContent = '준비 완료'; }
 
   showMenu(v) { this.el.menu.classList.toggle('hidden', !v); if (v) this.updateStageCards(); }
   showHUD(v) { this.el.hud.classList.toggle('hidden', !v); }
@@ -193,7 +211,7 @@ export class UI {
     this.el.stageChipName.textContent = meta.name;
     this.el.stageChipBadge.textContent = meta.indoor ? '실내' : '야외';
     this.el.stageChipBadge.classList.toggle('outdoor', !meta.indoor);
-    document.title = `SMASH ZERO v2 — ${meta.name} · 1인칭 3D 파괴 게임`;
+    document.title = `파괴 본능 3D — ${meta.name} · 1인칭 3D 파괴 게임`;
     this.el.pauseStageList.querySelectorAll('.switch-btn').forEach((b) => b.classList.toggle('current', b.dataset.stage === meta.id));
   }
 
@@ -201,7 +219,16 @@ export class UI {
     this.el.modeBadge.textContent = mode === 'time' ? '60초 타임어택' : '자유 파괴';
     this.el.timer.classList.toggle('free', mode !== 'time');
   }
-  setQualityLabel(q) { this.el.btnQuality.textContent = q === 'high' ? '고' : '중'; }
+  setAudioNotice(v) {
+    const el = this.$('audio-notice');
+    if (el) el.classList.toggle('hidden', !v);
+  }
+  setQualityLabel(q) {
+    // v2.1(U-5): '고/중' 한 글자의 의미 불명확 → 명시 라벨
+    this.el.btnQuality.textContent = q === 'high' ? '고화질' : '중화질';
+    this.el.btnQuality.classList.add('q-txt');
+    this.el.btnQuality.title = q === 'high' ? '화질: 고화질 (누르면 중화질로)' : '화질: 중화질 (누르면 고화질로)';
+  }
   setMuteLabel(m) { this.el.btnMute.textContent = m ? '🔇' : '🔊'; }
   setPerf(text) { this.el.perf.classList.remove('hidden'); this.el.perf.textContent = text; }
 
@@ -219,11 +246,13 @@ export class UI {
   }
 
   hitMarker(broke, heavy = false) {
+    // v2.1: heavy(오함마·파괴) 인자 반영 — 일반/파괴/강타 3단계로 크기·색 구분
     const h = this.el.hitmarker;
-    h.classList.remove('on');
+    h.classList.remove('on', 'broke', 'heavy');
     void h.offsetWidth;
     h.classList.add('on');
-    h.style.filter = broke ? 'drop-shadow(0 0 6px rgba(255,140,30,.95))' : 'drop-shadow(0 0 4px rgba(0,0,0,.9))';
+    if (broke) h.classList.add('broke');
+    if (heavy) h.classList.add('heavy');
   }
 
   setCrosshairTarget(on) { this.el.crosshair.classList.toggle('target', !!on); }

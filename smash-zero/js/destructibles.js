@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { DestructibleMesh, FractureOptions } from '@dgreenheck/three-pinata';
 import { OBJECT_TYPES, EXPLOSION } from './config.js';
-import { quatFromYaw, CG } from './physics.js';
+import { quatFromYaw, CG, rayCast } from './physics.js';
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -647,11 +647,12 @@ export class DestructibleSystem {
 
     const totalJobs = jobs.length + boxJobs.length + glassJobs.length;
     let done = 0;
+    // v2.1: 메뉴를 먼저 띄운 뒤 백그라운드에서 짤아 만드므로, 3개마다 한 번씩만 프레임 양보(과도한 yield 방지)
     for (const [key, geom, outer, inner, count] of jobs) {
       this._makeTemplate(key, geom, outer, inner, count);
       done++;
       if (onProgress) onProgress(done / totalJobs, key);
-      await new Promise((r) => setTimeout(r, 0));
+      if (done % 3 === 0) await new Promise((r) => setTimeout(r, 0));
     }
     for (const [key, w, h, d, pm, outer, inner, layers, perLayer] of boxJobs) {
       // vitrine: 유리 진열장은 그리드 분할(2×2×2)이 더 유리 파편답게 보임
@@ -659,14 +660,15 @@ export class DestructibleSystem {
       this._makeLayeredTemplate(key, w, h, d, pm, outer, inner, layers, perLayer);
       done++;
       if (onProgress) onProgress(done / totalJobs, key);
-      await new Promise((r) => setTimeout(r, 0));
+      if (done % 3 === 0) await new Promise((r) => setTimeout(r, 0));
     }
     for (const [key, td] of glassJobs) {
       this._makeGridTemplate(key, td, this.glassShardMat);
       done++;
       if (onProgress) onProgress(done / totalJobs, key);
-      await new Promise((r) => setTimeout(r, 0));
+      if (done % 3 === 0) await new Promise((r) => setTimeout(r, 0));
     }
+    await new Promise((r) => setTimeout(r, 0));
     // vitrine (grid 2×2×2)
     this._makeGridTemplate('vitrine', GLASS_TEMPLATES.vitrine, this.glassShardMat);
     done++;
@@ -1061,7 +1063,19 @@ export class DestructibleSystem {
       }
       return true;
     }
-    o.wobble = 0.22;
+    // v2.1(G-5): 피해 단계 시각·청각 피드백 — HP가 66%/33%를 넘으면 균열 데칼 + 균열음
+    const f = o.maxHp > 0 ? o.hp / o.maxHp : 1;
+    if (f < 0.66 && !o.dmgStage1) {
+      o.dmgStage1 = true;
+      ctx.audio.play('crack', point, { gain: 0.5, rate: 1.05 });
+      if (ctx.fx.addHole) ctx.fx.addHole(point, dir ? dir.clone().negate() : null, o.matType, 2.0);
+    }
+    if (f < 0.33 && !o.dmgStage2) {
+      o.dmgStage2 = true;
+      ctx.audio.play('crack', point, { gain: 0.62, rate: 0.86 });
+      if (ctx.fx.addHole) ctx.fx.addHole(point, dir ? dir.clone().negate() : null, o.matType, 2.8);
+    }
+    o.wobble = 0.22 + (o.dmgStage2 ? 0.1 : 0);
     o.wobbleDir.copy(dir);
     if (o.body) {
       o.body.wakeUp();
@@ -1084,10 +1098,10 @@ export class DestructibleSystem {
     return false;
   }
 
-  _spawnDebris(mesh, body, col, fr, level = 1, sub = null) {
+  _spawnDebris(mesh, body, col, fr, level = 1, sub = null, matType = null) {
     const db = {
       mesh, body, collider: col, handle: col.handle,
-      born: this.time, radius: fr.radius,
+      born: this.time, radius: fr.radius, matType: matType || fr.matType || 'concrete',
       level, sub: sub || null, subDelay: rnd(0.16, 0.38),
       age: 0, restT: 0, asleep: false,
     };
@@ -1159,7 +1173,7 @@ export class DestructibleSystem {
         }, true);
         body.setAngvel({ x: rnd(-mp.spin, mp.spin), y: rnd(-mp.spin, mp.spin), z: rnd(-mp.spin, mp.spin) }, true);
 
-        this._spawnDebris(mesh, body, col, fr, 1, fr.sub || null);
+        this._spawnDebris(mesh, body, col, fr, 1, fr.sub || null, o.matType);
       }
       if (rubbleList.length) {
         for (const fr of rubbleList) {
@@ -1206,9 +1220,77 @@ export class DestructibleSystem {
       body.setLinvel({ x: rnd(-1.6, 1.6), y: rnd(-0.2, 1.2), z: rnd(-1.6, 1.6) }, true);
       body.setAngvel({ x: rnd(-10, 10), y: rnd(-10, 10), z: rnd(-10, 10) }, true);
       const fr = { radius: 0.06, box: { hx: 0.04, hy: 0.05, hz: 0.012 } };
-      this._spawnDebris(mesh, body, col, fr, 2, null);
+      this._spawnDebris(mesh, body, col, fr, 2, null, 'glass');
     }
     this._enforceDynamicCap();
+  }
+
+  /**
+   * v2.1: 정적 소품(액자·차양·컨테이너·셔터 등) 파괴 시 파편 생성.
+   * 기존 파편 파이프라인(debris → 정착 → 정적 잔해 병합)을 그대로 재사용한다.
+   */
+  spawnChunks(center, opts = {}) {
+    const ctx = this.ctx;
+    if (!ctx.RAPIER || !ctx.world) return 0;
+    const R = ctx.RAPIER, world = ctx.world;
+    const w = Math.max(0.12, opts.w ?? 1), h = Math.max(0.12, opts.h ?? 1), d = Math.max(0.05, opts.d ?? 0.2);
+    const flat = !!opts.flat;
+    const target = Math.max(3, Math.min(14, Math.floor(opts.count ?? 7)));
+    let nx, ny, nz;
+    if (opts.nx && opts.ny) { nx = opts.nx; ny = opts.ny; nz = opts.nz || 1; }
+    else if (flat) {
+      nx = Math.max(2, Math.min(5, Math.round(Math.sqrt(target * (w / Math.max(0.2, h)) * 1.2))));
+      ny = Math.max(1, Math.min(4, Math.round(target / nx)));
+      nz = 1;
+    } else {
+      nx = 2; ny = Math.max(1, Math.round(Math.cbrt(target / 2))); nz = Math.max(1, Math.round(target / (nx * ny)));
+    }
+    const matByType = {
+      metal: this.innerMetal, brick: this.innerBrick, concrete: this.innerBrick, cement: this.innerBrick, stone: this.innerCeramic,
+      ceramic: this.innerCeramic, wood: this.innerWood, canvas: this.innerWood, fabric: this.innerWood, plastic: this.innerWood, glass: this.innerGlass,
+    };
+    const outer = opts.material || null;
+    const mat = outer || matByType[opts.matType] || this.innerWood;
+    const mp = MAT_PROPS[opts.matType] || MAT_PROPS.wood;
+    const dir = opts.dir || new THREE.Vector3(0, 0.3, 1);
+    const strength = opts.strength ?? 6;
+    const cw = w / nx, ch = h / ny, cd = d / nz;
+    let made = 0;
+    for (let ix = 0; ix < nx; ix++) for (let iy = 0; iy < ny; iy++) for (let iz = 0; iz < nz; iz++) {
+      if (made >= target) break;
+      if (this.countDynamicBodies() >= this.hardDynamic) break;
+      const px = center.x - w / 2 + cw * (ix + 0.5) + rnd(-0.04, 0.04) * cw;
+      const py = center.y - h / 2 + ch * (iy + 0.5) + rnd(-0.04, 0.04) * ch;
+      const pz = center.z - d / 2 + cd * (iz + 0.5) + rnd(-0.04, 0.04) * cd;
+      const geo = new THREE.BoxGeometry(cw * rnd(0.86, 1.0), ch * rnd(0.86, 1.0), cd * rnd(0.86, 1.0));
+      geo.clearGroups();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(px, Math.max(0.05, py), pz);
+      mesh.rotation.set(rnd(-0.15, 0.15), rnd(-0.25, 0.25), rnd(-0.15, 0.15));
+      mesh.castShadow = this.debrisShadows; mesh.receiveShadow = false;
+      ctx.scene.add(mesh);
+      const body = world.createRigidBody(R.RigidBodyDesc.dynamic()
+        .setTranslation(mesh.position.x, mesh.position.y, mesh.position.z)
+        .setLinearDamping(0.08).setAngularDamping(0.45));
+      const colDesc = R.ColliderDesc.cuboid(cw * 0.44, ch * 0.44, Math.max(0.02, cd * 0.44))
+        .setDensity(mp.density).setFriction(mp.friction).setRestitution(mp.restitution).setCollisionGroups(CG.DEBRIS);
+      const col = world.createCollider(colDesc, body);
+      const out = new THREE.Vector3(px - center.x, py - center.y, pz - center.z);
+      if (out.lengthSq() < 1e-4) out.set(rnd(-1, 1), 0.2, rnd(-1, 1));
+      out.normalize();
+      const sp = 1.2 + strength * 0.28 * mp.spread;
+      body.setLinvel({
+        x: out.x * sp + dir.x * strength * 0.32 + rnd(-0.5, 0.5),
+        y: (Math.abs(out.y) * sp * 0.7 + 0.7 + Math.random() * 1.1 + Math.max(0, dir.y) * strength * 0.18) * mp.lift,
+        z: out.z * sp + dir.z * strength * 0.32 + rnd(-0.5, 0.5),
+      }, true);
+      body.setAngvel({ x: rnd(-mp.spin, mp.spin), y: rnd(-mp.spin, mp.spin), z: rnd(-mp.spin, mp.spin) }, true);
+      const fr = { radius: Math.max(cw, ch, cd) * 0.5, box: { hx: cw / 2, hy: ch / 2, hz: cd / 2 } };
+      this._spawnDebris(mesh, body, col, fr, 1, null, opts.matType);
+      made++;
+    }
+    this._enforceDebrisCap();
+    return made;
   }
 
   /** 무기/폭발이 기존 파편(2차 미세 파쇄 가능 조각)을 맞혔을 때 */
@@ -1441,6 +1523,23 @@ export class DestructibleSystem {
     const damage = (opts.damage ?? 250) * dMult;
     const impulse = (opts.impulse ?? 14) * iMult;
     ctx.fx.explosion(pos, radius);
+    // v2.1(G-5): 폭발 그을음(스코치 마크) — 맞은 면이 있으면 그 면에, 공중 폭발이면 가장 가까운 표면에
+    try {
+      if (ctx.fx && ctx.fx.addScorch) {
+        if (opts.normal) {
+          ctx.fx.addScorch(pos, opts.normal, Math.min(3.6, Math.max(1.1, radius * 0.95)));
+        } else {
+          const dirs = [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]];
+          let bestHit = null, bestD = 2.4;
+          const org = { x: pos.x, y: Math.max(0.06, pos.y), z: pos.z };
+          for (const dd of dirs) {
+            const h = rayCast(ctx, org, { x: dd[0], y: dd[1], z: dd[2] }, 2.4, true);
+            if (h && h.toi > 0.02 && h.toi < bestD) { bestD = h.toi; bestHit = h; }
+          }
+          if (bestHit) ctx.fx.addScorch(bestHit.point, bestHit.normal || new THREE.Vector3(0, 1, 0), Math.min(3.8, Math.max(1.2, radius * 1.0)));
+        }
+      }
+    } catch (e) { /* 데칼 실패는 게임 진행에 영향 없음 */ }
     ctx.audio.play('explosion', pos, { gain: chain > 1 ? 0.8 : 1.0, ref: 7, rolloff: 0.85 });
     ctx.audio.play('thud', null, { gain: 0.5, rate: 0.75 });
     const cam = ctx.camera.getWorldPosition(_v1);
@@ -1464,6 +1563,31 @@ export class DestructibleSystem {
       if (_v3.lengthSq() < 1e-4) _v3.set(0, 1, 0);
       _v3.y += 0.35; _v3.normalize();
       this.hit(o, dmg, pos, _v3, impulse * (0.35 + fall * 0.9), 'explosion', chain);
+    }
+    // v2.1: 폭발이 정적 소품(컨테이너·액자·차양·배전함·파렛트 등)도 타격
+    if (ctx.props && ctx.props.props) {
+      for (const prop of ctx.props.props) {
+        if (prop.destroyed) continue;
+        const c = Math.cos(prop.ry || 0), s = Math.sin(prop.ry || 0);
+        const dxw = pos.x - prop.x, dzw = pos.z - prop.z;
+        const lx = dxw * c + dzw * s, lz = -dxw * s + dzw * c;
+        const ly = pos.y - prop.y;
+        const qx = Math.max(-prop.hx, Math.min(prop.hx, lx));
+        const qy = Math.max(-prop.hy, Math.min(prop.hy, ly));
+        const qz = Math.max(-prop.hz, Math.min(prop.hz, lz));
+        const dist = Math.hypot(lx - qx, ly - qy, lz - qz);
+        if (dist > radius + 0.35) continue;
+        const fall = Math.max(0, 1 - dist / radius);
+        if (fall <= 0.02) continue;
+        const pdmg = damage * Math.pow(fall, 1.05);
+        if (pdmg < 2) continue;
+        const wx = prop.x + qx * c - qz * s, wy = prop.y + qy, wz = prop.z + qx * s + qz * c;
+        const pt = new THREE.Vector3(wx, wy, wz);
+        const dv = _v3.copy(pt).sub(pos);
+        if (dv.lengthSq() < 1e-4) dv.set(0, 1, 0);
+        dv.normalize();
+        ctx.props.hit(prop, pdmg, pt, dv.clone(), impulse * (0.35 + fall * 0.9), 'explosion');
+      }
     }
     this._wakeAll();
     // debris impulse + 2차 파쇄 (가까운 sub 조각 최대 5개)

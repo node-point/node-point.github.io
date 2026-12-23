@@ -20,6 +20,9 @@ export class AudioEngine {
     this._noiseState = 0;
   }
 
+  // v2.1(S-2): Web Audio 미지원 웹뷰(일부 iOS 인앱)에서는 무음으로 진행하고 메뉴에 안내를 띄운다
+  get supported() { return !!(window.AudioContext || window.webkitAudioContext); }
+
   init() {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -357,6 +360,97 @@ export class AudioEngine {
       for (let i = 0; i < len; i++) {
         const t = i / sr; const n = Math.random() * 2 - 1;
         d[i] += n * Math.exp(-t * 180) * 0.55;
+      }
+    }, 0.55);
+
+    // ---- v2.1: 월드(정적 표면/소품) 피격음 ----
+    // 콘크리트/벽: 짧은 '톡' (건식 타격)
+    B.impactConcrete = this._buf(0.16, (d, sr, len) => {
+      let lp = 0, ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        lp += (1 - Math.exp(-TAU * 1400 / sr)) * (n - lp);
+        const f = 120 + 190 * Math.exp(-t * 60);
+        ph += TAU * f / sr;
+        d[i] = lp * Math.exp(-t * 58) * 1.3 + Math.sin(ph) * Math.exp(-t * 42) * 0.8;
+      }
+    }, 0.6);
+    // 금속: 짧은 금속성 팅 + 고주파
+    B.impactMetal = this._buf(0.28, (d, sr, len) => {
+      this._partials(d, sr, len, [
+        { f: 1180, t0: 0, tau: 0.075, amp: 0.9 }, { f: 1870, t0: 0, tau: 0.055, amp: 0.6 },
+        { f: 2950, t0: 0, tau: 0.035, amp: 0.45 }, { f: 430, t0: 0, tau: 0.06, amp: 0.5 },
+      ]);
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        d[i] += n * Math.exp(-t * 170) * 0.85 + Math.sin(TAU * 190 * t) * Math.exp(-t * 60) * 0.4;
+      }
+    }, 0.62);
+    // 목재: 둔탁한 중저음 + 짧은 갈라짐
+    B.impactWood = this._buf(0.2, (d, sr, len) => {
+      let lp = 0, ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        lp += (1 - Math.exp(-TAU * 820 / sr)) * (n - lp);
+        const f = 85 + 110 * Math.exp(-t * 45);
+        ph += TAU * f / sr;
+        d[i] = lp * Math.exp(-t * 44) * 1.2 + Math.sin(ph) * Math.exp(-t * 34) * 1.0;
+      }
+    }, 0.58);
+    // 유리: 짧은 고음 틴 + 균열
+    B.impactGlass = this._buf(0.3, (d, sr, len) => {
+      this._partials(d, sr, len, [
+        { f: 3100, t0: 0, tau: 0.06, amp: 0.9 }, { f: 4700, t0: 0.008, tau: 0.045, amp: 0.6 },
+        { f: 6300, t0: 0.02, tau: 0.03, amp: 0.4 },
+      ]);
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        d[i] += n * Math.exp(-t * 220) * 0.75;
+      }
+    }, 0.55);
+    // 도자기/타일: 맑은 클링
+    B.impactCeramic = this._buf(0.24, (d, sr, len) => {
+      this._partials(d, sr, len, [
+        { f: 1520, t0: 0, tau: 0.07, amp: 0.85 }, { f: 2380, t0: 0, tau: 0.05, amp: 0.6 }, { f: 3420, t0: 0, tau: 0.035, amp: 0.4 },
+      ]);
+      for (let i = 0; i < len; i++) { const t = i / sr; const n = Math.random() * 2 - 1; d[i] += n * Math.exp(-t * 230) * 0.6; }
+    }, 0.58);
+    // 플라스틱/천막: 가벼운 톡
+    B.impactPlastic = this._buf(0.14, (d, sr, len) => {
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        lp += (1 - Math.exp(-TAU * 1900 / sr)) * (n - lp);
+        d[i] = lp * Math.exp(-t * 75) * 1.3 + Math.sin(TAU * 310 * t) * Math.exp(-t * 55) * 0.6;
+      }
+    }, 0.5);
+
+    // ---- v2.1: 명중 확인음 (히트마커용 짧은 틱) ----
+    B.hitConfirm = this._buf(0.07, (d, sr, len) => {
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        d[i] = (Math.sin(TAU * 1650 * t) * 0.8 + Math.sin(TAU * 2450 * t) * 0.4) * Math.exp(-t * 120);
+      }
+    }, 0.42);
+
+    // ---- v2.1: 무기 교체 클릭 (펌프와 구분되는 짧은 기계음) ----
+    B.weaponSwitch = this._buf(0.16, (d, sr, len) => {
+      for (const [t0, f, amp] of [[0, 380, 1.0], [0.045, 620, 0.8], [0.085, 290, 0.6]]) {
+        for (let i = Math.floor(t0 * sr); i < len; i++) {
+          const tt = i / sr - t0; const n = Math.random() * 2 - 1;
+          d[i] += (Math.sin(TAU * f * tt) * Math.exp(-tt * 90) + n * Math.exp(-tt * 260) * 0.7) * amp;
+        }
+      }
+    }, 0.55);
+
+    // ---- v2.1: 균열/파손 단계 사운드 ----
+    B.crack = this._buf(0.19, (d, sr, len) => {
+      let hp = 0, prev = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        hp = 0.8 * (hp + n - prev); prev = n;
+        const gate = (Math.sin(t * 420 * TAU) > 0.1 ? 1 : 0.12);
+        d[i] = hp * gate * Math.exp(-t * 34) + Math.sin(TAU * 240 * t) * Math.exp(-t * 44) * 0.5;
       }
     }, 0.55);
 

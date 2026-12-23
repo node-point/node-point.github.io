@@ -52,6 +52,7 @@ function cyl(g, mat, rt, rb, h, seg, x, y, z, o = {}) {
   m.position.set(x, y, z);
   if (o.rx) m.rotation.x = o.rx; if (o.ry) m.rotation.y = o.ry; if (o.rz) m.rotation.z = o.rz;
   m.castShadow = o.cast !== false; m.receiveShadow = o.receive !== false;
+  if (o.noMerge) m.userData.noMerge = true;
   g.add(m);
   return m;
 }
@@ -65,17 +66,72 @@ function plane(g, mat, w, h, x, y, z, o = {}) {
   return m;
 }
 
-/** 건물/벽 콜라이더 + 플레이어 장애물 추가 */
-function addBlock(res, hx, hy, hz, x, y, z, playerObstacle = false) {
-  res.colliders.push({ hx, hy, hz, x, y, z });
+/** 건물/벽 콜라이더 + 플레이어 장애물 추가 (mat: 표면 재질 — 피광음·구멍 데칼용) */
+function addBlock(res, hx, hy, hz, x, y, z, playerObstacle = false, mat = 'concrete') {
+  res.colliders.push({ hx, hy, hz, x, y, z, mat });
   if (playerObstacle) {
     res.obstacles.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, top: y + hy, bottom: y - hy });
   }
 }
-function addTable(res, x, z, w, d, h) {
-  res.colliders.push({ hx: w / 2, hy: h / 2, hz: d / 2, x, y: h / 2, z });
+function addTable(res, x, z, w, d, h, mat = 'wood') {
+  res.colliders.push({ hx: w / 2, hy: h / 2, hz: d / 2, x, y: h / 2, z, mat });
   res.obstacles.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, top: h, bottom: 0 });
   res.tables.push({ x, z, w, d, h });
+}
+/**
+ * v2.1: 정적 소품 — 실제 콜라이더 + 재질별 반응(사운드·구멍 데칼·히트마커·흔들림).
+ * hp > 0 이면 파괴 가능(visual 숨김 + 파편 낙하 + 점수/파괴율 반영).
+ */
+function addProp(res, mat, x, y, z, hx, hy, hz, extra = {}) {
+  const def = { mat, x, y, z, hx, hy, hz, ry: extra.ry || 0, ...extra };
+  if (extra.obstacle) {
+    const ob = { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, top: y + hy, bottom: y - hy };
+    res.obstacles.push(ob); def._obstacle = ob;
+  }
+  res.props.push(def);
+  return def;
+}
+/** 시각 그룹/메시를 병합 정적에서 제외해 흔들림·파괴 숨김을 가능케 함 */
+function markVisual(obj) {
+  obj.traverse((o) => { if (o.isMesh) o.userData.noMerge = true; });
+  return obj;
+}
+/**
+ * v2.1: 파괴 가능 소품의 시각 그룹 내부 메싱를 재질별로 하나씩 합쳐 draw call 절감
+ * (그룹 자체는 남겨 두어 흔들림·숨김 가능). 결과 메싱는 전역 병합에서 제외(noMerge).
+ */
+function bakePropVisual(group) {
+  group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const byMat = new Map();
+  const rm = [];
+  group.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.material && o.material.transparent && o.material.opacity < 0.99) return; // 투명 유리병은 별도 유지
+    if (!o.geometry || !o.geometry.attributes.position) return;
+    const key = o.material.uuid + '|' + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0);
+    let a = byMat.get(key);
+    if (!a) { a = { mat: o.material, cast: o.castShadow, receive: o.receiveShadow, geos: [] }; byMat.set(key, a); }
+    const cg = o.geometry.clone();
+    const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    cg.applyMatrix4(m);
+    for (const k of Object.keys(cg.attributes)) if (!['position', 'normal', 'uv'].includes(k)) cg.deleteAttribute(k);
+    if (!cg.attributes.uv) cg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(cg.attributes.position.count * 2), 2));
+    const ng = cg.index ? cg.toNonIndexed() : cg;
+    if (ng !== cg) cg.dispose();
+    a.geos.push(ng); rm.push(o);
+  });
+  for (const o of rm) { if (o.parent) o.parent.remove(o); }
+  for (const a of byMat.values()) {
+    let merged = null;
+    try { merged = a.geos.length === 1 ? a.geos[0] : BufferGeometryUtils.mergeGeometries(a.geos, false); } catch (e) { merged = null; }
+    if (!merged) { a.geos.forEach((g) => g.dispose()); continue; }
+    if (a.geos.length > 1) a.geos.forEach((x) => x.dispose());
+    const mm = new THREE.Mesh(merged, a.mat);
+    mm.castShadow = a.cast; mm.receiveShadow = a.receive;
+    group.add(mm);
+  }
+  return markVisual(group);
 }
 
 // 광원 풀 고정: 실내 3구역 + spot, 야외 구역 3
@@ -172,14 +228,26 @@ function buildWarehouse(res) {
 
   // steel beams
   const steelMat = matPbr(res, T.metal, 2, 0.6, { tint: 0x4b525c, normalStrength: 0.9, envMapIntensity: 0.85 });
-  for (const z of [-6.4, -2.2, 2.0, 6.2]) box(g, steelMat, W, 0.3, 0.16, 0, H - 0.22, z, { cast: false });
-  for (const x of [-5.2, 5.2]) box(g, steelMat, 0.16, 0.22, D, x, H - 0.32, 0, { cast: false });
+  for (const z of [-6.4, -2.2, 2.0, 6.2]) {
+    box(g, steelMat, W, 0.3, 0.16, 0, H - 0.22, z, { cast: false });
+    addProp(res, 'metal', 0, H - 0.22, z, W / 2, 0.15, 0.08, { label: '천장 철골 빔' });
+  }
+  for (const x of [-5.2, 5.2]) {
+    box(g, steelMat, 0.16, 0.22, D, x, H - 0.32, 0, { cast: false });
+    addProp(res, 'metal', x, H - 0.32, 0, 0.08, 0.11, D / 2, { label: '천장 철골 빔' });
+  }
 
-  // roller shutter (back wall)
+  // roller shutter (back wall) — v2.1: 파괴 가능 소품(visual 분리)
   const shutterMat = matTex(res, L.shutterMap(), { roughness: 0.4, metalness: 0.72, envMapIntensity: 1.05, tint: 0xc4d0dc });
   shutterMat.bumpMap = L.shutterBump(); shutterMat.bumpScale = 0.035;
-  box(g, shutterMat, 1.9, 3.8, 0.09, 0, 1.9, -hd + 0.06, { cast: false });
-  box(g, shutterMat, 2.15, 0.26, 0.24, 0, 3.96, -hd + 0.12, { cast: false });
+  const shutterV = new THREE.Group(); g.add(shutterV);
+  box(shutterV, shutterMat, 1.9, 3.8, 0.09, 0, 1.9, -hd + 0.06, { cast: false });
+  box(shutterV, shutterMat, 2.15, 0.26, 0.24, 0, 3.96, -hd + 0.12, { cast: false });
+  bakePropVisual(shutterV);
+  addProp(res, 'metal', 0, 1.9, -hd + 0.06, 0.96, 1.9, 0.07, {
+    hp: 85, points: 260, visual: shutterV, breakMat: shutterMat,
+    debris: { w: 1.9, h: 3.8, d: 0.09, count: 12, flat: true, matType: 'metal' }, label: '롤러 셔터',
+  });
   const frameMat = matStd(res, 0x1c1f24, { metalness: 0.8, roughness: 0.42, envMapIntensity: 0.9 });
   for (const s of [-1, 1]) box(g, frameMat, 0.14, 4.0, 0.16, s * 1.0, 2.0, -hd + 0.08, { cast: false });
   box(g, frameMat, 2.3, 0.2, 0.18, 0, 4.12, -hd + 0.08, { cast: false });
@@ -224,6 +292,7 @@ function buildWarehouse(res) {
       box(g, rodMat, 0.16, 0.04, 0.16, x + sx, H + 0.0, z, { cast: false });
     }
     box(g, rodMat, 2.04, 0.045, 0.07, x, H - 0.38, z, { cast: false });
+    addProp(res, 'metal', x, H - 0.52, z, 1.15, 0.04, 0.25, { label: '등기구 하우징' });
     res.lights.push({
       kind: 'tube', pos: [x, H - 0.575, z], zone: zoneByLamp[`${x},${z}`] ?? 0,
       color: 0xffe8c8, cssColor: '#ffe8c8', base: 3.4, glowSize: 2.1, hp: 8,
@@ -248,7 +317,11 @@ function buildWarehouse(res) {
     for (let i = 0; i < 3; i++) addB(w * 0.96, boardH * 0.8, 0.12, 0, bh + boardH * 0.4, -d / 2 + 0.12 + i * ((d - 0.24) / 2));
     const geo = BufferGeometryUtils.mergeGeometries(parts, false);
     parts.forEach((p) => p.dispose());
-    return (x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, woodMat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m); };
+    return (x, y, z, ry = 0) => {
+      const m = new THREE.Mesh(geo, woodMat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; g.add(m);
+      m.userData.noMerge = true;
+      addProp(res, 'wood', x, y + 0.075, z, 0.62, 0.075, 0.52, { ry, hp: 20, points: 60, visual: m, breakMat: woodMat, debris: { w: 1.25, h: 0.15, d: 1.05, count: 4, flat: true, matType: 'wood' }, label: '파렛트' });
+    };
   };
   const palletAt = buildPallet();
   palletAt(-8.85, 0, -8.15, 0.06);
@@ -270,7 +343,17 @@ function buildWarehouse(res) {
   pipeAlong(4.5, 0.05, pipeMat, -8.6, 2.25, -hd + 0.2, 'y');
   pipeAlong(D - 0.8, 0.06, pipeMat, hw - 0.2, 4.95, 0, 'z');
   pipeAlong(D - 0.8, 0.06, pipeMat, -hw + 0.2, 4.95, 0, 'z');
-  for (const x of [-7.5, -3.2, 3.2, 7.5]) box(g, boxMat, 0.06, 0.42, 0.1, x, 4.67, -hd + 0.16, { cast: false });
+  // v2.1: 벽 상단 파이프·브래킷 — 그동안 콜라이더 없이 관통하던 소품
+  addProp(res, 'metal', 0, 4.55, -hd + 0.2, (W - 0.6) / 2, 0.065, 0.065, { label: '벽 상단 파이프' });
+  addProp(res, 'metal', 0, 4.8, -hd + 0.24, (W - 0.6) / 2, 0.05, 0.05, { label: '벽 상단 파이프' });
+  addProp(res, 'metal', 8.2, 2.25, -hd + 0.2, 0.055, 2.25, 0.055, { label: '수직 파이프' });
+  addProp(res, 'metal', -8.6, 2.25, -hd + 0.2, 0.055, 2.25, 0.055, { label: '수직 파이프' });
+  addProp(res, 'metal', hw - 0.2, 4.95, 0, 0.06, 0.06, (D - 0.8) / 2, { label: '측벽 파이프' });
+  addProp(res, 'metal', -hw + 0.2, 4.95, 0, 0.06, 0.06, (D - 0.8) / 2, { label: '측벽 파이프' });
+  for (const x of [-7.5, -3.2, 3.2, 7.5]) {
+    box(g, boxMat, 0.06, 0.42, 0.1, x, 4.67, -hd + 0.16, { cast: false });
+    addProp(res, 'metal', x, 4.67, -hd + 0.16, 0.03, 0.21, 0.05, { label: '파이프 브래킷' });
+  }
 
   // breaker box back-right + left wall
   const mkEbox = (x, y, z, ry) => {
@@ -280,13 +363,17 @@ function buildWarehouse(res) {
     box(eb, ledGreen, 0.05, 0.05, 0.02, -0.15, 0.24, 0.11, { cast: false });
     box(eb, ledRed, 0.05, 0.05, 0.02, -0.05, 0.24, 0.11, { cast: false });
     for (let i = 0; i < 4; i++) box(eb, boxMat, 0.08, 0.06, 0.025, 0.12, 0.16 - i * 0.11, 0.11, { cast: false });
-    // flatten child transforms into world-ish by computing:  simpler -> add to g after transform bake
+    // v2.1: 배전함을 파괴 가능 시각 그룹으로 (병합 제외)
     eb.position.set(x, y, z); eb.rotation.y = ry;
     eb.updateMatrixWorld(true);
+    bakePropVisual(eb);
     g.add(eb);
+    return eb;
   };
-  mkEbox(8.95, 2.15, -hd + 0.12, 0);
-  mkEbox(-hw + 0.12, 2.3, 2.0, Math.PI / 2);
+  const eb1 = mkEbox(8.95, 2.15, -hd + 0.12, 0);
+  const eb2 = mkEbox(-hw + 0.12, 2.3, 2.0, Math.PI / 2);
+  addProp(res, 'metal', 8.95, 2.15, -hd + 0.12, 0.31, 0.41, 0.1, { hp: 32, points: 120, visual: eb1, breakMat: boxMat, debris: { w: 0.62, h: 0.82, d: 0.18, count: 6, matType: 'metal' }, label: '배전함' });
+  addProp(res, 'metal', -hw + 0.12, 2.3, 2.0, 0.31, 0.41, 0.1, { ry: Math.PI / 2, hp: 32, points: 120, visual: eb2, breakMat: boxMat, debris: { w: 0.62, h: 0.82, d: 0.18, count: 6, matType: 'metal' }, label: '배전함' });
 
   // workbenches (2) — tables
   const tableMat = matPbr(res, T.plywood, 2.6, 0.8, { tint: 0xcdb394, normalStrength: 1.0, envMapIntensity: 0.7, metalness: 0.05 });
@@ -296,15 +383,20 @@ function buildWarehouse(res) {
     box(g, tableMat, t.w, 0.08, t.d, t.x, t.h - 0.04, t.z);
     box(g, legMat, t.w - 0.1, 0.12, t.d - 0.1, t.x, t.h - 0.14, t.z, { cast: false });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, legMat, 0.09, t.h - 0.08, 0.09, t.x + sx * (t.w / 2 - 0.14), (t.h - 0.08) / 2, t.z + sz * (t.d / 2 - 0.12));
-    addTable(res, t.x, t.z, t.w, t.d, t.h);
+    addTable(res, t.x, t.z, t.w, t.d, t.h, 'wood');
   }
 
-  // NEW: shelving racks along left wall (static, colliders) with destructible items placed on shelves
+  // NEW: shelving racks along left wall — v2.1: 파괴 가능 소품(파편 낙하)
   const shelfMat = matStd(res, 0x50565e, { metalness: 0.75, roughness: 0.42, envMapIntensity: 0.9 });
   const rackX = -9.45, rackZ0 = -3.0, rackZ1 = 4.4, rackW = 0.95, levels = [0.35, 1.15, 1.95, 2.75];
-  for (const z of [rackZ0, rackZ1]) for (const dx of [-rackW / 2, rackW / 2]) box(g, shelfMat, 0.07, 3.1, 0.07, rackX + dx, 1.55, z);
-  for (const y of levels) box(g, shelfMat, rackW, 0.05, rackZ1 - rackZ0, rackX, y, (rackZ0 + rackZ1) / 2);
-  addBlock(res, rackW / 2 + 0.08, 1.55, (rackZ1 - rackZ0) / 2, rackX, 1.55, (rackZ0 + rackZ1) / 2, true);
+  const rackV = new THREE.Group(); g.add(rackV);
+  for (const z of [rackZ0, rackZ1]) for (const dx of [-rackW / 2, rackW / 2]) box(rackV, shelfMat, 0.07, 3.1, 0.07, rackX + dx, 1.55, z);
+  for (const y of levels) box(rackV, shelfMat, rackW, 0.05, rackZ1 - rackZ0, rackX, y, (rackZ0 + rackZ1) / 2);
+  bakePropVisual(rackV);
+  addProp(res, 'metal', rackX, 1.55, (rackZ0 + rackZ1) / 2, rackW / 2 + 0.08, 1.55, (rackZ1 - rackZ0) / 2, {
+    obstacle: true, hp: 165, points: 320, visual: rackV, breakMat: shelfMat,
+    debris: { w: rackW, h: 3.1, d: rackZ1 - rackZ0, count: 12, matType: 'metal' }, label: '철제 선반 랙',
+  });
 
   // dust / wear: a few floor stains skipped (keeps draw calls low)
 
@@ -391,12 +483,13 @@ function buildOffice(res) {
   const carpetMat = matTex(res, L.repeat(L.carpet(), W / 2.4, D / 2.4), { roughness: 0.96, metalness: 0.0, envMapIntensity: 0.25 });
   box(g, carpetMat, W, 0.2, D, 0, -0.1, 0, { cast: false });
 
-  const ceilMat = matTex(res, L.repeat(L.ceilingTile(), W / 4.8, D / 4.8), { roughness: 0.9, metalness: 0.02, envMapIntensity: 0.35, tint: 0xc6c9cf });
+  // v2.1(U-2): 하이키 저대비 개선 — 벽·천장 알베도를 중회색으로 낙추고 광량을 낮춰 명암 여유 확보
+  const ceilMat = matTex(res, L.repeat(L.ceilingTile(), W / 4.8, D / 4.8), { roughness: 0.9, metalness: 0.02, envMapIntensity: 0.35, tint: 0x9aa0a9 });
   box(g, ceilMat, W, 0.2, D, 0, H + 0.1, 0, { cast: false });
 
-  const wallTex = L.repeat(L.plaster('#d2d6dc'), D / 3, H / 3);
-  const wallMatX = matTex(res, wallTex, { roughness: 0.92, metalness: 0.0, envMapIntensity: 0.35 });
-  const wallMatZ = matTex(res, L.repeat(L.plaster('#d2d6dc'), W / 3, H / 3), { roughness: 0.92, metalness: 0.0, envMapIntensity: 0.35 });
+  const wallTex = L.repeat(L.plaster('#9aa3b0'), D / 3, H / 3);
+  const wallMatX = matTex(res, wallTex, { roughness: 0.92, metalness: 0.0, envMapIntensity: 0.32 });
+  const wallMatZ = matTex(res, L.repeat(L.plaster('#9aa3b0'), W / 3, H / 3), { roughness: 0.92, metalness: 0.0, envMapIntensity: 0.32 });
   box(g, wallMatX, 0.3, H, D, -hw - 0.15, H / 2, 0, { cast: false });
   box(g, wallMatX, 0.3, H, D, hw + 0.15, H / 2, 0, { cast: false });
   box(g, wallMatZ, W, H, 0.3, 0, H / 2, hd + 0.15, { cast: false });
@@ -410,9 +503,13 @@ function buildOffice(res) {
   }
   // back wall horizontal glass band (decorative, emissive sky look) + wall clock
   const bandMat = matStd(res, 0x8fb6d8, { emissive: 0xbfe0ff, emissiveIntensity: 0.55, roughness: 0.2, metalness: 0.1 });
-  box(g, bandMat, 5.2, 0.9, 0.04, 0, 2.6, -hd + 0.03, { cast: false });
+  // v2.1: 발광 유리 밴드 — 파괴 가능(유리 파편)
+  const bandMesh = box(g, bandMat, 5.2, 0.9, 0.04, 0, 2.6, -hd + 0.03, { cast: false, noMerge: true });
+  addProp(res, 'glass', 0, 2.6, -hd + 0.05, 2.6, 0.45, 0.05, { hp: 16, points: 150, visual: bandMesh, breakMat: bandMat, debris: { w: 5.2, h: 0.9, d: 0.04, count: 8, flat: true, matType: 'glass' }, label: '발광 유리 밴드' });
   box(g, frameMatOffice(res), 5.4, 0.08, 0.08, 0, 3.1, -hd + 0.06, { cast: false });
   box(g, frameMatOffice(res), 5.4, 0.08, 0.08, 0, 2.1, -hd + 0.06, { cast: false });
+  addProp(res, 'metal', 0, 3.1, -hd + 0.06, 2.7, 0.04, 0.05, { label: '유리 밴드 프레임' });
+  addProp(res, 'metal', 0, 2.1, -hd + 0.06, 2.7, 0.04, 0.05, { label: '유리 밴드 프레임' });
 
   // physics shell + ceiling
   addBlock(res, hw + 1, 0.25, hd + 1, 0, -0.25, 0);
@@ -432,7 +529,7 @@ function buildOffice(res) {
   }
 
   // desks (static tables) with white laminate tops + steel legs + modesty panel
-  const deskTop = matStd(res, 0xe9ecef, { roughness: 0.38, metalness: 0.08, envMapIntensity: 0.7 });
+  const deskTop = matStd(res, 0xc4c9d1, { roughness: 0.4, metalness: 0.08, envMapIntensity: 0.65 });
   const deskLeg = matStd(res, 0x3c424a, { roughness: 0.42, metalness: 0.75, envMapIntensity: 0.8 });
   const desks = [
     { x: -5.5, z: -3.4, w: 1.9, d: 0.85, h: 0.74 }, { x: -2.0, z: -3.4, w: 1.9, d: 0.85, h: 0.74 },
@@ -443,7 +540,7 @@ function buildOffice(res) {
     box(g, deskTop, t.w, 0.05, t.d, t.x, t.h - 0.025, t.z);
     for (const sx of [-1, 1]) box(g, deskLeg, 0.06, t.h - 0.05, t.d - 0.12, t.x + sx * (t.w / 2 - 0.12), (t.h - 0.05) / 2, t.z);
     box(g, deskLeg, 0.05, 0.42, t.d - 0.3, t.x, t.h - 0.26, t.z + 0.2, { cast: false });
-    addTable(res, t.x, t.z, t.w, t.d, t.h);
+    addTable(res, t.x, t.z, t.w, t.d, t.h, 'wood');
   }
 
   // glass partitions (static frames) + destructible panes
@@ -454,29 +551,45 @@ function buildOffice(res) {
     box(g, trimMat, 0.06, 1.95, 0.08, p.x - 0.78, 0.98, p.z, { cast: false });
     box(g, trimMat, 0.06, 1.95, 0.08, p.x + 0.78, 0.98, p.z, { cast: false });
     box(g, trimMat, 1.62, 0.06, 0.08, p.x, 1.95, p.z, { cast: false });
+    // v2.1: 유리 파티션 프레임도 반응 콜라이더
+    addProp(res, 'metal', p.x, 0.03, p.z, 0.81, 0.03, 0.04, { label: '파티션 프레임' });
+    addProp(res, 'metal', p.x - 0.78, 0.98, p.z, 0.03, 0.975, 0.04, { label: '파티션 프레임' });
+    addProp(res, 'metal', p.x + 0.78, 0.98, p.z, 0.03, 0.975, 0.04, { label: '파티션 프레임' });
+    addProp(res, 'metal', p.x, 1.95, p.z, 0.81, 0.03, 0.04, { label: '파티션 프레임' });
   }
 
   // static props: whiteboard on left wall, water cooler, filing cabinets, wall-mounted TV, ceiling vents, plant
-  const wbMat = matStd(res, 0xf7f8f9, { roughness: 0.25, metalness: 0.05, envMapIntensity: 0.6 });
-  box(g, wbMat, 0.05, 1.1, 2.6, -hw + 0.05, 1.75, 2.6, { cast: false });
+  const wbMat = matStd(res, 0xdfe3e8, { roughness: 0.28, metalness: 0.05, envMapIntensity: 0.55 });
+  // v2.1: 화이트보드 — 콜라이더 없이 관통하던 소품 → 파괴 가능 소품
+  const wbMesh = box(g, wbMat, 0.05, 1.1, 2.6, -hw + 0.05, 1.75, 2.6, { cast: false, noMerge: true });
+  addProp(res, 'ceramic', -hw + 0.055, 1.75, 2.6, 0.04, 0.55, 1.3, { hp: 14, points: 110, visual: wbMesh, breakMat: wbMat, debris: { w: 0.05, h: 1.1, d: 2.6, count: 7, matType: 'ceramic' }, label: '화이트보드' });
   box(g, trimMat, 0.07, 1.2, 0.06, -hw + 0.06, 1.75, 1.28, { cast: false });
   box(g, trimMat, 0.07, 1.2, 0.06, -hw + 0.06, 1.75, 3.92, { cast: false });
-  // water cooler
-  const wcBody = matStd(res, 0xd7dce1, { roughness: 0.4, metalness: 0.2, envMapIntensity: 0.7 });
+  addProp(res, 'metal', -hw + 0.06, 1.75, 1.28, 0.04, 0.6, 0.04, { label: '화이트보드 틀' });
+  addProp(res, 'metal', -hw + 0.06, 1.75, 3.92, 0.04, 0.6, 0.04, { label: '화이트보드 틀' });
+  // water cooler — v2.1: 파괴 가능 소품
+  const wcBody = matStd(res, 0xb9c0c8, { roughness: 0.4, metalness: 0.2, envMapIntensity: 0.65 });
   const wcBottle = matStd(res, 0x9fd0ec, { roughness: 0.1, metalness: 0.05, transparent: true, opacity: 0.55, envMapIntensity: 1.4 });
-  box(g, wcBody, 0.45, 1.05, 0.45, 8.8, 0.525, -8.2);
-  cyl(g, wcBottle, 0.19, 0.19, 0.5, 12, 8.8, 1.32, -8.2);
-  addBlock(res, 0.25, 0.55, 0.25, 8.8, 0.55, -8.2, true);
-  // file cabinets along back-left
-  const cabMat = matStd(res, 0xb9c0c8, { roughness: 0.45, metalness: 0.5, envMapIntensity: 0.7 });
+  const wcV = new THREE.Group(); g.add(wcV);
+  box(wcV, wcBody, 0.45, 1.05, 0.45, 8.8, 0.525, -8.2);
+  cyl(wcV, wcBottle, 0.19, 0.19, 0.5, 12, 8.8, 1.32, -8.2);
+  bakePropVisual(wcV);
+  addProp(res, 'metal', 8.8, 0.65, -8.2, 0.25, 0.65, 0.25, { obstacle: true, hp: 30, points: 140, visual: wcV, breakMat: wcBody, debris: { w: 0.45, h: 1.4, d: 0.45, count: 6, matType: 'metal' }, label: '정수기' });
+  // file cabinets along back-left — v2.1: 파괴 가능 소품
+  const cabMat = matStd(res, 0xa4abb4, { roughness: 0.45, metalness: 0.5, envMapIntensity: 0.65 });
   for (const cx of [-8.9, -8.2]) {
-    box(g, cabMat, 0.62, 1.3, 0.5, cx, 0.65, -8.55);
-    box(g, trimMat, 0.5, 0.03, 0.02, cx, 1.0, -8.29, { cast: false });
-    box(g, trimMat, 0.5, 0.03, 0.02, cx, 0.55, -8.29, { cast: false });
-    addBlock(res, 0.31, 0.65, 0.25, cx, 0.65, -8.55, true);
+    const cv = new THREE.Group(); g.add(cv);
+    box(cv, cabMat, 0.62, 1.3, 0.5, cx, 0.65, -8.55);
+    box(cv, trimMat, 0.5, 0.03, 0.02, cx, 1.0, -8.29, { cast: false });
+    box(cv, trimMat, 0.5, 0.03, 0.02, cx, 0.55, -8.29, { cast: false });
+    bakePropVisual(cv);
+    addProp(res, 'metal', cx, 0.65, -8.55, 0.31, 0.65, 0.25, { obstacle: true, hp: 44, points: 130, visual: cv, breakMat: cabMat, debris: { w: 0.62, h: 1.3, d: 0.5, count: 6, matType: 'metal' }, label: '파일링 캐비닛' });
   }
   // ceiling vents (static)
-  for (const [vx, vz] of [[-6, 0], [6, 0], [0, 6.2]]) box(g, housMat, 1.0, 0.03, 0.5, vx, H - 0.02, vz, { cast: false });
+  for (const [vx, vz] of [[-6, 0], [6, 0], [0, 6.2]]) {
+    box(g, housMat, 1.0, 0.03, 0.5, vx, H - 0.02, vz, { cast: false });
+    addProp(res, 'metal', vx, H - 0.03, vz, 0.5, 0.025, 0.25, { label: '환풍구' });
+  }
 
   res.layout = [
     // monitors on desks
@@ -509,15 +622,15 @@ function buildOffice(res) {
 
   res.env = baseEnv({
     bg: 0x0b0f14, fog: { color: 0x1a2028, density: 0.006 },
-    hemi: { sky: 0xe8f1ff, ground: 0x7a7f86, intensity: 0.5 },
-    key: { color: 0xffffff, intensity: 1.15, pos: [4, 9, 6], target: [0, 0, -1], shadowBounds: 13, shadowFar: 40, isSun: false },
+    hemi: { sky: 0xcfdcf2, ground: 0x6a6f76, intensity: 0.3 },
+    key: { color: 0xffffff, intensity: 0.82, pos: [4, 9, 6], target: [0, 0, -1], shadowBounds: 13, shadowFar: 40, isSun: false },
     zones: [
-      { pos: [-6, 2.2, -1.0], color: 0xe8f1ff, intensity: 13, distance: 20 },
-      { pos: [6, 2.2, -1.0], color: 0xe8f1ff, intensity: 13, distance: 20 },
-      { pos: [0, 2.2, -1.0], color: 0xe8f1ff, intensity: 14, distance: 22 },
+      { pos: [-6, 2.2, -1.0], color: 0xe8f1ff, intensity: 8.5, distance: 20 },
+      { pos: [6, 2.2, -1.0], color: 0xe8f1ff, intensity: 8.5, distance: 20 },
+      { pos: [0, 2.2, -1.0], color: 0xe8f1ff, intensity: 9.5, distance: 22 },
     ],
-    spot: { color: 0xffffff, intensity: 12, pos: [0, 3.4, 0], target: [0, 0, -0.4], angle: 0.85, penumbra: 0.7, distance: 18 },
-    envInt: 0.36, exposure: 0.93,
+    spot: { color: 0xffffff, intensity: 8, pos: [0, 3.4, 0], target: [0, 0, -0.4], angle: 0.85, penumbra: 0.7, distance: 18 },
+    envInt: 0.26, exposure: 0.88,
     dim: { keyMul: 0.2, hemiMul: 0.24, envMul: 0.14, exposureMul: 0.84 },
   });
   res.spawn = { x: 0.2, z: 6.4, yaw: 0, pitch: -0.04 };
@@ -536,13 +649,14 @@ function buildGallery(res) {
   const T = assets.textures, L = res.texLib;
   const hw = 9, hd = 8, H = 6.0, W = hw * 2, D = hd * 2;
 
-  const marbleFloor = matTex(res, L.repeat(L.marble(), W / 4.5, D / 4.5), { roughness: 0.32, metalness: 0.04, envMapIntensity: 0.55, tint: 0xaeaca6 });
+  // v2.1(U-2): 벽·바닥·천장이 다 같은 밝기로 납작하던 문제 — 벽을 중회색으로 낙추고 스포트를 강하게 떨궈 대비 확보
+  const marbleFloor = matTex(res, L.repeat(L.marble(), W / 4.5, D / 4.5), { roughness: 0.32, metalness: 0.04, envMapIntensity: 0.5, tint: 0x8f8d88 });
   box(g, marbleFloor, W, 0.2, D, 0, -0.1, 0, { cast: false });
-  const ceilMat = matTex(res, L.repeat(L.plaster('#b9b5ae'), W / 3, D / 3), { roughness: 0.9, metalness: 0.0, envMapIntensity: 0.25 });
+  const ceilMat = matTex(res, L.repeat(L.plaster('#7d7a75'), W / 3, D / 3), { roughness: 0.9, metalness: 0.0, envMapIntensity: 0.22 });
   box(g, ceilMat, W, 0.2, D, 0, H + 0.1, 0, { cast: false });
 
-  const wallMatX = matTex(res, L.repeat(L.plaster('#bdbbb5'), D / 3.2, H / 3.2), { roughness: 0.9, metalness: 0.0, envMapIntensity: 0.25 });
-  const wallMatZ = matTex(res, L.repeat(L.plaster('#bdbbb5'), W / 3.2, H / 3.2), { roughness: 0.9, metalness: 0.0, envMapIntensity: 0.25 });
+  const wallMatX = matTex(res, L.repeat(L.plaster('#8f8c86'), D / 3.2, H / 3.2), { roughness: 0.9, metalness: 0.0, envMapIntensity: 0.22 });
+  const wallMatZ = matTex(res, L.repeat(L.plaster('#8f8c86'), W / 3.2, H / 3.2), { roughness: 0.9, metalness: 0.0, envMapIntensity: 0.22 });
   box(g, wallMatX, 0.3, H, D, -hw - 0.15, H / 2, 0, { cast: false });
   box(g, wallMatX, 0.3, H, D, hw + 0.15, H / 2, 0, { cast: false });
   box(g, wallMatZ, W, H, 0.3, 0, H / 2, hd + 0.15, 0, { cast: false });
@@ -561,23 +675,28 @@ function buildGallery(res) {
   ];
   for (const [x, y, z, ry, v] of arts) {
     const am = matTex(res, L.art(v), { roughness: 0.75, metalness: 0.0, envMapIntensity: 0.3 });
-    plane(g, am, 1.5, 1.85, x, y, z, { ry, noMerge: false });
+    // v2.1(G-3): 갤러리 그림 6점이 전부 불멸이던 문제 → 그림별 시각 그룹(noMerge) + 파괴 가능 소품
+    const ag = new THREE.Group(); g.add(ag);
+    plane(ag, am, 1.5, 1.85, x, y, z, { ry, noMerge: true });
     // frame border
     const fw = 1.68, fh = 2.03;
     const fm = darkMat;
-    const off = 0.02;
     if (Math.abs(ry) > 0.1) {
-      const dz = ry > 0 ? -1 : 1;
-      box(g, fm, 0.05, 0.07, fw, x + dz * off * 0, y + fh / 2, z, { cast: false });
-      box(g, fm, 0.05, 0.07, fw, x, y - fh / 2, z, { cast: false });
-      box(g, fm, 0.05, fh, 0.07, x, y, z - fw / 2 + 0.05, { cast: false });
-      box(g, fm, 0.05, fh, 0.07, x, y, z + fw / 2 - 0.05, { cast: false });
+      box(ag, fm, 0.05, 0.07, fw, x, y + fh / 2, z, { cast: false });
+      box(ag, fm, 0.05, 0.07, fw, x, y - fh / 2, z, { cast: false });
+      box(ag, fm, 0.05, fh, 0.07, x, y, z - fw / 2 + 0.05, { cast: false });
+      box(ag, fm, 0.05, fh, 0.07, x, y, z + fw / 2 - 0.05, { cast: false });
     } else {
-      box(g, fm, fw, 0.07, 0.05, x, y + fh / 2, z, { cast: false });
-      box(g, fm, fw, 0.07, 0.05, x, y - fh / 2, z, { cast: false });
-      box(g, fm, 0.07, fh, 0.05, x - fw / 2 + 0.05, y, z, { cast: false });
-      box(g, fm, 0.07, fh, 0.05, x + fw / 2 - 0.05, y, z, { cast: false });
+      box(ag, fm, fw, 0.07, 0.05, x, y + fh / 2, z, { cast: false });
+      box(ag, fm, fw, 0.07, 0.05, x, y - fh / 2, z, { cast: false });
+      box(ag, fm, 0.07, fh, 0.05, x - fw / 2 + 0.05, y, z, { cast: false });
+      box(ag, fm, 0.07, fh, 0.05, x + fw / 2 - 0.05, y, z, { cast: false });
     }
+    bakePropVisual(ag);
+    const side = Math.abs(ry) > 0.1;
+    const px = side ? x + (ry > 0 ? 0.05 : -0.05) : x;
+    const pz = side ? z : z + 0.05;
+    addProp(res, 'canvas', px, y, pz, 0.84, 1.015, 0.06, { ry, hp: 26, points: 180, visual: ag, breakMat: am, debris: { w: 1.68, h: 2.03, d: 0.06, count: 8, flat: true, matType: 'wood' }, label: '갤러리 그림' });
   }
 
   // physics shell
@@ -592,20 +711,22 @@ function buildGallery(res) {
   const railMat = matStd(res, 0x1c1d20, { roughness: 0.4, metalness: 0.7, envMapIntensity: 0.8 });
   for (const z of [-3.5, 2.5]) {
     box(g, railMat, 12.6, 0.09, 0.12, 0, H - 0.25, z, { cast: false });
+    addProp(res, 'metal', 0, H - 0.25, z, 6.3, 0.045, 0.06, { label: '트랙 레일' });
     for (const x of [-4.5, 0, 4.5]) {
       cyl(g, railMat, 0.045, 0.045, 0.28, 8, x, H - 0.42, z, { cast: false });
+      addProp(res, 'metal', x, H - 0.42, z, 0.045, 0.14, 0.045, { label: '스팟 스템' });
       box(g, railMat, 0.2, 0.13, 0.2, x, H - 0.56, z, { cast: false });
       const zone = x < -2 ? 0 : x > 2 ? 1 : 2;
       res.lights.push({ kind: 'spot', pos: [x, H - 0.66, z], zone, color: 0xffe6bc, cssColor: '#ffd9a0', base: 3.2, glowSize: 1.1, hp: 10 });
     }
   }
-  // low marble plinth along back wall (static counter) for bottles/vases
+  // low marble plinth along back wall — v2.1: 파괴 가능 소품
   const marbleMat = matTex(res, L.repeat(L.marble(), 4, 0.6), { roughness: 0.22, metalness: 0.03, envMapIntensity: 0.7 });
-  box(g, marbleMat, 6.4, 0.95, 0.7, 0, 0.475, -7.1);
-  addBlock(res, 3.2, 0.475, 0.35, 0, 0.475, -7.1, true);
-  // a couple of static side benches (stone)
-  box(g, marbleMat, 0.7, 0.45, 2.4, -8.35, 0.225, -4.6);
-  addBlock(res, 0.35, 0.225, 1.2, -8.35, 0.225, -4.6, true);
+  const counterMesh = box(g, marbleMat, 6.4, 0.95, 0.7, 0, 0.475, -7.1, { noMerge: true });
+  addProp(res, 'stone', 0, 0.475, -7.1, 3.2, 0.475, 0.35, { obstacle: true, hp: 190, points: 400, visual: counterMesh, breakMat: marbleMat, debris: { w: 6.4, h: 0.95, d: 0.7, count: 12, matType: 'stone' }, label: '대리석 카운터' });
+  // a couple of static side benches (stone) — v2.1: 파괴 가능 소품
+  const sideBenchMesh = box(g, marbleMat, 0.7, 0.45, 2.4, -8.35, 0.225, -4.6, { noMerge: true });
+  addProp(res, 'stone', -8.35, 0.225, -4.6, 0.35, 0.225, 1.2, { obstacle: true, hp: 80, points: 150, visual: sideBenchMesh, breakMat: marbleMat, debris: { w: 0.7, h: 0.45, d: 2.4, count: 8, matType: 'stone' }, label: '대리석 벤치' });
 
   res.layout = [
     // marble pedestals + vases
@@ -636,15 +757,15 @@ function buildGallery(res) {
 
   res.env = baseEnv({
     bg: 0x0a0908, fog: { color: 0x141210, density: 0.005 },
-    hemi: { sky: 0xf2f0ea, ground: 0x55504a, intensity: 0.36 },
-    key: { color: 0xfff4e2, intensity: 0.85, pos: [5, 10, 6], target: [0, 0, -1], shadowBounds: 12, shadowFar: 45, isSun: false },
+    hemi: { sky: 0xdcd9d2, ground: 0x45413c, intensity: 0.24 },
+    key: { color: 0xfff4e2, intensity: 0.7, pos: [5, 10, 6], target: [0, 0, -1], shadowBounds: 12, shadowFar: 45, isSun: false },
     zones: [
-      { pos: [-4.5, 3.6, -0.5], color: 0xfff0dc, intensity: 11, distance: 22 },
-      { pos: [4.5, 3.6, -0.5], color: 0xfff0dc, intensity: 11, distance: 22 },
-      { pos: [0, 3.6, -0.5], color: 0xfff0dc, intensity: 11, distance: 22 },
+      { pos: [-4.5, 3.6, -0.5], color: 0xfff0dc, intensity: 7.2, distance: 22 },
+      { pos: [4.5, 3.6, -0.5], color: 0xfff0dc, intensity: 7.2, distance: 22 },
+      { pos: [0, 3.6, -0.5], color: 0xfff0dc, intensity: 7.5, distance: 22 },
     ],
-    spot: { color: 0xffedd6, intensity: 6, pos: [0.2, 5.5, 0.2], target: [0.2, 0, -0.3], angle: 0.52, penumbra: 0.75, distance: 18 },
-    envInt: 0.3, exposure: 0.88,
+    spot: { color: 0xffedd6, intensity: 17, pos: [0.2, 5.5, 0.2], target: [0.2, 0, -0.3], angle: 0.48, penumbra: 0.72, distance: 18 },
+    envInt: 0.22, exposure: 0.86,
     dim: { keyMul: 0.22, hemiMul: 0.24, envMul: 0.16, exposureMul: 0.84 },
   });
   res.spawn = { x: 0, z: 5.6, yaw: 0, pitch: -0.04 };
@@ -676,12 +797,12 @@ function buildYard(res) {
   box(g, paintMat, 24, 0.02, 0.12, 0, 0.025, 4.6, { cast: false });
   box(g, paintMat, 24, 0.02, 0.12, 0, 0.025, -4.4, { cast: false });
 
-  // physics ground + invisible boundary walls (fence)
+  // physics ground + v2.1: 보이지 않는 경계벽(0.65m 밖·높이 4m)을 실제 철망 펜스 위치·높이로 이동
   addBlock(res, hw + 1, 0.25, hd + 1, 0, -0.25, 0);
-  addBlock(res, 0.4, 4, hd + 1, -hw - 0.4, 4, 0);
-  addBlock(res, 0.4, 4, hd + 1, hw + 0.4, 4, 0);
-  addBlock(res, hw + 1, 4, 0.4, 0, 4, -hd - 0.4);
-  addBlock(res, hw + 1, 4, 0.4, 0, 4, hd + 0.4);
+  addProp(res, 'metal', 0, 1.2, -hd + 0.25, hw, 1.2, 0.05, { label: '철망 펜스' });
+  addProp(res, 'metal', 0, 1.2, hd - 0.25, hw, 1.2, 0.05, { label: '철망 펜스' });
+  addProp(res, 'metal', -hw + 0.25, 1.2, 0, 0.05, 1.2, hd, { label: '철망 펜스' });
+  addProp(res, 'metal', hw - 0.25, 1.2, 0, 0.05, 1.2, hd, { label: '철망 펜스' });
 
   // chain-link fence visual (posts + top bar + low concrete kerb)
   const fenceMat = matStd(res, 0x9aa0a8, { roughness: 0.5, metalness: 0.7, envMapIntensity: 0.6 });
@@ -699,17 +820,22 @@ function buildYard(res) {
   const corrTex = L.corrugated();
   const containerMat = (color) => matTex(res, L.repeat(corrTex, 3.4, 1.1), { tint: color, roughness: 0.62, metalness: 0.45, envMapIntensity: 0.6 });
   const cRed = containerMat(0x9c3b2c), cBlue = containerMat(0x2e5876), cTeal = containerMat(0x2f6f60);
-  const mkContainer = (x, y, z, mat, ry = 0) => {
-    box(g, mat, 5.8, 2.55, 2.4, x, y + 1.275, z, { ry });
+  const mkContainer = (x, y, z, mat, ry = 0, stacked = false) => {
+    const cg = new THREE.Group(); g.add(cg);
+    box(cg, mat, 5.8, 2.55, 2.4, x, y + 1.275, z, { ry });
     // corner posts / frame (dark) — thin bars around front face
     const frame = matStd(res, 0x1c2024, { roughness: 0.5, metalness: 0.6, envMapIntensity: 0.5 });
-    box(g, frame, 5.86, 0.1, 0.1, x, y + 2.53, z + 1.18, { cast: false });
-    box(g, frame, 5.86, 0.1, 0.1, x, y + 0.05, z + 1.18, { cast: false });
-    for (const sx of [-2.9, 2.9]) box(g, frame, 0.1, 2.55, 0.1, x + sx, y + 1.275, z + 1.18, { cast: false });
-    addBlock(res, 2.95, 1.3, 1.25, x, y + 1.275, z, true);
+    box(cg, frame, 5.86, 0.1, 0.1, x, y + 2.53, z + 1.18, { cast: false });
+    box(cg, frame, 5.86, 0.1, 0.1, x, y + 0.05, z + 1.18, { cast: false });
+    for (const sx of [-2.9, 2.9]) box(cg, frame, 0.1, 2.55, 0.1, x + sx, y + 1.275, z + 1.18, { cast: false });
+    bakePropVisual(cg);
+    addProp(res, 'metal', x, y + 1.275, z, 2.95, 1.28, 1.25, {
+      obstacle: true, hp: 150, points: 350, visual: cg, breakMat: mat, stacked,
+      debris: { w: 5.8, h: 2.55, d: 2.4, count: 12, matType: 'metal' }, label: '컨테이너',
+    });
   };
   mkContainer(-7.4, 0, -10.2, cBlue);
-  mkContainer(-7.4, 2.6, -10.2, cRed);
+  mkContainer(-7.4, 2.6, -10.2, cRed, 0, true); // 아래 파란 컨테이너가 부서지면 함께 무너짐
   mkContainer(7.4, 0, -10.2, cTeal);
 
   // site office shack (static) with 2 flood light fixtures
@@ -721,7 +847,7 @@ function buildYard(res) {
   const doorMat = matStd(res, 0x4a5560, { roughness: 0.5, metalness: 0.4, envMapIntensity: 0.5 });
   box(g, doorMat, 0.95, 2.0, 0.06, 1.2, 1.0, -9.38, { cast: false });
   box(g, doorMat, 1.4, 0.9, 0.06, -1.2, 1.75, -9.38, { cast: false });
-  addBlock(res, 2.65, 1.5, 1.15, 0, 1.5, -10.5, true);
+  addProp(res, 'concrete', 0, 1.5, -10.5, 2.65, 1.5, 1.15, { obstacle: true, label: '현장 사무소 가건물' });
   // 2 flood lights on shack front
   const floodFrame = matStd(res, 0x22262b, { roughness: 0.5, metalness: 0.6, envMapIntensity: 0.5 });
   for (const x of [-1.9, 1.9]) {
@@ -740,19 +866,23 @@ function buildYard(res) {
     box(g, poleMat, 0.9, 0.08, 0.08, d.x + d.dir * 0.42, 5.18, d.z, { cast: false });
     box(g, poleMat, 0.56, 0.1, 0.3, d.x + d.dir * 0.82, 5.12, d.z, { cast: false });
     res.lights.push({ kind: 'street', pos: [d.x + d.dir * 0.82, 5.03, d.z], zone: d.zone, color: 0xffcf8a, cssColor: '#ffcf8a', base: 3.8, glowSize: 2.6, hp: 14 });
-    addBlock(res, 0.14, 2.6, 0.14, d.x, 2.6, d.z, true);
+    addProp(res, 'metal', d.x, 2.6, d.z, 0.14, 2.6, 0.14, { obstacle: true, label: '가로등 기둥' });
+    addProp(res, 'metal', d.x + d.dir * 0.42, 5.18, d.z, 0.45, 0.04, 0.04, { label: '가로등 암' });
   }
 
   // glass guard booth at left-front: static frame + roof, 3 destructible glass panes
   const bx = -6.2, bz = 4.3;
   const boothFrame = matStd(res, 0x2e3338, { roughness: 0.45, metalness: 0.7, envMapIntensity: 0.6 });
-  for (const [sx, sz] of [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0.85, 0.85]]) box(g, boothFrame, 0.09, 2.3, 0.09, bx + sx, 1.15, bz + sz);
+  for (const [sx, sz] of [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0.85, 0.85]]) {
+    box(g, boothFrame, 0.09, 2.3, 0.09, bx + sx, 1.15, bz + sz);
+    addProp(res, 'metal', bx + sx, 1.15, bz + sz, 0.045, 1.15, 0.045, { label: '경비부스 프레임' });
+  }
   box(g, roofMat, 2.0, 0.12, 2.0, bx, 2.4, bz, { cast: false });
   box(g, roofMat, 2.2, 0.08, 2.2, bx, 2.5, bz, { cast: false });
-  addBlock(res, 0.95, 0.06, 0.95, bx, 2.46, bz); // roof collider
+  addProp(res, 'metal', bx, 2.46, bz, 1.05, 0.1, 1.05, { label: '경비부스 지붕' }); // roof collider → 반응 소품
   // booth desk (static)
   box(g, doorMat, 1.2, 0.08, 0.55, bx, 0.82, bz - 0.3);
-  addTable(res, bx, bz - 0.3, 1.2, 0.55, 0.86);
+  addTable(res, bx, bz - 0.3, 1.2, 0.55, 0.86, 'wood');
 
   // brick wall segments on right-front (2 large destructible segments)
   res.layout = [
@@ -801,10 +931,15 @@ function buildYard(res) {
   })();
   for (const [px, pz, pry] of [[-9.4, 0.6, 0.1], [6.8, -4.6, 0.2], [10.6, 1.0, -0.1]]) {
     const m = new THREE.Mesh(palletGeo, woodMat); m.position.set(px, 0, pz); m.rotation.y = pry; m.castShadow = true; m.receiveShadow = true; g.add(m);
+    m.userData.noMerge = true;
+    addProp(res, 'wood', px, 0.075, pz, 0.62, 0.075, 0.52, { ry: pry, hp: 20, points: 60, visual: m, breakMat: woodMat, debris: { w: 1.25, h: 0.14, d: 1.05, count: 4, flat: true, matType: 'wood' }, label: '파렛트' });
   }
-  // red-white barrier static near shack
+  // red barrier blocks near shack — v2.1: 파괴 가능 소품
   const barrierMat = matStd(res, 0x8f3a2b, { roughness: 0.7, metalness: 0.08, envMapIntensity: 0.35 });
-  for (const x of [-10.8, -9.6]) { box(g, barrierMat, 0.42, 0.7, 0.42, x, 0.35, 6.6); addBlock(res, 0.21, 0.35, 0.21, x, 0.35, 6.6, true); }
+  for (const x of [-10.8, -9.6]) {
+    const bm = box(g, barrierMat, 0.42, 0.7, 0.42, x, 0.35, 6.6, { noMerge: true });
+    addProp(res, 'plastic', x, 0.35, 6.6, 0.21, 0.35, 0.21, { obstacle: true, hp: 42, points: 80, visual: bm, breakMat: barrierMat, debris: { w: 0.42, h: 0.7, d: 0.42, count: 5, matType: 'wood' }, label: '차단 블록' });
+  }
 
   res.env = baseEnv({
     bg: null, fog: { color: 0x8a5a54, density: 0.0095 },
@@ -853,8 +988,9 @@ function buildCity(res) {
 
   // physics: ground + boundaries + building rows
   addBlock(res, hw + 1, 0.25, hd + 1, 0, -0.25, 0);
-  addBlock(res, hw + 1, 5, 0.5, 0, 5, -6.0);    // shop front row base (front face z=-5.5)
-  addBlock(res, hw + 1, 5, 0.5, 0, 5, 10.6);    // behind player row
+  // v2.1(G-3/G-4): 상가 파사드·뒤 건물 — 실제 위치에 반응 콜라이더(소리·데칼·히트마커)
+  addProp(res, 'concrete', 0, 5, -6.0, hw + 1, 5, 0.5, { label: '상가 파사드' }); // front face z=-5.5
+  addProp(res, 'concrete', 0, 4, 10.4, hw + 1, 4, 0.25, { label: '뒤 건물' });   // visual front z=10.15과 일치(기존 0.3m 앞 허공)
   addBlock(res, 0.5, 5, hd + 1, -hw - 0.2, 5, 0);
   addBlock(res, 0.5, 5, hd + 1, hw + 0.2, 5, 0);
 
@@ -885,11 +1021,14 @@ function buildCity(res) {
   const awningB = matStd(res, 0x24557a, { roughness: 0.75, metalness: 0.02, envMapIntensity: 0.3 });
   const awningC = matStd(res, 0x2a6a4e, { roughness: 0.75, metalness: 0.02, envMapIntensity: 0.3 });
   for (const [fx, fw, aw] of [[-9.7, 6.0, awningA], [-3.2, 5.8, awningB], [3.0, 5.8, awningC], [9.6, 6.0, awningA]]) {
-    box(g, fasciaMat, fw, 0.9, 0.16, fx, 3.9, -5.45, { cast: false });
-    box(g, aw, fw - 0.3, 0.08, 0.9, fx, 3.15, -5.05, { rx: 0.22, cast: false });
+    // v2.1: 간판 밴드·차양 — 콜라이더 없이 관통하던 소품 → 파괴 가능 소품(visual 분리)
+    const fsm = box(g, fasciaMat, fw, 0.9, 0.16, fx, 3.9, -5.45, { cast: false, noMerge: true });
+    addProp(res, 'metal', fx, 3.9, -5.45, fw / 2, 0.45, 0.08, { hp: 70, points: 150, visual: fsm, breakMat: fasciaMat, debris: { w: fw, h: 0.9, d: 0.16, count: 7, flat: true, matType: 'metal' }, label: '간판 밴드' });
+    const awm = box(g, aw, fw - 0.3, 0.08, 0.9, fx, 3.15, -5.05, { rx: 0.22, cast: false, noMerge: true });
+    addProp(res, 'fabric', fx, 3.15, -5.05, (fw - 0.3) / 2, 0.12, 0.45, { hp: 18, points: 90, visual: awm, breakMat: aw, debris: { w: fw - 0.3, h: 0.08, d: 0.9, count: 6, flat: true, matType: 'fabric' }, label: '차양' });
   }
-  // window frames (static) for the 4 shop windows
-  const winFrames = [[-9.7, 2.0], [-3.3, 2.0], [-1.3, 2.0], [4.2, 2.0]];
+  // window frames (static) for the 4 shop windows — v2.1(G-11): 겹쳤던 창 2개(-3.3/-1.3)를 상가별 중앙 1개씩으로 정렬
+  const winFrames = [[-9.7, 2.0], [-3.2, 2.0], [3.0, 2.0], [9.6, 2.0]];
   const wfMat = matStd(res, 0x14161a, { roughness: 0.4, metalness: 0.7, envMapIntensity: 0.6 });
   for (const [wx] of winFrames) {
     box(g, wfMat, 2.8, 0.1, 0.14, wx, 3.36, -5.5, { cast: false });
@@ -897,6 +1036,10 @@ function buildCity(res) {
     for (const sx of [-1.36, 1.36]) box(g, wfMat, 0.1, 3.0, 0.14, wx + sx, 1.88, -5.5, { cast: false });
     // dark shop interior panel behind glass (so breaking glass reveals a dark recess)
     box(g, darkBase, 2.66, 2.86, 0.06, wx, 1.88, -5.62, { cast: false });
+    // v2.1: 쇼윈도 프레임 콜라이더
+    addProp(res, 'metal', wx, 3.36, -5.5, 1.4, 0.05, 0.07, { label: '쇼윈도 프레임' });
+    addProp(res, 'metal', wx, 0.4, -5.5, 1.4, 0.06, 0.07, { label: '쇼윈도 프레임' });
+    for (const sx of [-1.36, 1.36]) addProp(res, 'metal', wx + sx, 1.88, -5.5, 0.05, 1.5, 0.07, { label: '쇼윈도 프레임' });
   }
   // behind-player buildings (simpler, darker)
   const backMat = matTex(res, L.repeat(facadeMats[1].map || facadeMats[1].map, 1, 1), { roughness: 0.85, metalness: 0.05, envMapIntensity: 0.2 });
@@ -913,7 +1056,8 @@ function buildCity(res) {
     box(g, poleMat, 0.85, 0.07, 0.07, d.x, 4.86, d.z + d.dir * 0.4, { cast: false });
     box(g, poleMat, 0.55, 0.09, 0.28, d.x, 4.8, d.z + d.dir * 0.78, { cast: false });
     res.lights.push({ kind: 'street', pos: [d.x, 4.71, d.z + d.dir * 0.78], zone: d.zone, color: 0xffd49a, cssColor: '#ffd49a', base: 3.6, glowSize: 2.5, hp: 14 });
-    addBlock(res, 0.13, 2.45, 0.13, d.x, 2.45, d.z, true);
+    addProp(res, 'metal', d.x, 2.45, d.z, 0.13, 2.45, 0.13, { obstacle: true, label: '가로등 기둥' });
+    addProp(res, 'metal', d.x, 4.86, d.z + d.dir * 0.4, 0.42, 0.035, 0.035, { label: '가로등 암' });
   }
   // neon signs (3 fixtures on fascia): 카페 / 분식 / 편의점
   res.lights.push({ kind: 'neon', pos: [-9.7, 4.55, -5.3], rotY: 0, w: 2.8, h: 0.82, text: '카페', cssColor: '#ff4fa3', zone: 0, glowSize: 3.4, hp: 10 });
@@ -927,9 +1071,9 @@ function buildCity(res) {
   const bsMat = matStd(res, 0x2c3138, { roughness: 0.4, metalness: 0.7, envMapIntensity: 0.6 });
   for (const sx of [-1.7, 1.7]) { box(g, bsMat, 0.09, 2.3, 0.09, bsX + sx, 1.15, bsZ - 0.55); }
   box(g, bsMat, 4.0, 0.09, 1.5, bsX, 2.34, bsZ - 0.1, { cast: false });
-  // shelter roof collider (top)
-  addBlock(res, 2.0, 0.06, 0.75, bsX, 2.38, bsZ - 0.1);
-  for (const sx of [-1.7, 1.7]) addBlock(res, 0.06, 1.15, 0.06, bsX + sx, 1.15, bsZ - 0.55, true);
+  // shelter roof collider (top) — v2.1: 반응 소품
+  addProp(res, 'metal', bsX, 2.34, bsZ - 0.1, 2.0, 0.05, 0.75, { label: '버스정류장 지붕' });
+  for (const sx of [-1.7, 1.7]) addProp(res, 'metal', bsX + sx, 1.15, bsZ - 0.55, 0.06, 1.15, 0.06, { obstacle: true, label: '버스정류장 기둥' });
 
   // cafe tables (static) + umbrella
   const tableTop = matStd(res, 0xe2dfd8, { roughness: 0.45, metalness: 0.1, envMapIntensity: 0.5 });
@@ -940,28 +1084,33 @@ function buildCity(res) {
     cyl(g, tableLeg, 0.05, 0.05, 0.74, 10, t.x, 0.38, t.z);
     cyl(g, tableLeg, 0.3, 0.32, 0.04, 14, t.x, 0.02, t.z);
     cyl(g, tableLeg, 0.025, 0.025, 1.7, 8, t.x, 1.65, t.z, { cast: false });
-    // umbrella (cone)
-    const um = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.42, 12), matStd(res, 0xb23a48, { roughness: 0.8, envMapIntensity: 0.3 }));
-    um.position.set(t.x, 2.62, t.z); um.castShadow = true; g.add(um);
-    addTable(res, t.x, t.z, 1.1, 1.1, 0.78);
+    // umbrella (cone) — v2.1: 파괴 가능 소품
+    const umMat = matStd(res, 0xb23a48, { roughness: 0.8, envMapIntensity: 0.3 });
+    const um = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.42, 12), umMat);
+    um.position.set(t.x, 2.62, t.z); um.castShadow = true; um.userData.noMerge = true; g.add(um);
+    addProp(res, 'fabric', t.x, 2.5, t.z, 0.5, 0.22, 0.5, { hp: 14, points: 60, visual: um, breakMat: umMat, debris: { w: 1.1, h: 0.4, d: 1.1, count: 5, flat: true, matType: 'fabric' }, label: '파라솔' });
+    addTable(res, t.x, t.z, 1.1, 1.1, 0.78, 'metal');
   }
-  // trash bins (static)
+  // trash bins — v2.1: 파괴 가능 소품
   for (const [bx, bz] of [[-11.5, 5.6], [11.4, 5.4]]) {
-    cyl(g, bsMat, 0.26, 0.22, 0.85, 12, bx, 0.425, bz);
-    addBlock(res, 0.28, 0.43, 0.28, bx, 0.43, bz, true);
+    const bm = cyl(g, bsMat, 0.26, 0.22, 0.85, 12, bx, 0.425, bz);
+    bm.userData.noMerge = true;
+    addProp(res, 'metal', bx, 0.43, bz, 0.26, 0.43, 0.26, { obstacle: true, hp: 38, points: 70, visual: bm, breakMat: bsMat, debris: { w: 0.46, h: 0.85, d: 0.46, count: 5, matType: 'metal' }, label: '쓰레기통' });
   }
-  // fire hydrant (static)
+  // fire hydrant — v2.1: 파괴 가능 소품
   const hydMat = matStd(res, 0xb83227, { roughness: 0.5, metalness: 0.3, envMapIntensity: 0.5 });
-  cyl(g, hydMat, 0.11, 0.13, 0.62, 10, 11.2, 0.31, 4.9);
-  cyl(g, hydMat, 0.14, 0.14, 0.08, 10, 11.2, 0.66, 4.9);
-  addBlock(res, 0.14, 0.35, 0.14, 11.2, 0.35, 4.9, true);
+  const hydV = new THREE.Group(); g.add(hydV);
+  cyl(hydV, hydMat, 0.11, 0.13, 0.62, 10, 11.2, 0.31, 4.9);
+  cyl(hydV, hydMat, 0.14, 0.14, 0.08, 10, 11.2, 0.66, 4.9);
+  bakePropVisual(hydV);
+  addProp(res, 'metal', 11.2, 0.35, 4.9, 0.14, 0.35, 0.14, { obstacle: true, hp: 42, points: 90, visual: hydV, breakMat: hydMat, debris: { w: 0.26, h: 0.7, d: 0.26, count: 4, matType: 'metal' }, label: '소화전' });
 
   res.layout = [
-    // big shop windows (4) on facade front z=-5.4 (pane 2.6 x 2.2, center y=1.88)
+    // big shop windows (4) on facade front z=-5.4 — v2.1(G-11): 상가별 중앙 1개씩(겹침 제거)
     { type: 'glass_shop', x: -9.7, y: 0.8, z: -5.38, rotY: 0 },
-    { type: 'glass_shop', x: -3.3, y: 0.8, z: -5.38, rotY: 0 },
-    { type: 'glass_shop', x: -1.3, y: 0.8, z: -5.38, rotY: 0 },
-    { type: 'glass_shop', x: 4.2, y: 0.8, z: -5.38, rotY: 0 },
+    { type: 'glass_shop', x: -3.2, y: 0.8, z: -5.38, rotY: 0 },
+    { type: 'glass_shop', x: 3.0, y: 0.8, z: -5.38, rotY: 0 },
+    { type: 'glass_shop', x: 9.6, y: 0.8, z: -5.38, rotY: 0 },
     // bus stop shelter glass panes (1.6 x 1.6 → glass_pane 1.2x1.6, placed side by side at back of shelter)
     { type: 'glass_pane', x: bsX - 0.75, y: 0.5, z: bsZ - 0.55, rotY: 0 },
     { type: 'glass_pane', x: bsX + 0.75, y: 0.5, z: bsZ - 0.55, rotY: 0 },
@@ -1011,11 +1160,11 @@ function buildCity(res) {
 // 메타데이터 + 빌드 디스패치
 // ============================================================
 export const STAGE_LIST = [
-  { id: 'warehouse', num: 1, name: '산업 창고', icon: '🏭', indoor: true, lights: 6, desc: '천장 형광등 6개 · 선반·상자·가스통·드럼통', hint: '천장 형광등을 쏘아 끄면 창고가 점점 어두워진다' },
-  { id: 'office', num: 2, name: '오피스 사무실', icon: '🏢', indoor: true, lights: 6, desc: '천장 LED 그리드 6개 · 유리 파티션·모니터·의자', hint: '유리 파티션과 모니터·책상을 부수고 사무실 불을 끈다' },
-  { id: 'gallery', num: 3, name: '갤러리 쇼룸', icon: '🖼️', indoor: true, lights: 6, desc: '스포트라이트 6개 · 대리석 받침·유리 진열장·도자기', hint: '유리 진열장과 대리석 받침을 무너뜨리고 조명을 꺼라' },
-  { id: 'yard', num: 4, name: '야외 건설·부두 야드', icon: '🏗️', indoor: false, lights: 6, desc: '노을 야드 · 가로등·투광등 6개 · 컨테이너·블록 탑·드럼통', hint: '가로등을 끄고 시멘트 블록 탑과 연쇄 폭발을 터뜨려라' },
-  { id: 'city', num: 5, name: '도심 상가 거리', icon: '🌃', indoor: false, lights: 7, desc: '야간 거리 · 네온 간판·가로등 7개 · 쇼윈도·버스정류장', hint: '네온 간판과 가로등을 끄고 통유리 쇼윈도를 깨부숴라' },
+  { id: 'warehouse', num: 1, name: '산업 창고', short: '창고', icon: '🏭', indoor: true, lights: 6, desc: '천장 형광등 6개 · 선반·상자·가스통·드럼통', hint: '천장 형광등을 쏘아 끄면 창고가 점점 어두워진다' },
+  { id: 'office', num: 2, name: '오피스 사무실', short: '오피스', icon: '🏢', indoor: true, lights: 6, desc: '천장 LED 그리드 6개 · 유리 파티션·모니터·의자', hint: '유리 파티션과 모니터·책상을 부수고 사무실 불을 끈다' },
+  { id: 'gallery', num: 3, name: '갤러리 쇼룸', short: '갤러리', icon: '🖼️', indoor: true, lights: 6, desc: '스포트라이트 6개 · 대리석 받침·유리 진열장·도자기', hint: '유리 진열장과 대리석 받침을 무너뜨리고 조명을 꺼라' },
+  { id: 'yard', num: 4, name: '야외 건설·부두 야드', short: '야드', icon: '🏗️', indoor: false, lights: 6, desc: '노을 야드 · 가로등·투광등 6개 · 컨테이너·블록 탑·드럼통', hint: '가로등을 끄고 시멘트 블록 탑과 연쇄 폭발을 터뜨려라' },
+  { id: 'city', num: 5, name: '도심 상가 거리', short: '도심', icon: '🌃', indoor: false, lights: 7, desc: '야간 거리 · 네온 간판·가로등 7개 · 쇼윈도·버스정류장', hint: '네온 간판과 가로등을 끄고 통유리 쇼윈도를 깨부숴라' },
 ];
 
 const BUILDERS = { warehouse: buildWarehouse, office: buildOffice, gallery: buildGallery, yard: buildYard, city: buildCity };
@@ -1027,7 +1176,7 @@ export function buildStage(ctx, id) {
   const res = {
     meta, id: meta.id, group: new THREE.Group(), texLib, assets: ctx.assets,
     materials: new Set(), geometries: new Set(),
-    colliders: [], obstacles: [], tables: [], layout: [], lights: [],
+    colliders: [], obstacles: [], tables: [], layout: [], lights: [], props: [],
     env: null, spawn: null, bounds: null, menuCam: null,
   };
   res.group.name = 'stage_' + meta.id;

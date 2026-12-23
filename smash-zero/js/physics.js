@@ -52,7 +52,8 @@ export function buildStagePhysics(ctx, colliders) {
       .setRestitution(c.restitution ?? 0.12)
       .setCollisionGroups(CG.WORLD);
     const col = world.createCollider(d, body);
-    ctx.colliderMap.set(col.handle, { kind: 'world', ref: null });
+    // v2.1: 표면 재질(총알 구멍 데칼·피격음 선택용)을 콜라이더에 기록
+    ctx.colliderMap.set(col.handle, { kind: 'world', ref: null, mat: c.mat || 'concrete' });
     ctx.stageHandles.push(col.handle);
   }
   ctx.stageBody = body;

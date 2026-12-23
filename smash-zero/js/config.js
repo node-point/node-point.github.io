@@ -1,5 +1,5 @@
 // ============================================================
-// SMASH ZERO v2 — configuration (quality, weapons, objects)
+// 파괴 본능 3D (SMASH ZERO v2.1) — configuration (quality, weapons, objects)
 // 5 stages (3 indoor + 2 outdoor) · light destruction · 2nd micro fracture
 // ============================================================
 
@@ -75,7 +75,8 @@ export const QUALITY = {
 export const WEAPONS = [
   {
     id: 'hammer', name: '오함마', icon: '🔨', auto: false,
-    cooldown: 0.62, swingTime: 0.56, hitTime: 0.21,
+    // v2.1: 판정 시점을 실제 스윙 임팩트 프레임(저점 s=0.518)에 맞춤 (기존 0.21s는 시각보다 115ms 빨랐음)
+    cooldown: 0.62, swingTime: 0.56, hitTime: 0.29,
     melee: true, range: 1.8, cone: 0.78, damage: 46, impulse: 10.5,
     shake: 0.62, recoil: 0.05, hitstop: 0.045,
     vm: { pos: [0.56, -0.5, -0.95], rot: [-0.14, 0.5, 0.55], scale: 0.72 },
@@ -88,15 +89,16 @@ export const WEAPONS = [
   },
   {
     id: 'smg', name: 'SMG', icon: '🔫', auto: true,
-    cooldown: 0.074, spread: 0.014, spreadBloom: 0.006, damage: 5.6, impulse: 0.5, range: 55,
-    shake: 0.14, recoil: 0.055, kickPitch: 0.013, hitstop: 0.008,
+    cooldown: 0.074, spread: 0.014, spreadBloom: 0.022, damage: 5.6, impulse: 0.5, range: 55,
+    shake: 0.22, recoil: 0.055, kickPitch: 0.022, hitstop: 0.008,
     vm: { pos: [0.185, -0.19, -0.37], rot: [0.012, 0.06, 0.0], scale: 1.0 },
   },
   {
     id: 'rpg', name: 'RPG', icon: '🚀', auto: false,
     cooldown: 1.75, rocketSpeed: 33, rocketRadius: 3.6, rocketDamage: 250, rocketImpulse: 14,
     shake: 0.7, recoil: 0.3, kickPitch: 0.08, hitstop: 0.02,
-    vm: { pos: [0.33, -0.25, -0.38], rot: [0.0, 0.12, 0.045], scale: 1.0 },
+    // v2.1: 후단 노즐이 카메라 근평면(0.05m)에 잘리지 않도록 뷰모델을 앞으로 분사·확대
+    vm: { pos: [0.33, -0.25, -0.68], rot: [0.0, 0.10, 0.04], scale: 1.32 },
   },
   {
     id: 'grenade', name: '수류탄', icon: '💣', auto: false,
