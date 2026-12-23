@@ -359,5 +359,16 @@ export class AudioEngine {
         d[i] += n * Math.exp(-t * 180) * 0.55;
       }
     }, 0.55);
+
+    // ---- electric spark / lamp short (v2 조명 파괴) ----
+    B.spark = this._buf(0.42, (d, sr, len) => {
+      let hp = 0, prev = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr; const n = Math.random() * 2 - 1;
+        hp = 0.78 * (hp + n - prev); prev = n;
+        const crackle = (Math.sin(t * 190 * TAU) > 0.2 ? 1 : 0.15) * Math.exp(-t * 13);
+        d[i] = hp * crackle * 0.55 + Math.sin(t * TAU * 120) * Math.exp(-t * 32) * 0.25;
+      }
+    }, 0.5);
   }
 }

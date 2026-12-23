@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#07090c">
-<title>SMASH ZERO — 1인칭 실사 3D 파괴 게임</title>
+<title>SMASH ZERO v2 — 1인칭 실사 3D 파괴 게임 · 5스테이지</title>
 <link rel="stylesheet" href="./styles.css">
 <script type="importmap">
 {
@@ -35,6 +35,7 @@
         <div id="timer" class="timer">01:00</div>
         <div class="destroy-row"><span class="label">파괴율</span><span id="destroy-pct">0%</span></div>
         <div class="progress"><div id="destroy-fill"></div></div>
+        <div class="lights-row"><span class="label">💡 조명</span><span id="lights-left">6/6</span></div>
       </div>
       <div class="top-buttons">
         <button id="btn-mute" class="icon-btn" title="음소거 (M)" aria-label="음소거">🔊</button>
@@ -44,7 +45,12 @@
       </div>
     </div>
 
-    <div id="mode-badge">자유 파괴</div>
+    <button id="stage-chip" title="스테이지 빠른 전환 (일시정지 메뉴)" aria-label="스테이지 전환">
+      <span id="stage-chip-icon">🏭</span>
+      <span id="stage-chip-name">산업 창고</span>
+      <span id="stage-chip-badge" class="sc-badge">실내</span>
+      <span id="mode-badge" class="mode-tag">자유 파괴</span>
+    </button>
 
     <div id="crosshair">
       <div class="ch-dot"></div>
@@ -66,26 +72,27 @@
   <!-- ================= MENU ================= -->
   <div id="menu" class="overlay">
     <div class="menu-inner">
-      <div class="tag">1인칭 실사 3D 파괴 게임</div>
+      <div class="tag">1인칭 실사 3D 파괴 게임 · v2</div>
       <h1 class="title">SMASH <span>ZERO</span></h1>
-      <p class="subtitle">오함마 · 샷건 · SMG · RPG · 수류탄으로 창고를 부수고 날려버려라</p>
+      <p class="subtitle">5개 스테이지의 불을 끄고, 모든 걸 부숴라 — 실내 3 · 야외 2</p>
 
       <div id="loading-box">
         <div class="load-label" id="load-label">에셋 로딩 준비 중…</div>
         <div class="load-bar"><div id="load-fill"></div></div>
       </div>
 
-      <div id="mode-select" class="hidden">
-        <button class="mode-card" data-mode="time">
-          <div class="mode-icon">⏱</div>
-          <div class="mode-name">60초 타임어택</div>
-          <div class="mode-desc">60초 동안 최대한 많이 부수고<br>점수 · 콤보 · 파괴율 경쟁</div>
-        </button>
-        <button class="mode-card" data-mode="free">
-          <div class="mode-icon">💥</div>
-          <div class="mode-name">자유 파괴</div>
-          <div class="mode-desc">시간 제한 없이 마음껏 부수기<br>R키 · 리셋 버튼으로 새 방 재생성</div>
-        </button>
+      <div id="stage-select" class="hidden">
+        <div class="section-label">스테이지 선택 <span>실내 3 · 야외 2</span></div>
+        <div id="stage-cards" role="listbox" aria-label="스테이지 선택"></div>
+        <div id="stage-hint">스테이지를 고르면 배경에 미리 보입니다 · 천장등·가로등·네온을 쏘아 끄면 점점 어두워집니다</div>
+        <div id="mode-select">
+          <button class="mode-btn primary" id="btn-start-free" data-mode="free">
+            <span class="mb-ico">💥</span><span class="mb-txt"><b>자유 파괴 시작</b><small>시간 제한 없이 마음껏</small></span>
+          </button>
+          <button class="mode-btn" id="btn-start-time" data-mode="time">
+            <span class="mb-ico">⏱</span><span class="mb-txt"><b>60초 타임어택</b><small>점수 · 콤보 · 파괴율 경쟁</small></span>
+          </button>
+        </div>
       </div>
 
       <div class="controls-hint" id="controls-hint"></div>
@@ -96,7 +103,14 @@
   <div id="pause" class="overlay hidden">
     <div class="pause-card">
       <h2>일시정지</h2>
-      <p class="click-line">화면을 클릭하면 게임으로 돌아갑니다</p>
+      <div class="pause-lights">💡 남은 조명 <b id="pause-lights">6 / 6</b> · 파괴율 <b id="pause-pct">0%</b></div>
+      <div class="pause-actions">
+        <button id="btn-resume" class="btn primary">계속하기</button>
+        <button id="btn-pause-reset" class="btn">↺ 새로 시작</button>
+        <button id="btn-pause-menu" class="btn">메뉴로</button>
+      </div>
+      <div class="pause-stage-label">스테이지 빠른 전환</div>
+      <div id="pause-stage-list" class="switch-row"></div>
       <p class="small">WASD 이동 · Space 점프 · 1~5 무기 · R 리셋 · M 음소거 · Esc 일시정지</p>
     </div>
   </div>
@@ -110,10 +124,12 @@
         <div class="stat"><div class="label">최종 점수</div><div id="res-score" class="val">0</div></div>
         <div class="stat"><div class="label">파괴율</div><div id="res-pct" class="val">0%</div></div>
         <div class="stat"><div class="label">최고 콤보</div><div id="res-combo" class="val">×1</div></div>
+        <div class="stat"><div class="label">💡 조명</div><div id="res-lights" class="val">0/6</div></div>
       </div>
       <div class="result-actions">
         <button id="btn-retry" class="btn primary">다시 도전</button>
         <button id="btn-free" class="btn">자유 파괴 모드</button>
+        <button id="btn-result-menu" class="btn">스테이지 선택</button>
       </div>
     </div>
   </div>

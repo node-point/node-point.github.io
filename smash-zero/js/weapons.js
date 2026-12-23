@@ -5,6 +5,7 @@
 // P1-9: 공유 머즐 라이트 1개 | P2: RPG 벽 밀착 발사 보정
 // ============================================================
 import * as THREE from 'three';
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { WEAPONS, CAMERA } from './config.js';
 import { rayCast, CG } from './physics.js';
 
@@ -92,6 +93,10 @@ export class WeaponSystem {
     this.muzzleLight = new THREE.PointLight(0xffb060, 0, 9, 2);
     this.muzzleLight.position.set(0.2, -0.1, -0.6);
     this.camera.add(this.muzzleLight);
+    // ★ 공유 로켓 조명 1개 (부팅 1회 생성, 로켓 비행 중에만 intensity > 0) — 게임 중 광원 add/remove 금지
+    this.rocketLight = new THREE.PointLight(0xff9a48, 0, 11, 2);
+    this.rocketLight.position.set(0, 2, 0);
+    this.ctx.scene.add(this.rocketLight);
     this.select(0, true);
   }
 
@@ -156,6 +161,15 @@ export class WeaponSystem {
   }
 
   _finishWeapon(group, muzzlePos, extra = {}) {
+    // ★ 뷰모델 draw call 절감: 같은 재질의 정적 파츠를 하나로 병합 (애니메이션 파츠 pump/warhead/led는 유지)
+    const skip = new Set();
+    for (const k of Object.keys(group.userData)) {
+      const v = group.userData[k];
+      if (v && v.isObject3D) skip.add(v);
+    }
+    if (extra.pump) skip.add(extra.pump);
+    if (extra.warhead) skip.add(extra.warhead);
+    try { this._mergeLevel(group, skip); } catch (e) { /* 병합 실패 시 원본 유지 */ }
     const muzzle = new THREE.Object3D();
     muzzle.position.copy(muzzlePos);
     group.add(muzzle);
@@ -222,6 +236,42 @@ export class WeaponSystem {
     }
     g.userData.led = led;
     return g;
+  }
+
+  // 같은 재질의 직계 메시들을 하나로 병합 (그룹은 재귀)
+  _mergeLevel(node, skip) {
+    const byMat = new Map();
+    for (const c of [...node.children]) {
+      if (!c.isMesh || skip.has(c)) continue;
+      if (!c.geometry || !c.material || Array.isArray(c.material)) continue;
+      let a = byMat.get(c.material.uuid);
+      if (!a) { a = { mat: c.material, meshes: [] }; byMat.set(c.material.uuid, a); }
+      a.meshes.push(c);
+    }
+    for (const { mat, meshes } of byMat.values()) {
+      if (meshes.length < 2) continue;
+      const geos = [];
+      for (const m of meshes) {
+        m.updateMatrix();
+        const g = m.geometry.clone();
+        g.applyMatrix4(m.matrix);
+        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        const ng = g.index ? g.toNonIndexed() : g;
+        if (ng !== g) g.dispose();
+        geos.push(ng);
+      }
+      let merged = null;
+      try { merged = geos.length === 1 ? geos[0] : BufferGeometryUtils.mergeGeometries(geos, false); } catch (e) { merged = null; }
+      if (!merged) { geos.forEach((g) => g.dispose()); continue; }
+      geos.forEach((g) => { if (g !== merged) g.dispose(); });
+      const mm = new THREE.Mesh(merged, mat);
+      mm.castShadow = false; mm.receiveShadow = false; mm.frustumCulled = false;
+      for (const m of meshes) node.remove(m);
+      node.add(mm);
+    }
+    for (const c of [...node.children]) if (c.isGroup && !skip.has(c)) this._mergeLevel(c, skip);
   }
 
   _buildViewmodels() {
@@ -584,10 +634,15 @@ export class WeaponSystem {
         if (!silentMarker) ctx.ui.hitMarker(broke);
         return broke;
       }
+      if (info.kind === 'light' && ctx.lights) {
+        const broke = ctx.lights.hit(info.ref, dmg, hit.point, dir, impulse);
+        if (!silentMarker) ctx.ui.hitMarker(broke);
+        return broke;
+      }
       if (info.kind === 'debris') {
         const db = info.ref;
-        const m = db.body.mass();
-        db.body.applyImpulse({ x: dir.x * m * impulse * 0.55, y: (dir.y + 0.25) * m * impulse * 0.55, z: dir.z * m * impulse * 0.55 }, true);
+        const shattered = ctx.destructibles.hitDebris(db, dmg, hit.point, dir, impulse);
+        if (shattered) { ctx.ui.hitMarker(true); return true; }
         ctx.fx.impact(hit.point, hit.normal ? hit.normal.clone().negate() : dir.clone().negate(), true);
         return false;
       }
@@ -631,14 +686,15 @@ export class WeaponSystem {
     const w = this.list[0];
     const b = this._camBasis();
     const hit = rayCast(ctx, b.origin, b.fwd, w.range, true);
-    let target = null, point = null, hitDebris = null;
+    let target = null, point = null, hitDebris = null, hitLight = null;
     if (hit) {
       point = hit.point;
       const info = ctx.colliderMap.get(hit.handle);
       if (info && info.kind === 'object') target = info.ref;
       else if (info && info.kind === 'debris') hitDebris = info.ref;
+      else if (info && info.kind === 'light' && ctx.lights) hitLight = info.ref;
     }
-    if (!target) {
+    if (!target && !hitLight) {
       let best = null, bestScore = 1e9;
       const cosCone = Math.cos(w.cone);
       for (const o of ctx.destructibles.objs) {
@@ -653,6 +709,19 @@ export class WeaponSystem {
         const score = dist - dot * 2.2;
         if (score < bestScore) { bestScore = score; best = o; point = cp.clone(); }
       }
+      if (!best && ctx.lights) {
+        for (const fx of ctx.lights.fixtures) {
+          if (fx.destroyed) continue;
+          _v5.copy(fx.pos).sub(b.origin);
+          const dist = _v5.length();
+          if (dist > w.range + fx.radius) continue;
+          _v5.normalize();
+          const dot = _v5.dot(b.fwd);
+          if (dot < cosCone) continue;
+          const score = dist - dot * 2.2;
+          if (score < bestScore) { bestScore = score; hitLight = fx; point = fx.pos.clone(); }
+        }
+      }
       target = best;
     }
     const dir = _v6.copy(b.fwd); dir.y += 0.14; dir.normalize();
@@ -664,13 +733,26 @@ export class WeaponSystem {
       ctx.fx.sparks(point, b.fwd, 12, 6.5);
       ctx.addShake(w.shake);
       ctx.hitstop(broke ? w.hitstop : 0.028);
+    } else if (hitLight && ctx.lights) {
+      const broke = ctx.lights.hit(hitLight, w.damage, point, dirC, w.impulse);
+      ctx.ui.hitMarker(broke, true);
+      ctx.audio.play('hammerHit', point, { gain: 1.0 });
+      ctx.addShake(w.shake);
+      ctx.hitstop(broke ? w.hitstop : 0.028);
     } else if (hitDebris) {
-      const m = hitDebris.body.mass();
-      hitDebris.body.applyImpulse({ x: dirC.x * m * 9, y: (dirC.y + 0.4) * m * 9, z: dirC.z * m * 9 }, true);
-      hitDebris.body.applyTorqueImpulse({ x: rnd(-1, 1) * m, y: rnd(-1, 1) * m, z: rnd(-1, 1) * m }, true);
-      ctx.audio.play('thud', point, { gain: 0.8 });
-      ctx.fx.sparks(point, b.fwd, 8, 5);
-      ctx.addShake(w.shake * 0.7);
+      if (ctx.destructibles.hitDebris(hitDebris, w.damage, point, dirC, 9)) {
+        ctx.ui.hitMarker(true, true);
+        ctx.audio.play('knock', point, { gain: 0.8, rate: 1.4 });
+        ctx.fx.sparks(point, b.fwd, 8, 5);
+        ctx.addShake(w.shake * 0.7);
+      } else {
+        const m = hitDebris.body.mass();
+        hitDebris.body.applyImpulse({ x: dirC.x * m * 9, y: (dirC.y + 0.4) * m * 9, z: dirC.z * m * 9 }, true);
+        hitDebris.body.applyTorqueImpulse({ x: rnd(-1, 1) * m, y: rnd(-1, 1) * m, z: rnd(-1, 1) * m }, true);
+        ctx.audio.play('thud', point, { gain: 0.8 });
+        ctx.fx.sparks(point, b.fwd, 8, 5);
+        ctx.addShake(w.shake * 0.7);
+      }
     } else if (hit) {
       ctx.audio.play('thud', point, { gain: 0.75 });
       ctx.fx.impact(point, hit.normal, false);
@@ -701,13 +783,10 @@ export class WeaponSystem {
     }
     const glow = this._part(new THREE.SphereGeometry(0.06, 10, 8), this.matExhaust, 0, 0, -0.29);
     g.add(glow);
-    const light = new THREE.PointLight(0xff9a48, 24, 11, 2);
-    light.position.set(0, 0, -0.35);
-    g.add(light);
     g.position.copy(start);
     g.lookAt(start.clone().add(b.fwd));
     ctx.scene.add(g);
-    this.rockets.push({ mesh: g, glow, light, pos: start.clone(), dir: b.fwd.clone(), speed: w.rocketSpeed, life: 5, trailT: 0, w });
+    this.rockets.push({ mesh: g, glow, pos: start.clone(), dir: b.fwd.clone(), speed: w.rocketSpeed, life: 5, trailT: 0, w });
   }
 
   _backblast() {
@@ -753,6 +832,12 @@ export class WeaponSystem {
     c.vel.copy(b.right).multiplyScalar(rnd(1.5, 2.3)).addScaledVector(b.up, rnd(0.9, 1.7)).addScaledVector(b.fwd, rnd(-0.3, 0.2)).addScaledVector(iv, 0.5);
     c.rot.set(rnd(-18, 18), rnd(-18, 18), rnd(-18, 18));
     c.mesh.rotation.set(rnd(0, 3), rnd(0, 3), rnd(0, 3));
+  }
+
+  // 발사체 전용 지오메트리 해제 (재질은 공유이므로 유지)
+  _disposeTree(obj) {
+    if (!obj) return;
+    obj.traverse((o) => { if (o.isMesh && o.geometry) { try { o.geometry.dispose(); } catch (e) { /* noop */ } } });
   }
 
   // ---------- update ----------
@@ -817,9 +902,18 @@ export class WeaponSystem {
         }
       } else {
         ctx.scene.remove(r.mesh);
+        this._disposeTree(r.mesh);
         this.rockets.splice(k, 1);
         ctx.destructibles.explodeAt(boomPos, { radius: r.w.rocketRadius, damage: r.w.rocketDamage, impulse: r.w.rocketImpulse, chain: 1 });
       }
+    }
+    // 공유 로켓 조명: 가장 최근 로켓 위치로 이동, 로켓 없으면 0
+    if (this.rocketLight) {
+      if (this.rockets.length) {
+        const rr = this.rockets[this.rockets.length - 1];
+        this.rocketLight.position.copy(rr.pos).addScaledVector(rr.dir, -0.35);
+        this.rocketLight.intensity = 22;
+      } else if (this.rocketLight.intensity !== 0) this.rocketLight.intensity = 0;
     }
 
     // ---- grenades ----
@@ -843,6 +937,7 @@ export class WeaponSystem {
       if (g.fuse <= 0) {
         const pos = new THREE.Vector3(p.x, p.y, p.z);
         ctx.scene.remove(g.mesh);
+        this._disposeTree(g.mesh);
         ctx.colliderMap.delete(g.handle);
         try { ctx.world.removeRigidBody(g.body); } catch (e) { /* noop */ }
         this.grenades.splice(k, 1);
@@ -863,8 +958,17 @@ export class WeaponSystem {
         if (!c.bounced) { c.bounced = true; ctx.audio.play('casing', c.mesh.position, { gain: 0.3 }); }
         c.vel.y = -c.vel.y * 0.35; c.vel.x *= 0.6; c.vel.z *= 0.6; c.rot.multiplyScalar(0.5);
       }
-      if (c.mesh.position.y > 0.86 && c.mesh.position.y < 0.98 && Math.abs(c.mesh.position.z + 4.2) < 0.6 && Math.abs(Math.abs(c.mesh.position.x) - 3.2) < 2.3) {
-        c.mesh.position.y = 0.98; c.vel.y = Math.abs(c.vel.y) * 0.3; c.vel.x *= 0.5; c.vel.z *= 0.5; c.rot.multiplyScalar(0.4);
+      // 스테이지 가구(테이블·선반 등) 위에 떨어지면 튕겨 오르기 (하드코딩 대신 동적 장애물 조회)
+      if (c.vel.y < 0) {
+        const obs = ctx.obstacles || [];
+        for (let oi = 0; oi < obs.length; oi++) {
+          const ob = obs[oi];
+          const pos = c.mesh.position;
+          if (pos.x > ob.minX && pos.x < ob.maxX && pos.z > ob.minZ && pos.z < ob.maxZ && pos.y < ob.top + 0.02 && pos.y > ob.top - 0.12) {
+            c.mesh.position.y = ob.top + 0.03; c.vel.y = Math.abs(c.vel.y) * 0.3; c.vel.x *= 0.5; c.vel.z *= 0.5; c.rot.multiplyScalar(0.4);
+            break;
+          }
+        }
       }
     }
     if (ctx.audio) ctx.audio.setListener(this.camera);
@@ -950,10 +1054,11 @@ export class WeaponSystem {
 
   reset() {
     const ctx = this.ctx;
-    for (const r of this.rockets) ctx.scene.remove(r.mesh);
+    for (const r of this.rockets) { ctx.scene.remove(r.mesh); this._disposeTree(r.mesh); }
     this.rockets = [];
     for (const g of this.grenades) {
       ctx.scene.remove(g.mesh);
+      this._disposeTree(g.mesh);
       ctx.colliderMap.delete(g.handle);
       try { ctx.world.removeRigidBody(g.body); } catch (e) { /* noop */ }
     }
@@ -965,6 +1070,7 @@ export class WeaponSystem {
     for (const an of this.anim) { an.recoil = 0; an.swingT = -1; an.hitDone = true; an.pumpT = -1; }
     for (const vm of this.vm) { if (vm.flash) vm.flash.visible = false; }
     if (this.muzzleLight) this.muzzleLight.intensity = 0;
+    if (this.rocketLight) this.rocketLight.intensity = 0;
     this.switchT = 1;
     if (this.vm[1].pump) this.vm[1].pump.position.z = this.vm[1].pumpBaseZ;
   }

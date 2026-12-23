@@ -1,9 +1,9 @@
 // ============================================================
-// SMASH ZERO — Rapier3D physics world & helpers
+// SMASH ZERO v2 — Rapier3D physics world & helpers
+// 스테이지별 정적 콜라이더(바닥·벽·가구)는 stageBody 하나로 교체 가능
 // ============================================================
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { ROOM, TABLES } from './config.js';
 
 export async function initRapier() {
   await RAPIER.init();
@@ -15,7 +15,7 @@ export function quatFromYaw(yaw) {
 }
 
 // Rapier collision groups: (membership << 16) | filter mask
-// World = floor/walls/tables, Object = intact destructibles, Debris = fracture fragments, Projectile = grenades.
+// World = floor/walls/furniture, Object = intact destructibles, Debris = fracture fragments, Projectile = grenades.
 // Fragments never collide with intact objects: rubble must not prop up a box whose support was smashed away.
 export const CG = {
   WORLD:      (0x0001 << 16) | 0xffff,
@@ -30,32 +30,37 @@ export function createPhysicsWorld(ctx) {
   ctx.world = world;
   ctx.RAPIER = RAPIER;
   ctx.colliderMap = new Map(); // collider handle -> { kind, ref }
-
-  // ---- room shell (static body, several colliders) ----
-  const shell = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  const add = (hx, hy, hz, x, y, z) => {
-    const d = RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setFriction(0.85).setRestitution(0.15).setCollisionGroups(CG.WORLD);
-    const c = world.createCollider(d, shell);
-    ctx.colliderMap.set(c.handle, { kind: 'world', ref: null });
-    return c;
-  };
-  const W = ROOM.hw, D = ROOM.hd, H = ROOM.h;
-  add(W + 1, 0.25, D + 1, 0, -0.25, 0);          // floor (top at y=0)
-  add(W + 1, 0.25, D + 1, 0, H + 0.25, 0);       // ceiling
-  add(0.3, H / 2 + 0.3, D + 1, -W - 0.3, H / 2, 0); // left wall
-  add(0.3, H / 2 + 0.3, D + 1, W + 0.3, H / 2, 0);  // right wall
-  add(W + 1, H / 2 + 0.3, 0.3, 0, H / 2, -D - 0.3); // back wall
-  add(W + 1, H / 2 + 0.3, 0.3, 0, H / 2, D + 0.3);  // front wall
-
-  // ---- workbench tops ----
-  for (const t of TABLES) {
-    add(t.w / 2, t.h / 2, t.d / 2, t.x, t.h / 2, t.z);
-  }
-  ctx.roomBody = shell;
+  ctx.stageBody = null;
+  ctx.stageHandles = [];
   return world;
 }
 
-// Ray cast against the physics world. Returns { collider, handle, toi, point } or null.
+/** 스테이지 정적 콜라이더로 교체 (이전 스테이지 콜라이더 제거) */
+export function buildStagePhysics(ctx, colliders) {
+  const R = ctx.RAPIER, world = ctx.world;
+  if (ctx.stageBody) {
+    for (const h of ctx.stageHandles) ctx.colliderMap.delete(h);
+    ctx.stageHandles = [];
+    try { world.removeRigidBody(ctx.stageBody); } catch (e) { /* noop */ }
+    ctx.stageBody = null;
+  }
+  const body = world.createRigidBody(R.RigidBodyDesc.fixed());
+  for (const c of colliders) {
+    const d = R.ColliderDesc.cuboid(c.hx, c.hy, c.hz)
+      .setTranslation(c.x, c.y, c.z)
+      .setFriction(c.friction ?? 0.85)
+      .setRestitution(c.restitution ?? 0.12)
+      .setCollisionGroups(CG.WORLD);
+    const col = world.createCollider(d, body);
+    ctx.colliderMap.set(col.handle, { kind: 'world', ref: null });
+    ctx.stageHandles.push(col.handle);
+  }
+  ctx.stageBody = body;
+  ctx.roomBody = body;
+  return body;
+}
+
+// Ray cast against the physics world. Returns { collider, handle, toi, point, normal } or null.
 export function rayCast(ctx, origin, dir, maxToi = 100, withNormal = false) {
   const R = ctx.RAPIER;
   const ray = new R.Ray({ x: origin.x, y: origin.y, z: origin.z }, { x: dir.x, y: dir.y, z: dir.z });

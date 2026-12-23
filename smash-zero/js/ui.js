@@ -1,7 +1,8 @@
 // ============================================================
-// SMASH ZERO — HUD, menus, quick slots, touch controls, popups
+// SMASH ZERO v2 — HUD, stage select menu, pause/stage switch, results
 // ============================================================
 import { WEAPONS, GAME } from './config.js';
+import { STAGE_LIST } from './stages.js';
 
 export class UI {
   constructor(ctx) {
@@ -10,19 +11,31 @@ export class UI {
     this.el = {
       hud: this.$('hud'), score: this.$('score'), combo: this.$('combo'), comboX: this.$('combo-x'),
       comboFill: this.$('combo-fill'), timer: this.$('timer'), destroyPct: this.$('destroy-pct'), destroyFill: this.$('destroy-fill'),
+      lightsLeft: this.$('lights-left'),
       crosshair: this.$('crosshair'), hitmarker: this.$('hitmarker'), popups: this.$('popups'), weaponSlots: this.$('weapon-slots'),
       menu: this.$('menu'), loadingBox: this.$('loading-box'), loadFill: this.$('load-fill'), loadLabel: this.$('load-label'),
-      modeSelect: this.$('mode-select'), controlsHint: this.$('controls-hint'), pause: this.$('pause'), result: this.$('result'),
-      resScore: this.$('res-score'), resPct: this.$('res-pct'), resCombo: this.$('res-combo'), btnRetry: this.$('btn-retry'), btnFree: this.$('btn-free'),
+      stageSelect: this.$('stage-select'), stageCards: this.$('stage-cards'), stageHint: this.$('stage-hint'),
+      btnStartFree: this.$('btn-start-free'), btnStartTime: this.$('btn-start-time'),
+      controlsHint: this.$('controls-hint'), pause: this.$('pause'), result: this.$('result'),
+      resScore: this.$('res-score'), resPct: this.$('res-pct'), resCombo: this.$('res-combo'), resLights: this.$('res-lights'),
+      btnRetry: this.$('btn-retry'), btnFree: this.$('btn-free'), btnResultMenu: this.$('btn-result-menu'),
       btnMute: this.$('btn-mute'), btnQuality: this.$('btn-quality'), btnReset: this.$('btn-reset'), btnPause: this.$('btn-pause'),
       btnFire: this.$('btn-fire'), btnJump: this.$('btn-jump'), joystick: this.$('joystick'), joystickKnob: this.$('joystick-knob'),
-      modeBadge: this.$('mode-badge'), perf: this.$('perf'),
+      stageChip: this.$('stage-chip'), stageChipIcon: this.$('stage-chip-icon'), stageChipName: this.$('stage-chip-name'),
+      stageChipBadge: this.$('stage-chip-badge'), modeBadge: this.$('mode-badge'),
+      pauseLights: this.$('pause-lights'), pausePct: this.$('pause-pct'),
+      btnResume: this.$('btn-resume'), btnPauseReset: this.$('btn-pause-reset'), btnPauseMenu: this.$('btn-pause-menu'),
+      pauseStageList: this.$('pause-stage-list'),
+      perf: this.$('perf'),
     };
     this.slots = [];
     this._popupList = [];
     this.isTouch = ctx.input ? ctx.input.isTouch : false;
     this._lastHud = {};
+    this.selectedStage = STAGE_LIST[0].id;
     this._buildSlots();
+    this._buildStageCards();
+    this._buildSwitchRow();
     this._bind();
     this.setTouchUI(this.isTouch);
   }
@@ -43,20 +56,70 @@ export class UI {
     });
   }
 
+  _buildStageCards() {
+    const box = this.el.stageCards;
+    box.innerHTML = '';
+    for (const s of STAGE_LIST) {
+      const b = document.createElement('button');
+      b.className = 'stage-card' + (s.id === this.selectedStage ? ' selected' : '');
+      b.type = 'button';
+      b.dataset.stage = s.id;
+      b.setAttribute('role', 'option');
+      b.innerHTML = `
+        <div class="sc-top"><span class="sc-icon">${s.icon}</span><span class="sc-badge ${s.indoor ? '' : 'outdoor'}">${s.indoor ? '실내' : '야외'}</span></div>
+        <div class="sc-name">${s.name}</div>
+        <div class="sc-desc">${s.desc}</div>
+        <div class="sc-progress"><i data-p="${s.id}"></i></div>
+        <div class="sc-stats"><span class="sc-pct" data-pct="${s.id}">파괴 0%</span><span class="sc-lights" data-lights="${s.id}">💡 –</span></div>`;
+      b.addEventListener('click', () => {
+        this.selectStage(s.id);
+        if (this.ctx.previewStage) this.ctx.previewStage(s.id);
+      });
+      box.appendChild(b);
+    }
+    this.el.stageCards.querySelectorAll('.stage-card').forEach((c) => c.addEventListener('contextmenu', (e) => e.preventDefault()));
+    this.updateStageCards();
+  }
+
+  _buildSwitchRow() {
+    const box = this.el.pauseStageList;
+    box.innerHTML = '';
+    for (const s of STAGE_LIST) {
+      const b = document.createElement('button');
+      b.className = 'switch-btn';
+      b.type = 'button';
+      b.dataset.stage = s.id;
+      b.innerHTML = `<span class="sw-ico">${s.icon}</span><span>${s.name.split(' ')[0]}</span><span class="sw-lb">${s.indoor ? '실내' : '야외'}</span>`;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.ctx.switchStage) this.ctx.switchStage(s.id);
+      });
+      box.appendChild(b);
+    }
+  }
+
   _bind() {
     const ctx = this.ctx;
     this.el.btnMute.addEventListener('click', (e) => { e.stopPropagation(); ctx.toggleMute(); });
     this.el.btnQuality.addEventListener('click', (e) => { e.stopPropagation(); ctx.toggleQuality(); });
     this.el.btnReset.addEventListener('click', (e) => { e.stopPropagation(); ctx.resetRoom(); });
     if (this.el.btnPause) this.el.btnPause.addEventListener('click', (e) => { e.stopPropagation(); if (ctx.pause) ctx.pause(); });
-    for (const card of this.el.modeSelect.querySelectorAll('.mode-card')) {
-      card.addEventListener('click', () => { ctx.startGame(card.dataset.mode); });
-    }
+    this.el.stageChip.addEventListener('click', (e) => { e.stopPropagation(); if (ctx.pause) ctx.pause(); });
+    this.el.btnStartFree.addEventListener('click', (e) => { e.stopPropagation(); ctx.startGame('free'); });
+    this.el.btnStartTime.addEventListener('click', (e) => { e.stopPropagation(); ctx.startGame('time'); });
     this.el.btnRetry.addEventListener('click', () => { ctx.startGame('time'); });
     this.el.btnFree.addEventListener('click', () => { ctx.startGame('free'); });
-    this.el.pause.addEventListener('click', () => { ctx.resumeFromPause(); });
+    if (this.el.btnResultMenu) this.el.btnResultMenu.addEventListener('click', () => { ctx.goMenu(); });
 
-    // touch fire / jump (the HUD has pointer-events:none, these buttons re-enable it)
+    // pause overlay: card buttons stop propagation, background click resumes
+    this.el.pause.addEventListener('click', (e) => { e.stopPropagation(); ctx.resumeFromPause(); });
+    const card = this.el.pause.querySelector('.pause-card');
+    if (card) card.addEventListener('click', (e) => e.stopPropagation());
+    this.el.btnResume.addEventListener('click', (e) => { e.stopPropagation(); ctx.resumeFromPause(); });
+    this.el.btnPauseReset.addEventListener('click', (e) => { e.stopPropagation(); ctx.resetRoom(); ctx.resumeFromPause(); });
+    this.el.btnPauseMenu.addEventListener('click', (e) => { e.stopPropagation(); ctx.goMenu(); });
+
+    // touch fire / jump
     const fire = this.el.btnFire, jump = this.el.btnJump;
     const fireDown = (e) => { e.preventDefault(); e.stopPropagation(); ctx.input.pressFire(true); fire.classList.add('down'); };
     const fireUp = (e) => { e.preventDefault(); e.stopPropagation(); ctx.input.pressFire(false); fire.classList.remove('down'); };
@@ -78,8 +141,29 @@ export class UI {
     this.el.btnJump.classList.toggle('hidden', !isTouch);
     if (this.el.btnPause) this.el.btnPause.classList.toggle('hidden', !isTouch);
     this.el.controlsHint.innerHTML = isTouch
-      ? '<b>모바일</b> 왼쪽 화면 드래그 = 이동 조이스틱 · 오른쪽 드래그 = 시점 회전 · <b>발사</b>/<b>점프</b> 버튼 · 우상단 ⏸ 일시정지 · 하단 무기 슬롯(1~5) 터치 교체 · 상단 <b>고/중</b> 화질 전환 · <b>↺</b> 리셋'
-      : '<span class="k">WASD</span> 이동 · <span class="k">Space</span> 점프 · <span class="k">마우스</span> 조준 · <span class="k">좌클릭</span> 발사 · <span class="k">1~5</span> 무기 · <span class="k">R</span> 리셋 · <span class="k">M</span> 음소거 · <span class="k">Esc</span> 일시정지';
+      ? '<b>모바일</b> 왼쪽 드래그 = 이동 · 오른쪽 드래그 = 시점 · <b>발사</b>/<b>점프</b> · 하단 슬롯(1~5) 무기 · 상단 <b>스테이지 칩</b> 또는 ⏸ = 일시정지·스테이지 전환 · <b>고/중</b> 화질 · <b>↺</b> 리셋'
+      : '<span class="k">WASD</span> 이동 · <span class="k">Space</span> 점프 · <span class="k">마우스</span> 조준 · <span class="k">좌클릭</span> 발사 · <span class="k">1~5</span> 무기 · <span class="k">R</span> 리셋 · <span class="k">M</span> 음소거 · <span class="k">Esc</span> 일시정지 · <b>스테이지 전환</b>은 일시정지 메뉴에서';
+  }
+
+  selectStage(id) {
+    this.selectedStage = id;
+    this.el.stageCards.querySelectorAll('.stage-card').forEach((c) => c.classList.toggle('selected', c.dataset.stage === id));
+    const meta = STAGE_LIST.find((s) => s.id === id);
+    if (meta) this.el.stageHint.textContent = `${meta.icon} ${meta.name} — ${meta.hint}`;
+  }
+
+  updateStageCards(progress) {
+    const pg = progress || (this.ctx.stageProgress || {});
+    for (const s of STAGE_LIST) {
+      const p = pg[s.id] || { destroyPct: 0, lightsDestroyed: 0, lightsTotal: s.lights };
+      const lt = p.lightsTotal ?? s.lights;
+      const pctEl = this.el.stageCards.querySelector(`[data-pct="${s.id}"]`);
+      const ltEl = this.el.stageCards.querySelector(`[data-lights="${s.id}"]`);
+      const barEl = this.el.stageCards.querySelector(`[data-p="${s.id}"]`);
+      if (pctEl) pctEl.textContent = `파괴 ${Math.round(p.destroyPct || 0)}%`;
+      if (barEl) barEl.style.width = `${Math.min(100, Math.round(p.destroyPct || 0))}%`;
+      if (ltEl) ltEl.textContent = `💡 ${p.lightsDestroyed || 0}/${lt}`;
+    }
   }
 
   setLoadProgress(p, label) {
@@ -88,22 +172,47 @@ export class UI {
   }
   showReady() {
     this.el.loadingBox.classList.add('hidden');
-    this.el.modeSelect.classList.remove('hidden');
+    this.el.stageSelect.classList.remove('hidden');
     this.el.loadLabel.textContent = '준비 완료';
+    this.selectStage(this.selectedStage);
+    this.updateStageCards();
   }
 
-  showMenu(v) { this.el.menu.classList.toggle('hidden', !v); }
+  showMenu(v) { this.el.menu.classList.toggle('hidden', !v); if (v) this.updateStageCards(); }
   showHUD(v) { this.el.hud.classList.toggle('hidden', !v); }
-  showPause(v) { this.el.pause.classList.toggle('hidden', !v); }
+  showPause(v) {
+    this.el.pause.classList.toggle('hidden', !v);
+    if (v) {
+      this.updatePauseInfo();
+    }
+  }
   showResult(v) { this.el.result.classList.toggle('hidden', !v); }
 
+  setStageInfo(meta) {
+    this.el.stageChipIcon.textContent = meta.icon;
+    this.el.stageChipName.textContent = meta.name;
+    this.el.stageChipBadge.textContent = meta.indoor ? '실내' : '야외';
+    this.el.stageChipBadge.classList.toggle('outdoor', !meta.indoor);
+    document.title = `SMASH ZERO v2 — ${meta.name} · 1인칭 3D 파괴 게임`;
+    this.el.pauseStageList.querySelectorAll('.switch-btn').forEach((b) => b.classList.toggle('current', b.dataset.stage === meta.id));
+  }
+
   setModeBadge(mode) {
-    this.el.modeBadge.textContent = mode === 'time' ? '60초 타임어택' : '자유 파괴 모드';
+    this.el.modeBadge.textContent = mode === 'time' ? '60초 타임어택' : '자유 파괴';
     this.el.timer.classList.toggle('free', mode !== 'time');
   }
   setQualityLabel(q) { this.el.btnQuality.textContent = q === 'high' ? '고' : '중'; }
   setMuteLabel(m) { this.el.btnMute.textContent = m ? '🔇' : '🔊'; }
   setPerf(text) { this.el.perf.classList.remove('hidden'); this.el.perf.textContent = text; }
+
+  updatePauseInfo() {
+    const ctx = this.ctx;
+    const st = ctx.getLiveStats ? ctx.getLiveStats() : null;
+    if (st) {
+      this.el.pauseLights.textContent = `${st.lightsTotal - st.lightsDestroyed} / ${st.lightsTotal}`;
+      this.el.pausePct.textContent = `${Math.round(st.destroyPct || 0)}%`;
+    }
+  }
 
   setWeapon(i) {
     this.slots.forEach((s, k) => s.btn.classList.toggle('active', k === i));
@@ -117,21 +226,15 @@ export class UI {
     h.style.filter = broke ? 'drop-shadow(0 0 6px rgba(255,140,30,.95))' : 'drop-shadow(0 0 4px rgba(0,0,0,.9))';
   }
 
-  setCrosshairTarget(on) {
-    this.el.crosshair.classList.toggle('target', !!on);
-  }
-  setCrosshairMode(weaponId) {
-    this.el.crosshair.classList.toggle('hammer', weaponId === 'hammer');
-  }
+  setCrosshairTarget(on) { this.el.crosshair.classList.toggle('target', !!on); }
+  setCrosshairMode(weaponId) { this.el.crosshair.classList.toggle('hammer', weaponId === 'hammer'); }
 
-  popupAt(x, y, text, combo = false) {
+  popupAt(x, y, text, combo = false, cls = '') {
     const box = this.el.popups;
     const now = performance.now();
     const W = window.innerWidth, H = window.innerHeight;
-    // 화면 밖으로 잘리지 않도록 여백 확보
     let px = Math.min(W - 70, Math.max(70, x));
     let py = Math.min(H - 100, Math.max(80, y));
-    // 겹침 방지: 최근 팝업과 62px 이내면 위/옆으로 스택 오프셋 (P2)
     this._popupList = this._popupList.filter((p) => now - p.t < 1000 && p.el.isConnected);
     for (let k = 0; k < 4; k++) {
       const clash = this._popupList.some((p) => Math.hypot(p.x - px, p.y - py) < 66);
@@ -145,7 +248,7 @@ export class UI {
       box.removeChild(first);
     }
     const d = document.createElement('div');
-    d.className = 'popup' + (combo ? ' combo' : '');
+    d.className = 'popup' + (combo ? ' combo' : '') + (cls ? ' ' + cls : '');
     d.textContent = text;
     d.style.left = `${px}px`;
     d.style.top = `${py}px`;
@@ -170,9 +273,7 @@ export class UI {
     this.el.joystickKnob.style.transform = 'translate(0px, 0px)';
     this.el.joystick.classList.remove('hidden');
   }
-  moveJoystick(dx, dy) {
-    this.el.joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-  }
+  moveJoystick(dx, dy) { this.el.joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`; }
   hideJoystick() { this.el.joystick.classList.add('hidden'); }
 
   updateHUD(s) {
@@ -194,8 +295,20 @@ export class UI {
     if (L.pct !== pctTxt) { this.el.destroyPct.textContent = pctTxt; L.pct = pctTxt; }
     this.el.destroyFill.style.width = `${Math.min(100, s.destroyPct)}%`;
 
+    // 조명 남은 수 카운터
+    if (L.lightsLeft !== s.lightsLeft || L.lightsTotal !== s.lightsTotal) {
+      const decreased = L.lightsLeft !== undefined && s.lightsLeft < L.lightsLeft;
+      this.el.lightsLeft.textContent = `${s.lightsLeft}/${s.lightsTotal}`;
+      this.el.lightsLeft.classList.toggle('zero', s.lightsLeft === 0);
+      if (decreased) {
+        this.el.lightsLeft.classList.remove('flash');
+        void this.el.lightsLeft.offsetWidth;
+        this.el.lightsLeft.classList.add('flash');
+      }
+      L.lightsLeft = s.lightsLeft; L.lightsTotal = s.lightsTotal;
+    }
+
     if (L.weapon !== s.weaponIndex) { this.setWeapon(s.weaponIndex); this.setCrosshairMode(WEAPONS[s.weaponIndex].id); L.weapon = s.weaponIndex; }
-    // cooldown bars
     for (let i = 0; i < this.slots.length; i++) {
       const cd = s.cooldowns[i];
       const total = WEAPONS[i].cooldown;
@@ -219,6 +332,7 @@ export class UI {
     this.el.resScore.textContent = stats.score.toLocaleString('ko-KR');
     this.el.resPct.textContent = `${Math.round(stats.pct)}%`;
     this.el.resCombo.textContent = `×${stats.maxCombo}`;
+    if (this.el.resLights) this.el.resLights.textContent = `${stats.lightsDestroyed}/${stats.lightsTotal}`;
     this.showResult(true);
   }
 }

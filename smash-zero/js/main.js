@@ -1,24 +1,24 @@
 // ============================================================
-// SMASH ZERO — main game orchestration & loop
+// SMASH ZERO v2 — main orchestration: 5 stages, light destruction, loop
 // ============================================================
 import * as THREE from 'three';
-import { PLAYER, WEAPONS, GAME, QUALITY, OBJECT_TYPES } from './config.js';
+import { PLAYER, WEAPONS, GAME, QUALITY } from './config.js';
 import { loadAssets } from './assets.js';
-import { initRenderer, setupEnvironment, buildRoom, initPost, applyQuality, resize } from './scene.js';
-import { initRapier, createPhysicsWorld, rayCast } from './physics.js';
+import { initRenderer, setupEnvironment, initLightPool, applyStageEnv, initPost, applyQuality, resize } from './scene.js';
+import { initRapier, createPhysicsWorld, buildStagePhysics, rayCast } from './physics.js';
 import { FX } from './effects.js';
 import { AudioEngine } from './audio.js';
 import { DestructibleSystem } from './destructibles.js';
 import { WeaponSystem } from './weapons.js';
 import { InputController } from './input.js';
 import { UI } from './ui.js';
+import { STAGE_LIST, buildStage, disposeStage } from './stages.js';
+import { LightSystem } from './lights.js';
 
 const canvas = document.getElementById('game');
 const params = new URLSearchParams(location.search);
 const perfOn = params.has('perf');
 
-// P1-7: maxTouchPoints>0 만으로 모바일 모드로 잠그지 않는다.
-// (pointer: coarse) / (hover: none) 기반 기본값 + 실제 첫 입력(터치 vs 마우스)에 따라 런타임 전환.
 const mqCoarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 const mqNoHover = !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
 const isCoarse = mqCoarse || (mqNoHover && (navigator.maxTouchPoints || 0) > 0);
@@ -33,6 +33,9 @@ const ctx = {
   hitstop: () => {},
   canFire: () => ctx.state === 'playing',
   onBreak: null,
+  obstacles: [],
+  stageObstacles: [],
+  stageProgress: {},
 };
 
 ctx.q = QUALITY[ctx.quality];
@@ -45,22 +48,22 @@ ctx.scene = scene;
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 140);
 scene.add(camera);
 ctx.camera = camera;
-camera.position.set(0, 1.9, 6.9);
-camera.lookAt(0, 1.15, -3.6);
+camera.position.set(0, 2.6, 4.5);
+camera.lookAt(0, 1.2, -2);
 
-// modules that need only scene/camera
 ctx.fx = new FX(ctx);
 ctx.audio = new AudioEngine();
 ctx.input = new InputController(ctx, canvas);
 ctx.ui = new UI(ctx);
 ctx.getState = () => gameState;
+ctx.resizeLightGlow = () => resize(ctx);
+
 let hadPointerLock = false;
 ctx.onPointerLockChange = (locked) => {
   if (locked) {
     hadPointerLock = true;
     if (gameState === 'paused') resumeGameInternal();
   } else if (hadPointerLock && gameState === 'playing' && ctx.input.inputMode === 'mouse') {
-    // 포인터락을 실제로 얻은 상태에서만 Escape 이탈을 일시정지로 처리 (락 실패 폴백은 계속 플레이)
     hadPointerLock = false;
     pauseGame();
   }
@@ -70,10 +73,11 @@ ctx.setInputMode = (mode) => {
   ctx.input.setInputMode(mode);
   if (mode === 'touch') ctx.input.exitPointerLock();
 };
-ctx.pause = () => pauseGame();
 
 // ---------- game state ----------
 let gameState = 'loading';           // loading | menu | playing | paused | ended
+let currentStage = null;
+let currentStageId = null;
 const game = {
   mode: 'free',
   score: 0,
@@ -95,42 +99,68 @@ const _aimOrigin = new THREE.Vector3(), _aimFwd = new THREE.Vector3();
 ctx.addShake = (v) => { shakeTrauma = Math.min(1, shakeTrauma + v * 0.95); };
 ctx.addKick = (p, y = 0) => ctx.input.addKick(p, y);
 ctx.hitstop = (sec) => { hitStopT = Math.max(hitStopT, sec); };
+ctx.pause = () => pauseGame();
+ctx.resumeFromPause = () => resumeFromPause();
+ctx.resetRoom = () => resetRoom();
+ctx.previewStage = (id) => previewStage(id);
+ctx.startGame = (mode) => startGame(mode);
+ctx.switchStage = (id) => switchStage(id);
+ctx.goMenu = () => goMenu();
+ctx.getLiveStats = () => ({ destroyPct: game.destroyPct, lightsDestroyed: ctx.lights ? ctx.lights.destroyed : 0, lightsTotal: ctx.lights ? ctx.lights.total : 0 });
 
 function comboMultFor(combo) {
   return Math.min(6, 1 + Math.floor(Math.max(0, combo) / 2) * 0.5);
 }
 function fmtMult(m) { return Number.isInteger(m) ? `${m}` : m.toFixed(1); }
 
-ctx.onBreak = (o) => {
+function addScoreEvent(worldPos, basePoints, src = 'weapon') {
   const nowT = performance.now() / 1000;
-  const src = o.breakSource || 'weapon';
   let comboGain = 1;
   let multCap = Infinity;
-  // 폭발 유래 동시 연쇄 파괴 콤보 폭증 제한 (P1-3): 같은 폭발 연쇄 안에서는 콤보 +1을 첫 파괴에만 적용
   if (src === 'explosion') {
-    if (nowT - lastExplosionBreakT < GAME.EXPLOSION_COMBO_WINDOW) {
-      comboGain = 0;
-      multCap = 1.5;
-    }
+    if (nowT - lastExplosionBreakT < GAME.EXPLOSION_COMBO_WINDOW) { comboGain = 0; multCap = 1.5; }
     lastExplosionBreakT = nowT;
   }
   game.combo += comboGain;
   if (game.combo > game.maxCombo) game.maxCombo = game.combo;
   if (comboGain > 0) game.comboTimer = GAME.COMBO_WINDOW;
   const mult = Math.min(multCap, comboMultFor(game.combo));
-  const gained = Math.round(o.points * mult);
+  const gained = Math.round(basePoints * mult);
   game.score += gained;
-  if (ctx.destructibles) {
-    const d = ctx.destructibles;
-    game.destroyPct = d.totalPoints > 0 ? (d.destroyedPoints / d.totalPoints) * 100 : 0;
-  }
-  // floating popup projected to screen
-  const c = ctx.destructibles.centerWorld(o, _tmpA);
-  const v = _tmpB.copy(c).project(camera);
+  const v = _tmpB.copy(worldPos).project(camera);
   if (v.z < 1) {
     const x = (v.x * 0.5 + 0.5) * window.innerWidth;
     const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
     ctx.ui.popupAt(x, y, `+${gained}${game.combo >= 2 && comboGain > 0 ? `  ×${fmtMult(mult)}` : ''}`, game.combo >= 2 && comboGain > 0);
+  }
+}
+
+ctx.onBreak = (o) => {
+  const c = ctx.destructibles.centerWorld(o, _tmpA);
+  addScoreEvent(c, o.points, o.breakSource || 'weapon');
+  if (ctx.destructibles) {
+    const d = ctx.destructibles;
+    game.destroyPct = d.totalPoints > 0 ? (d.destroyedPoints / d.totalPoints) * 100 : 0;
+  }
+  const pg = ctx.stageProgress[currentStageId];
+  if (pg) pg.destroyPct = game.destroyPct;
+};
+
+// 조명 파괴 점수 (+콤보, 팝업)
+ctx.onLightDestroy = (fx) => {
+  addScoreEvent(fx.pos, fx.points, 'light');
+  if (fx.kind === 'neon') ctx.hitstop(0.03);
+  ctx.addShake(fx.kind === 'street' ? 0.32 : 0.2);
+  const pg = ctx.stageProgress[currentStageId];
+  if (pg && ctx.lights) { pg.lightsDestroyed = ctx.lights.destroyed; pg.lightsTotal = ctx.lights.total; }
+  // 팝업 강조: +점수 대신 💡 표시가 더 눈에 띄도록 별도 팝업
+  if (ctx.lights) {
+    const v = _tmpC.copy(fx.pos).project(camera);
+    if (v.z < 1) {
+      const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      ctx.ui.popupAt(x, Math.max(70, y - 34), `💡 ${fx.label} 파괴!`, false, 'light');
+    }
   }
 };
 
@@ -148,22 +178,70 @@ ctx.toggleQuality = () => {
   applyQuality(ctx, next);
   ctx.ui.setQualityLabel(next);
 };
-ctx.resetRoom = () => resetRoom();
-ctx.startGame = (mode) => startGame(mode);
-ctx.resumeFromPause = () => resumeFromPause();
 
-function startGame(mode) {
+// ---------- stage loading / switching ----------
+function loadStage(id, opts = {}) {
+  const meta = STAGE_LIST.find((s) => s.id === id) || STAGE_LIST[0];
+  if (ctx.lights) ctx.lights.dispose();
+  if (currentStage) { disposeStage(ctx, currentStage); currentStage = null; }
+  const stage = buildStage(ctx, meta.id);
+  currentStage = stage;
+  currentStageId = meta.id;
+  ctx.stage = stage;
+
+  // physics static colliders
+  buildStagePhysics(ctx, stage.colliders);
+
+  // environment + fixed light pool intensities
+  applyStageEnv(ctx, stage.env);
+
+  // destructible objects + stage obstacles
+  ctx.stageObstacles = stage.obstacles;
+  ctx.destructibles.clearAll();
+  ctx.destructibles.spawnAll(stage.layout);
+
+  // lights (fixtures + zone mapping)
+  ctx.lights.build(stage.lights, stage);
+
+  // player spawn/bounds + UI
+  ctx.input.setStage(stage.spawn, stage.bounds);
+  ctx.ui.setStageInfo(stage.meta);
+
+  // progress record
+  if (!ctx.stageProgress[meta.id]) ctx.stageProgress[meta.id] = { destroyPct: 0, lightsDestroyed: 0, lightsTotal: ctx.lights.total };
+  ctx.stageProgress[meta.id].lightsTotal = ctx.lights.total;
+  ctx.stageProgress[meta.id].lightsDestroyed = 0;
+
+  ctx.fx.reset();
+  ctx.weapons.reset();
+  resize(ctx);
+  ctx.ui.updateStageCards();
+  return stage;
+}
+
+function previewStage(id) {
+  if (gameState !== 'menu') return;
+  if (id === currentStageId) return;
+  loadStage(id);
+  gameState = 'menu'; ctx.state = 'menu';
+  ctx.ui.showMenu(true);
+  ctx.ui.showHUD(false);
+  ctx.ui.selectStage(id);
+}
+
+function startGame(mode, stageId) {
+  if (stageId && stageId !== currentStageId) loadStage(stageId);
   ctx.audio.init();
   ctx.audio.resume();
   game.mode = mode;
   game.score = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 1;
   game.timeLeft = mode === 'time' ? GAME.TIME_ATTACK : 0;
   game.destroyPct = 0;
-  // fresh room
   ctx.fx.reset();
   ctx.destructibles.reset();
+  if (ctx.lights) ctx.lights.reset();
   ctx.weapons.reset();
-  ctx.input.resetToSpawn();
+  ctx.input.setStage(currentStage.spawn, currentStage.bounds);
   shakeTrauma = 0; hitStopT = 0;
   ctx.ui.setModeBadge(mode);
   ctx.ui.showMenu(false);
@@ -177,24 +255,26 @@ function startGame(mode) {
   ctx.audio.play('pump', null, { gain: 0.4, rate: 1.4 });
 }
 
+function switchStage(id) {
+  if (!id || id === currentStageId) { if (gameState === 'paused') resumeFromPause(); return; }
+  const mode = game.mode || 'free';
+  loadStage(id);
+  startGame(mode);
+}
+
 function resetRoom() {
-  if (gameState === 'loading' || gameState === 'menu') return;
-  if (gameState === 'paused') return;
+  if (gameState !== 'playing') return;
   game.score = 0; game.combo = 0; game.comboTimer = 0; game.maxCombo = 1;
   if (game.mode === 'time') game.timeLeft = GAME.TIME_ATTACK;
   game.destroyPct = 0;
   ctx.fx.reset();
   ctx.destructibles.reset();
+  if (ctx.lights) ctx.lights.reset();
   ctx.weapons.reset();
-  ctx.input.resetToSpawn();
+  ctx.input.setStage(currentStage.spawn, currentStage.bounds);
   shakeTrauma = 0; hitStopT = 0;
   ctx.ui.showResult(false);
   ctx.ui.clearPopups();
-  if (gameState === 'ended') {
-    setState('playing');
-    ctx.input.setEnabled(true);
-    if (!ctx.input.isTouch) ctx.input.requestPointerLock();
-  }
   ctx.audio.play('pump', null, { gain: 0.45, rate: 1.2 });
 }
 
@@ -203,6 +283,7 @@ function pauseGame() {
   setState('paused');
   ctx.input.setEnabled(false);
   ctx.ui.showPause(true);
+  ctx.input.exitPointerLock();
 }
 
 function resumeGameInternal() {
@@ -217,11 +298,29 @@ function resumeFromPause() {
   ctx.audio.resume();
   if (!ctx.input.isTouch) {
     ctx.input.requestPointerLock();
-    // if pointer lock is unavailable (embedded / headless), resume with drag-look fallback
     setTimeout(() => { if (gameState === 'paused' && !ctx.input.pointerLocked) resumeGameInternal(); }, 450);
   } else {
     resumeGameInternal();
   }
+}
+
+function goMenu() {
+  ctx.input.setEnabled(false);
+  ctx.input.exitPointerLock();
+  ctx.fx.reset();
+  if (ctx.destructibles) ctx.destructibles.reset();
+  if (ctx.lights) ctx.lights.reset();
+  if (ctx.weapons) ctx.weapons.reset();
+  if (currentStage) ctx.input.setStage(currentStage.spawn, currentStage.bounds);
+  game.destroyPct = 0;
+  if (ctx.stageProgress[currentStageId]) ctx.stageProgress[currentStageId].lightsDestroyed = 0;
+  setState('menu');
+  ctx.ui.showPause(false);
+  ctx.ui.showResult(false);
+  ctx.ui.showHUD(false);
+  ctx.ui.showMenu(true);
+  ctx.ui.selectStage(currentStageId);
+  ctx.ui.updateStageCards();
 }
 
 function endRound() {
@@ -230,13 +329,13 @@ function endRound() {
   ctx.input.setEnabled(false);
   ctx.input.exitPointerLock();
   ctx.ui.showPause(false);
-  ctx.ui.showResultStats({ score: game.score, pct: game.destroyPct, maxCombo: game.maxCombo });
+  ctx.ui.showResultStats({
+    score: game.score, pct: game.destroyPct, maxCombo: game.maxCombo,
+    lightsDestroyed: ctx.lights ? ctx.lights.destroyed : 0, lightsTotal: ctx.lights ? ctx.lights.total : 0,
+  });
 }
 
-function setState(s) {
-  gameState = s;
-  ctx.state = s;
-}
+function setState(s) { gameState = s; ctx.state = s; }
 
 // ---------- aim / crosshair ----------
 function updateAim() {
@@ -249,6 +348,7 @@ function updateAim() {
   if (hit) {
     const info = ctx.colliderMap.get(hit.handle);
     if (info && info.kind === 'object') on = true;
+    else if (info && info.kind === 'light') on = true;
     else if (info && info.kind === 'debris' && w.melee) on = true;
   }
   if (!on && w.melee) {
@@ -260,25 +360,34 @@ function updateAim() {
       const dist = _tmpC.length();
       if (dist < w.range + o.boundR && _tmpC.normalize().dot(_aimFwd) > cosC) { on = true; break; }
     }
+    if (!on && ctx.lights) {
+      for (const fx of ctx.lights.fixtures) {
+        if (fx.destroyed) continue;
+        _tmpC.copy(fx.pos).sub(_aimOrigin);
+        const dist = _tmpC.length();
+        if (dist < w.range + fx.radius && _tmpC.normalize().dot(_aimFwd) > cosC) { on = true; break; }
+      }
+    }
   }
   ctx.ui.setCrosshairTarget(on);
 }
 
 // ---------- menu camera ----------
 function menuCamera(ms) {
+  const mc = currentStage ? currentStage.menuCam : { cx: 0, cz: -1.5, r: 7.2, height: 2.7, lookY: 1.2 };
   const s = ms * 0.001;
-  camera.position.set(Math.sin(s * 0.22) * 1.5, 1.9 + Math.sin(s * 0.3) * 0.06, 6.9 + Math.cos(s * 0.15) * 0.35);
-  camera.lookAt(Math.sin(s * 0.18) * 0.6, 1.15, -3.6);
+  const px = mc.cx + Math.sin(s * 0.14) * mc.r * 0.3 + Math.sin(s * 0.09) * mc.r * 0.16;
+  const pz = mc.cz + Math.cos(s * 0.11) * mc.r * 0.38 + mc.r * 0.52;
+  camera.position.set(px, mc.height + Math.sin(s * 0.3) * 0.08, pz);
+  camera.lookAt(mc.cx, mc.lookY, mc.cz);
   camera.rotation.order = 'YXZ';
 }
-
 
 // one logic tick (no rendering) — shared by the rAF loop and the test stepper
 function simulate(gdt, realDt = gdt) {
   ctx.input.update(gdt);
   camera.updateMatrixWorld(true);
 
-  // fixed-timestep physics
   physAcc += gdt;
   let steps = 0;
   while (physAcc >= 1 / 60 && steps < 3) {
@@ -291,32 +400,32 @@ function simulate(gdt, realDt = gdt) {
 
   ctx.weapons.update(gdt);
   ctx.destructibles.update(gdt);
+  if (ctx.lights) ctx.lights.update(gdt);
   ctx.fx.update(gdt);
 
-  // combo window
   if (game.comboTimer > 0) {
     game.comboTimer -= realDt;
     if (game.comboTimer <= 0) { game.comboTimer = 0; game.combo = 0; }
   }
-  // destruction %
   const d = ctx.destructibles;
   game.destroyPct = d.totalPoints > 0 ? (d.destroyedPoints / d.totalPoints) * 100 : 0;
+  const pg = ctx.stageProgress[currentStageId];
+  if (pg) pg.destroyPct = Math.max(pg.destroyPct || 0, game.destroyPct);
 
-  // time attack countdown
   if (game.mode === 'time') {
     game.timeLeft -= realDt;
     if (game.timeLeft <= 0) { game.timeLeft = 0; endRound(); }
   }
 
-  // crosshair aim check (throttled)
   aimTimer -= gdt;
   if (aimTimer <= 0) { aimTimer = 0.06; updateAim(); }
 
-  // HUD
   ctx.ui.updateHUD({
     score: game.score, combo: game.combo, comboMult: fmtMult(comboMultFor(game.combo)), comboTimer: game.comboTimer,
     timeLeft: game.timeLeft, mode: game.mode, destroyPct: game.destroyPct,
     weaponIndex: ctx.weapons.current, cooldowns: ctx.weapons.cooldowns,
+    lightsLeft: ctx.lights ? ctx.lights.total - ctx.lights.destroyed : 0,
+    lightsTotal: ctx.lights ? ctx.lights.total : 0,
   });
 }
 
@@ -344,9 +453,10 @@ function frame(now) {
     simulate(gdt, dt);
   } else if (gameState === 'loading' || gameState === 'menu') {
     menuCamera(now);
+    if (ctx.lights) ctx.lights.update(dt);
+    ctx.fx.update(dt);
   }
 
-  // camera shake
   if (gameState === 'playing' || gameState === 'paused') {
     if (shakeTrauma > 0) {
       shakeTrauma = Math.max(0, shakeTrauma - dt * 1.7);
@@ -369,34 +479,36 @@ async function boot() {
     ctx.ui.showMenu(true);
     ctx.ui.setLoadProgress(0.02, '환경 준비');
 
-    // 1) assets
     const assets = await loadAssets((p, label) => {
-      ctx.ui.setLoadProgress(0.03 + p * 0.62, label);
+      ctx.ui.setLoadProgress(0.03 + p * 0.55, label);
     });
     ctx.assets = assets;
 
     await setupEnvironment(ctx);
-    buildRoom(ctx);
+    initLightPool(ctx);
     initPost(ctx);
     resize(ctx);
 
-    // 2) physics (Rapier WASM)
-    ctx.ui.setLoadProgress(0.68, 'Rapier 물리 엔진');
+    ctx.ui.setLoadProgress(0.62, 'Rapier 물리 엔진');
     await initRapier();
     createPhysicsWorld(ctx);
 
-    // 3) destructibles + fracture templates (three-pinata)
+    ctx.ui.setLoadProgress(0.68, '파편 절단 템플릿');
     ctx.destructibles = new DestructibleSystem(ctx);
     await ctx.destructibles.buildTemplates((p, key) => {
-      ctx.ui.setLoadProgress(0.72 + p * 0.24, `파편 절단 템플릿 ${key}`);
+      ctx.ui.setLoadProgress(0.68 + p * 0.24, `파편 절단 템플릿 ${key}`);
     });
-    ctx.destructibles.spawnAll();
 
-    // 4) weapons viewmodels
-    ctx.ui.setLoadProgress(0.98, '무기 조립');
+    ctx.ui.setLoadProgress(0.94, '조명 시스템');
+    ctx.lights = new LightSystem(ctx);
+
+    ctx.ui.setLoadProgress(0.97, '무기 조립');
     ctx.weapons = new WeaponSystem(ctx);
     ctx.ui.setQualityLabel(ctx.quality);
     ctx.ui.setMuteLabel(ctx.audio.muted);
+
+    ctx.ui.setLoadProgress(0.99, '스테이지 준비');
+    loadStage('warehouse');
 
     window.addEventListener('resize', () => resize(ctx));
     document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -420,7 +532,12 @@ async function boot() {
 window.__SMASH = {
   ctx, game,
   get state() { return gameState; },
-  start: (mode = 'free') => startGame(mode),
+  stages: () => STAGE_LIST.map((s) => ({ id: s.id, num: s.num, name: s.name, icon: s.icon, indoor: s.indoor })),
+  stage: () => currentStageId,
+  start: (mode = 'free', stageId = null) => startGame(mode, stageId),
+  switchStage: (id) => switchStage(id),
+  loadStage: (id) => loadStage(id),
+  goMenu: () => goMenu(),
   reset: () => resetRoom(),
   selectWeapon: (i) => ctx.weapons.select(i),
   fire: () => ctx.weapons.fire(),
@@ -435,6 +552,14 @@ window.__SMASH = {
     ctx.input.pitch = Math.atan2(dy, Math.hypot(dx, dz));
   },
   objects: () => ctx.destructibles.objs.map((o, i) => ({ i, type: o.type, destroyed: o.destroyed, x: o.pos.x, y: o.pos.y, z: o.pos.z, hp: o.hp, sleeping: o.body ? o.body.isSleeping() : null, vy: o.body ? o.body.linvel().y : 0, upY: 1 - 2 * (o.quat.x * o.quat.x + o.quat.z * o.quat.z) })),
+  lights: () => ctx.lights.stats(),
+  lightStats: () => ctx.lights.stats(),
+  breakLight: (i, dmg = 9999) => {
+    const fx = ctx.lights.fixtures[i];
+    if (!fx) return false;
+    return ctx.lights.hit(fx, dmg, fx.pos.clone(), new THREE.Vector3(0, -1, 0), 8);
+  },
+  breakAllLights: () => { let n = 0; for (let i = 0; i < ctx.lights.fixtures.length; i++) if (ctx.lights.forceBreak(i)) n++; return n; },
   explodeAt: (x, y, z, opts) => ctx.destructibles.explodeAt(new THREE.Vector3(x, y, z), opts || {}),
   breakByIndex: (index, dmg = 9999) => {
     const o = ctx.destructibles.objs[index];
@@ -457,23 +582,28 @@ window.__SMASH = {
     r.info.autoReset = prev;
     return out;
   },
-  getStats: () => ({
-    state: gameState, mode: game.mode, score: game.score, combo: game.combo, maxCombo: game.maxCombo,
-    timeLeft: game.timeLeft, destroyPct: game.destroyPct,
-    destroyed: ctx.destructibles ? ctx.destructibles.destroyedCount : 0,
-    total: ctx.destructibles ? ctx.destructibles.objs.length : 0,
-    debris: ctx.destructibles ? ctx.destructibles.debris.length : 0,
-    rubble: ctx.destructibles ? ctx.destructibles.rubble.length : 0,
-    maxDebris: ctx.destructibles ? ctx.destructibles.maxDebris : 0,
-    rocketCount: ctx.weapons ? ctx.weapons.rockets.length : 0,
-    grenadeCount: ctx.weapons ? ctx.weapons.grenades.length : 0,
-    weapon: ctx.weapons ? ctx.weapons.current : 0,
-    yaw: ctx.input.yaw, pitch: ctx.input.pitch, pos: ctx.input.pos.toArray(),
-    inputMode: ctx.input.inputMode, pointerLocked: ctx.input.pointerLocked, lockFallback: !!ctx.input.lockFallback,
-    quality: ctx.quality, fps,
-    fov: camera.fov, aspect: camera.aspect,
-    hfov: 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * 180 / Math.PI,
-  }),
+  getStats: () => {
+    const ds = ctx.destructibles ? ctx.destructibles.stats() : null;
+    return {
+      state: gameState, mode: game.mode, stage: currentStageId, score: game.score, combo: game.combo, maxCombo: game.maxCombo,
+      timeLeft: game.timeLeft, destroyPct: game.destroyPct,
+      destroyed: ds ? ds.destroyed : 0, total: ds ? ds.total : 0,
+      debris: ds ? ds.debris : 0, rubble: ds ? ds.rubble : 0, rubbleBatches: ds ? ds.rubbleBatches : 0,
+      debrisL2: ds ? ds.debrisL2 : 0, secondaryEvents: ds ? ds.secondaryEvents : 0,
+      dynamicBodies: ds ? ds.dynamicBodies : 0, awakeBodies: ds ? ds.awakeBodies : 0,
+      maxDynamic: ds ? ds.maxDynamic : 0, hardDynamic: ds ? ds.hardDynamic : 0, maxDebris: ds ? ds.maxDebris : 0,
+      lightsDestroyed: ctx.lights ? ctx.lights.destroyed : 0, lightsTotal: ctx.lights ? ctx.lights.total : 0,
+      rocketCount: ctx.weapons ? ctx.weapons.rockets.length : 0,
+      grenadeCount: ctx.weapons ? ctx.weapons.grenades.length : 0,
+      weapon: ctx.weapons ? ctx.weapons.current : 0,
+      yaw: ctx.input.yaw, pitch: ctx.input.pitch, pos: ctx.input.pos.toArray(),
+      inputMode: ctx.input.inputMode, pointerLocked: ctx.input.pointerLocked, lockFallback: !!ctx.input.lockFallback,
+      quality: ctx.quality, fps,
+      fov: camera.fov, aspect: camera.aspect,
+      hfov: 2 * Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) * 180 / Math.PI,
+    };
+  },
+  templates: () => ctx.destructibles.stats().templates,
   setInputMode: (mode) => ctx.setInputMode(mode),
   render: () => ctx.composer.render(),
   step: (seconds) => {

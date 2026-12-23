@@ -1,17 +1,14 @@
 // ============================================================
-// SMASH ZERO — configuration (room, quality, weapons, objects)
+// SMASH ZERO v2 — configuration (quality, weapons, objects)
+// 5 stages (3 indoor + 2 outdoor) · light destruction · 2nd micro fracture
 // ============================================================
 
-export const ROOM = { hw: 10, hd: 9, h: 6.2 };
-
 export const PLAYER = {
-  spawn: { x: 0, z: 5.4, yaw: 0, pitch: -0.06 },
   eye: 1.68,
   radius: 0.34,
   speed: 4.5,
   jumpV: 5.3,
   gravity: 15.5,
-  bounds: { minX: -9.45, maxX: 9.45, minZ: -8.45, maxZ: 8.45 },
 };
 
 export const GAME = {
@@ -23,7 +20,6 @@ export const GAME = {
 };
 
 // 폭발 밸런스 (P1-3): 2차 이후 연쇄 폭발은 데미지·반경·충격이 감쇠
-// 반드시 
 export const EXPLOSION = {
   chainDamageDecay: 0.55,   // 2차 이상 폭발 데미지 배율 (0.55^(chain-1))
   chainRadiusDecay: 0.88,   // 2차 이상 폭발 반경 배율
@@ -42,26 +38,34 @@ export const QUALITY = {
   high: {
     pixelRatioCap: 2,
     shadowSize: 2048,
-    bloom: { strength: 0.42, radius: 0.5, threshold: 0.86 },
-    maxDebris: 210,
-    maxRubble: 72,
+    bloom: { strength: 0.34, radius: 0.5, threshold: 0.92 },
+    maxDebris: 170,
+    maxRubblePieces: 240,
     maxFragsPerObject: 30,
+    maxDynamicBodies: 220,      // 동적 바디 상한 (objects + debris)
+    hardDynamicBodies: 260,     // 하드 상한 — 초과 시 오래된/잠든 조각부터 정적 잔해로
+    secondaryFrac: 0.25,        // 가장 큰 1차 조각 상위 25%만 2차 미세 파쇄
     fxScale: 1.0,
     aniso: 8,
     debrisShadows: true,
-    lights: { dir: 1.5, point: 30, exposure: 0.98, env: 0.42, hemi: 0.55, rim: 0.55, pointCount: 3 },
+    smallCastShadow: true,
+    lights: { dir: 1.5, point: 30, exposure: 0.98, env: 0.42, hemi: 0.55 },
   },
   medium: {
     pixelRatioCap: 1.25,
     shadowSize: 768,
     bloom: null,                 // 모바일(medium)은 Bloom off
-    maxDebris: 110,
-    maxRubble: 36,
+    maxDebris: 72,
+    maxRubblePieces: 150,
     maxFragsPerObject: 18,
+    maxDynamicBodies: 120,      // 모바일 동시 활성 물리 바디 ≤ 120 (하드 130)
+    hardDynamicBodies: 130,
+    secondaryFrac: 0.20,
     fxScale: 0.6,
     aniso: 4,
     debrisShadows: false,
-    lights: { dir: 1.5, point: 30, exposure: 1.0, env: 0.44, hemi: 0.64, rim: 0.62, pointCount: 2 },
+    smallCastShadow: false,
+    lights: { dir: 1.5, point: 30, exposure: 1.0, env: 0.44, hemi: 0.64 },
   },
 };
 
@@ -106,87 +110,34 @@ export const WEAPONS = [
 // Destructible object types
 // ------------------------------------------------------------
 export const OBJECT_TYPES = {
-  vase:       { label: '도자기', hp: 10, points: 120, matType: 'ceramic', fragKey: 'vase', radius: 0.14, height: 0.41, halfW: 0.11, obstacle: false },
-  bottle:     { label: '유리병', hp: 4, points: 60, matType: 'glass', fragKey: 'bottle', radius: 0.07, height: 0.33, halfW: 0.05, obstacle: false },
-  tv:         { label: 'TV', hp: 22, points: 200, matType: 'metal', fragKey: 'tv', radius: 0.38, height: 0.46, halfW: 0.3, obstacle: false },
-  crate:      { label: '나무 상자', hp: 26, points: 150, matType: 'wood', fragKey: 'crate', radius: 0.72, height: 1.0, halfW: 0.5, obstacle: true },
-  drum:       { label: '폭발 드럼통', hp: 20, points: 250, matType: 'metal', fragKey: 'drum', radius: 0.36, height: 0.88, halfW: 0.29, obstacle: true,
-                explosive: true, explode: { radius: 2.8, damage: 130, impulse: 11, delay: 0.17 } },
-  barrel:     { label: '철제 드럼통', hp: 34, points: 150, matType: 'metal', fragKey: 'barrel', radius: 0.38, height: 0.93, halfW: 0.32, obstacle: true },
-  pillar_tall:{ label: '벽돌 기둥', hp: 80, points: 300, matType: 'brick', fragKey: 'pillar_tall', radius: 0.62, height: 6.2, halfW: 0.45, obstacle: true },
-  pillar_short:{ label: '벽돌 좌대', hp: 65, points: 200, matType: 'brick', fragKey: 'pillar_short', radius: 0.62, height: 1.2, halfW: 0.45, obstacle: true },
+  vase:         { label: '도자기', hp: 10, points: 120, matType: 'ceramic', fragKey: 'vase', radius: 0.14, height: 0.41, halfW: 0.11, obstacle: false },
+  bottle:       { label: '유리병', hp: 4, points: 60, matType: 'glass', fragKey: 'bottle', radius: 0.07, height: 0.33, halfW: 0.05, obstacle: false },
+  tv:           { label: 'TV', hp: 22, points: 200, matType: 'metal', fragKey: 'tv', radius: 0.38, height: 0.46, halfW: 0.3, obstacle: false },
+  monitor:      { label: '모니터', hp: 18, points: 180, matType: 'metal', fragKey: 'tv', radius: 0.38, height: 0.46, halfW: 0.3, obstacle: false },
+  crate:        { label: '나무 상자', hp: 26, points: 150, matType: 'wood', fragKey: 'crate', radius: 0.72, height: 1.0, halfW: 0.5, obstacle: true },
+  drum:         { label: '폭발 드럼통', hp: 20, points: 250, matType: 'metal', fragKey: 'drum', radius: 0.36, height: 0.88, halfW: 0.29, obstacle: true,
+                  explosive: true, explode: { radius: 2.8, damage: 130, impulse: 11, delay: 0.17 } },
+  barrel:       { label: '철제 드럼통', hp: 34, points: 150, matType: 'metal', fragKey: 'barrel', radius: 0.38, height: 0.93, halfW: 0.32, obstacle: true },
+  gas:          { label: '가스통', hp: 14, points: 220, matType: 'metal', fragKey: 'gas', radius: 0.26, height: 0.8, halfW: 0.2, obstacle: false,
+                  explosive: true, explode: { radius: 2.5, damage: 115, impulse: 10, delay: 0.14 } },
+  pillar_tall:  { label: '벽돌 기둥', hp: 80, points: 300, matType: 'brick', fragKey: 'pillar_tall', radius: 0.62, height: 6.2, halfW: 0.45, obstacle: true },
+  pillar_short: { label: '벽돌 좌대', hp: 65, points: 200, matType: 'brick', fragKey: 'pillar_short', radius: 0.62, height: 1.2, halfW: 0.45, obstacle: true },
+  pedestal:     { label: '대리석 받침', hp: 55, points: 220, matType: 'cement', fragKey: 'pedestal', radius: 0.5, height: 1.1, halfW: 0.42, obstacle: true },
+  block:        { label: '시멘트 블록', hp: 34, points: 120, matType: 'brick', fragKey: 'block', radius: 0.55, height: 0.8, halfW: 0.4, obstacle: true },
+  wall_seg:     { label: '벽돌 담장', hp: 45, points: 260, matType: 'brick', fragKey: 'wall_seg', radius: 1.15, height: 1.8, halfW: 1.12, obstacle: true },
+  chair:        { label: '의자', hp: 12, points: 80, matType: 'wood', fragKey: 'chair', radius: 0.32, height: 0.85, halfW: 0.25, obstacle: true },
+  bench:        { label: '벤치', hp: 20, points: 140, matType: 'wood', fragKey: 'bench', radius: 0.72, height: 0.46, halfW: 0.52, obstacle: true },
+  planter:      { label: '화분', hp: 16, points: 110, matType: 'ceramic', fragKey: 'planter', radius: 0.3, height: 0.55, halfW: 0.26, obstacle: false },
+  glass_pane:   { label: '유리창', hp: 8, points: 110, matType: 'glass', fragKey: 'glass_pane_m', radius: 0.7, height: 1.6, halfW: 0.6, obstacle: false },
+  glass_part:   { label: '유리 파티션', hp: 10, points: 130, matType: 'glass', fragKey: 'glass_part', radius: 0.9, height: 1.9, halfW: 0.8, obstacle: true },
+  glass_shop:   { label: '쇼윈도', hp: 12, points: 180, matType: 'glass', fragKey: 'glass_shop', radius: 1.5, height: 2.2, halfW: 1.35, obstacle: true },
+  glass_booth:  { label: '경비부스 유리', hp: 10, points: 140, matType: 'glass', fragKey: 'glass_part', radius: 0.9, height: 1.9, halfW: 0.8, obstacle: false },
+  vitrine:      { label: '유리 진열장', hp: 14, points: 200, matType: 'glass', fragKey: 'vitrine', radius: 0.5, height: 1.5, halfW: 0.42, obstacle: true },
 };
 
-export const TABLES = [
-  { x: -3.2, z: -4.2, w: 4.6, d: 1.1, h: 0.9 },
-  { x: 3.2, z: -4.2, w: 4.6, d: 1.1, h: 0.9 },
-];
+export const TABLES = [];
 
-// Spawn layout: { type, x, y (base), z, rotY?, variant?, size? }
-export const LAYOUT = [
-  // --- workbench left (top y=0.9): vases + bottles
-  { type: 'vase', x: -4.9, y: 0.9, z: -4.25, rotY: 0.5 },
-  { type: 'vase', x: -4.15, y: 0.9, z: -4.15, rotY: 1.7 },
-  { type: 'vase', x: -3.4, y: 0.9, z: -4.3, rotY: 2.6 },
-  { type: 'bottle', variant: 0, x: -2.65, y: 0.9, z: -4.25 },
-  { type: 'bottle', variant: 1, x: -2.3, y: 0.9, z: -4.15 },
-  { type: 'bottle', variant: 2, x: -1.95, y: 0.9, z: -4.25 },
-  { type: 'bottle', variant: 3, x: -1.6, y: 0.9, z: -4.15 },
-  { type: 'bottle', variant: 0, x: -1.25, y: 0.9, z: -4.25 },
-
-  // --- workbench right (top y=0.9): TVs + bottles + vase
-  { type: 'tv', x: 1.55, y: 0.9, z: -4.25, rotY: 0.1 },
-  { type: 'tv', x: 2.65, y: 0.9, z: -4.2, rotY: -0.04 },
-  { type: 'bottle', variant: 1, x: 3.28, y: 0.9, z: -4.2 },
-  { type: 'bottle', variant: 2, x: 3.58, y: 0.9, z: -4.12 },
-  { type: 'tv', x: 4.42, y: 0.9, z: -4.25, rotY: -0.14 },
-  { type: 'vase', x: 5.16, y: 0.9, z: -4.2, rotY: 0.9 },
-
-  // --- brick pedestals + vases
-  { type: 'pillar_short', x: -8.3, y: 0, z: 1.4 },
-  { type: 'vase', x: -8.3, y: 1.2, z: 1.4, rotY: 0.4 },
-  { type: 'pillar_short', x: 8.3, y: 0, z: 1.4 },
-  { type: 'vase', x: 8.3, y: 1.2, z: 1.4, rotY: 1.1 },
-
-  // --- tall brick columns
-  { type: 'pillar_tall', x: -6.4, y: 0, z: -5.4 },
-  { type: 'pillar_tall', x: 6.4, y: 0, z: -5.4 },
-
-  // --- crate stack A (left)
-  { type: 'crate', size: 1.0, x: -5.4, y: 0, z: -1.6, rotY: 0.05 },
-  { type: 'crate', size: 1.0, x: -6.45, y: 0, z: -1.6, rotY: -0.04 },
-  { type: 'crate', size: 1.0, x: -5.92, y: 1.0, z: -1.6, rotY: 0.35 },
-
-  // --- crate stack B (right)
-  { type: 'crate', size: 1.0, x: 5.5, y: 0, z: -1.4, rotY: -0.06 },
-  { type: 'crate', size: 1.0, x: 5.5, y: 1.0, z: -1.4, rotY: 0.25 },
-  { type: 'crate', size: 0.75, x: 5.45, y: 2.0, z: -1.35, rotY: 0.4 },
-  { type: 'crate', size: 0.75, x: 6.42, y: 0, z: -1.5, rotY: 0.1 },
-
-  // --- crates near center-left (vase on top)
-  { type: 'crate', size: 1.0, x: -3.5, y: 0, z: 0.2, rotY: 0.08 },
-  { type: 'crate', size: 1.0, x: -2.45, y: 0, z: 0.2, rotY: -0.06 },
-  { type: 'vase', x: -3.5, y: 1.0, z: 0.2, rotY: 0.8 },
-
-  // --- crates near drums
-  { type: 'crate', size: 0.75, x: 2.95, y: 0, z: 0.6, rotY: 0.2 },
-  { type: 'crate', size: 0.75, x: 2.95, y: 0.75, z: 0.6, rotY: -0.3 },
-
-  // --- red explosive drums: center cluster
-  { type: 'drum', x: 0.75, y: 0, z: -0.5, rotY: 0.3 },
-  { type: 'drum', x: 1.42, y: 0, z: -0.78, rotY: 1.2 },
-  { type: 'drum', x: 1.05, y: 0, z: 0.22, rotY: 2.1 },
-  { type: 'drum', x: 2.05, y: 0, z: -0.18, rotY: 0.7 },
-
-  // --- red explosive drums: left pair
-  { type: 'drum', x: -1.55, y: 0, z: -1.5, rotY: 0.5 },
-  { type: 'drum', x: -2.35, y: 0, z: -1.85, rotY: 1.5 },
-
-  // --- metal barrels (non-explosive)
-  { type: 'barrel', x: -8.5, y: 0, z: -6.6, rotY: 0.4 },
-  { type: 'barrel', x: -7.55, y: 0, z: -7.1, rotY: 1.3 },
-  { type: 'barrel', x: 8.4, y: 0, z: 3.5, rotY: 2.2 },
-];
+export const LAYOUT = [];
 
 export const ASSETS = {
   hdri: './assets/hdri/empty_warehouse_01_1k.hdr',

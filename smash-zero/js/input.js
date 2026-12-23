@@ -20,9 +20,12 @@ export class InputController {
     this.inputMode = (coarse || (noHover && (navigator.maxTouchPoints || 0) > 0)) ? 'touch' : 'mouse';
     this.isTouch = this.inputMode === 'touch';
     this.keys = new Set();
-    this.yaw = PLAYER.spawn.yaw;
-    this.pitch = PLAYER.spawn.pitch;
-    this.pos = new THREE.Vector3(PLAYER.spawn.x, 0, PLAYER.spawn.z);
+    // ★ v2: 스테이지별 스폰/경계 (setStage로 교체)
+    this.spawnDef = { x: 0, z: 5.4, yaw: 0, pitch: -0.06 };
+    this.bounds = { minX: -9.45, maxX: 9.45, minZ: -8.45, maxZ: 8.45 };
+    this.yaw = this.spawnDef.yaw;
+    this.pitch = this.spawnDef.pitch;
+    this.pos = new THREE.Vector3(this.spawnDef.x, 0, this.spawnDef.z);
     this.vel = new THREE.Vector3();
     this.vy = 0;
     this.onGround = true;
@@ -210,10 +213,17 @@ export class InputController {
   }
   getVelocity() { return this.vel; }
 
+  setStage(spawn, bounds) {
+    this.spawnDef = { x: spawn.x, z: spawn.z, yaw: spawn.yaw ?? 0, pitch: spawn.pitch ?? 0 };
+    this.bounds = bounds;
+    this.resetToSpawn();
+  }
+
   resetToSpawn() {
-    this.pos.set(PLAYER.spawn.x, 0, PLAYER.spawn.z);
+    const s = this.spawnDef;
+    this.pos.set(s.x, 0, s.z);
     this.vel.set(0, 0, 0); this.vy = 0; this.onGround = true;
-    this.yaw = PLAYER.spawn.yaw; this.pitch = PLAYER.spawn.pitch;
+    this.yaw = s.yaw; this.pitch = s.pitch;
     this.recoilPitch = 0; this.recoilYaw = 0; this.moveAmount = 0;
     this.jumpQueued = false;
   }
@@ -254,8 +264,8 @@ export class InputController {
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
 
-    // room bounds
-    const b = PLAYER.bounds;
+    // stage bounds
+    const b = this.bounds;
     this.pos.x = clamp(this.pos.x, b.minX, b.maxX);
     this.pos.z = clamp(this.pos.z, b.minZ, b.maxZ);
 

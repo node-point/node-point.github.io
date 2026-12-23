@@ -67,7 +67,11 @@ export class FX {
     this.pAlpha = [];
     this.sysAdd = this._makeSystem(1400, THREE.AdditiveBlending);
     this.sysAlpha = this._makeSystem(900, THREE.NormalBlending);
-    this.flashLights = [];
+    // ★ 공유 폭발 flash 광원 1개 — 부팅 시 고정 생성, 게임 중 add/remove 금지 (intensity만 제어)
+    this.flashLight = new THREE.PointLight(0xff8b3a, 0, 30, 2);
+    this.flashLight.position.set(0, 2, 0);
+    this.scene.add(this.flashLight);
+    this.flashI0 = 0; this.flashT = 0; this.flashDur = 0.26;
     this.rings = [];
     this._tmp = new THREE.Vector3();
     this._colA = [0, 0, 0];
@@ -245,11 +249,16 @@ export class FX {
     this.rings.push({ mesh, t: 0, dur: 0.32, r0: 0.35, r1: maxR, op: 0.26 });
   }
 
+  // 공유 flash 광원 재사용: 여러 폭발이 겹치면 가장 센 값만 유지
   addFlashLight(pos, color, intensity, distance, dur) {
-    const l = new THREE.PointLight(color, intensity, distance, 2);
+    const l = this.flashLight;
     l.position.copy(pos);
-    this.scene.add(l);
-    this.flashLights.push({ light: l, t: 0, dur, i0: intensity });
+    l.color.setHex(color);
+    l.distance = Math.max(l.distance, distance);
+    if (intensity >= this.flashI0 * Math.max(0, 1 - this.flashT / this.flashDur) || this.flashT >= this.flashDur) {
+      this.flashI0 = intensity; this.flashT = 0; this.flashDur = dur;
+    }
+    l.intensity = Math.max(l.intensity, intensity);
   }
 
   muzzleSmoke(pos, dir) {
@@ -306,14 +315,12 @@ export class FX {
     this._updateParticles(this.pAdd, this.sysAdd, dt);
     this._updateParticles(this.pAlpha, this.sysAlpha, dt);
 
-    // flash lights
-    for (let i = this.flashLights.length - 1; i >= 0; i--) {
-      const f = this.flashLights[i];
-      f.t += dt;
-      const k = 1 - f.t / f.dur;
-      if (k <= 0) { this.scene.remove(f.light); f.light.dispose && f.light.dispose(); this.flashLights.splice(i, 1); }
-      else f.light.intensity = f.i0 * k * k;
-    }
+    // shared flash light decay
+    if (this.flashT < this.flashDur) {
+      this.flashT += dt;
+      const k = Math.max(0, 1 - this.flashT / this.flashDur);
+      this.flashLight.intensity = this.flashI0 * k * k;
+    } else if (this.flashLight.intensity !== 0) this.flashLight.intensity = 0;
     // rings
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];
@@ -371,8 +378,7 @@ export class FX {
 
   reset() {
     this.pAdd.length = 0; this.pAlpha.length = 0;
-    for (const f of this.flashLights) this.scene.remove(f.light);
-    this.flashLights.length = 0;
+    if (this.flashLight) { this.flashLight.intensity = 0; this.flashI0 = 0; this.flashT = this.flashDur; }
     for (const r of this.rings) { this.scene.remove(r.mesh); r.mesh.geometry.dispose(); r.mesh.material.dispose(); }
     this.rings.length = 0;
     for (const tr of this.tracers) { tr.life = 0; tr.mesh.visible = false; }
