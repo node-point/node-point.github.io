@@ -1,5 +1,18 @@
 /* ============================================================
-   군산 3D 타임맵 v11 · 1899 — 2026
+   군산 3D 타임맵 v12 · 1899 — 2026
+   - v12 (2026-12-23): 대표님 승인 — A 자연스러운 반투명 포인트 틴트 + B 검수 결함 9건.
+     · A 포인트 틴트(실사 질감 유지): 산·숲에 딥 에메랄드 #2D8A56 37% 틴트(forest-tint-*),
+       바다(서해·외항, 2026 포함 전 시대)에 딥 마린 블루 #0B4F7C 40% 틴트 + 해안선 밝은 림 #7DD3FC,
+       금강 하구에 리버 시안블루 #1D6E9E 36%, 호수·저수지에 아쿠아 틸 #1994A6 45% + 물가 선 #99F6E4.
+       옛 바다(rec-sea)도 같은 #0B4F7C 틴트(rec-sea-tint). 다크(벡터) 보기에도 같은 물빛.
+       V-03 동시 해결: 매립 전 옛 섬 몸통(isl-land)을 2026 논밭 사진(v9_field) 대신 저채도 숲·녹지
+       타일(img/v12_island_forest.png)로 바꿔 섬 안쪽 현대 격자·건물군 흔적을 없앴다.
+     · B 결함 9건: V-02 새만금 방조제 선을 OSM relation 13076572 중심선(86점, 33.9km)으로 재측정,
+       UI-01 모바일 390 티치 타깃 전부 44×44px(투명 히트박스·축소 비주얼), UI-02 보조 텍스트 대비 ≥4.5:1,
+       UI-03 모바일에서도 다크(벡터) 버튼 노출, UI-04 모바일 축약 출처 배지(ⓘ) 노출,
+       UX-01 연도 고정 중 지역 선택 시 자동 재생 안 함, UX-02 IS_MOBILE 분기를 innerWidth<820 기준으로
+       (1280×800·1366×768 노트북이 데스크톱 분기), UX-03 라벨 화면 가장자리 8px 안쪽 클립 방지,
+       UX-04 속도 순환 1× → 2× → 0.5×.
    - v11 (2026-12-15): 대표님 승인 2가지 — 옛 섬 복원 · 핀치 줌 안정화.
      · 옛 섬: 오식도(무제봉)·내초도·비응도 등 지금 산으로 남은 매립 전 섬이 1899~1980년대 화면에서
        바다에 잠져 보이지 않았다. v11 은 서쪽 매립지의 구릉을 다시 뽑아(data/v11_forest),
@@ -270,17 +283,25 @@ const RIVER_OP = ['match', ['get', 'band'], 2, 0.13, 1, 0.34, RIVER.fillOp];
 const RIVER_BRIDGES = ['동백대교', '금강 하굿둑'];
 const isRiverBridge = ['in', ['get', 'name'], ['literal', RIVER_BRIDGES]];
 
-/* v8 — 산·숲 레이어 스타일.
-   2026년 위성 산림 표본 타일을 그대로 쓰므로 색은 타일이 갖고 있고, 여기서는 농도와 경계만 잡는다.
-   op 0.84 — 아래 위성사진의 결이 조금 비쳐 보여 2026년 본연의 위성과 이질감이 없다. */
-const FOREST = { op: 0.8, opDark: 0.42, edge: '#4a6850', edgeOp: 0.3, edgeOpDark: 0.24 };
+/* v12 — 산·숲 레이어 스타일.
+   2026년 위성 산림 표본 타일 위에 딥 에메랄드 그린(#2D8A56) 반투명 틴트를 37%로 얹는다
+   (forest-tint-lo/hi — 아래 forest 패턴 레이어 바로 위). 실사 타일의 잎 결은 그대로 비친다. */
+const FOREST = { op: 0.8, opDark: 0.42, edge: '#4a6850', edgeOp: 0.3, edgeOpDark: 0.24,
+  tint: '#2D8A56', tintOp: 0.37, tintOpDark: 0.22 };
 
-/* 현재 수면(바다·금강·호수) 레이어 스타일 — 밝은 위성 모드에서는 위성사진 물빛을 그대로 쓰고(투명),
-   다크(벡터) 모드에서만 이 색으로 채운다. */
+/* v12 — 현재 수면(바다·금강·호수) 레이어 스타일.
+   위성 모드에서는 위성사진 물빛을 그대로 두지 않고, 물 종류별 포인트 컬러 반투명 틴트를 얹는다
+   (실사 질감 유지): 바다 #0B4F7C 40% + 해안선 림 #7DD3FC · 강 #1D6E9E 36% · 호수 #1994A6 45% + 물가 선 #99F6E4.
+   다크(벡터) 모드에서는 같은 색으로 95% 채운다. */
 const WATER = {
-  sea: '#0b2c3a', lake: '#0e3136',
-  edge: 'rgba(150,214,236,.55)', glow: 'rgba(90,180,220,.30)',
-  edgeW: 1.2, texOpacity: 0,
+  sea: '#0B4F7C', river: '#1D6E9E', lake: '#1994A6',
+  seaTint: 0.40, riverTint: 0.36, lakeTint: 0.45,
+  darkOp: 0.95, texOpacity: 0,
+  rimSea: '#7DD3FC', rimLake: '#99F6E4',
+  rimSeaOp: 0.55, rimRiverOp: 0.30, rimLakeOp: 0.55,
+  glowSea: 'rgba(125,211,252,.28)', glowLake: 'rgba(153,246,228,.22)',
+  glowOp: 0.12, glowOpDark: 0.25,
+  edgeW: 1.2,
 };
 
 /* 건물 자재·용도별 색 — 실제 건축 재료 톤 (쨍한 원색 금지) */
@@ -489,7 +510,10 @@ function baseStyle() {
 /* v10 — 기기 판별. 아이폰·안드로이드의 좁은 화면은 GPU 메모리가 특히 짧다. */
 const IS_TOUCH = (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
   || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
-const SMALL_SCREEN = Math.min(window.innerWidth, window.innerHeight) < 820;
+/* v12 — UX-02: 예전에는 min(innerWidth, innerHeight)<820 이라 1280×800·1366×768 노트북이
+   세로 높이 때문에 모바일 분기(pixelRatio 1.25·maxZoom 15.2·tileCache 6·fade 0·옥탑/그림자 없음)를
+   탔다. 이제는 가로 폭 innerWidth<820 또는 터치 포인터(pointer:coarse) 일 때만 휴대폰 분기다. */
+const SMALL_SCREEN = window.innerWidth < 820;
 const IS_MOBILE = IS_TOUCH || SMALL_SCREEN;
 /* v11 — 아이폰 사파리 '핀치 줌 반복 → 탭 꺼짐' 대응.
    v10 은 휴대폰 pixelRatio 1.5 · maxZoom 19 · tileCache 12 · fade 200ms 였다.
@@ -611,13 +635,16 @@ const _hiddenEls = [];
 function avoidHudLabels() {
   const boxes = ['#hud', '#dock'].map((s) => { const e = $(s); return e && !e.hidden ? e.getBoundingClientRect() : null; })
     .filter(Boolean);
-  if (!boxes.length) return;
   const hit = (a, b) => a.left < b.right + 8 && a.right > b.left - 8 && a.top < b.bottom + 8 && a.bottom > b.top - 8;
   const all = [...landmarkEls, ...infraEls.map((it) => it.el), ...islandLabelEls.map((it) => it.el)];
+  /* v12 — UX-03: 모바일 2026 화면에서 '금강 하굿둑 1990' 라벨이 오른쪽 화면 경계에서 글자가 잘렸다.
+     자막·타임라인과 겹치는 라벨뿐 아니라, 화면 좌우·상하 8px 밖으로 걸치는 라벨도 숨긴다. */
+  const vw = window.innerWidth, vh = window.innerHeight, M = 8;
   for (const el of all) {
     if (el.style.display === 'none') { el.classList.remove('is-avoid'); continue; }
     const r = el.getBoundingClientRect();
-    const bad = boxes.some((b) => hit(r, b));
+    const offEdge = r.left < M || r.right > vw - M || r.top < M || r.bottom > vh - M;
+    const bad = offEdge || boxes.some((b) => hit(r, b));
     el.classList.toggle('is-avoid', bad);
   }
 }
@@ -897,30 +924,33 @@ function applyOldLand(snap) {
   }
 }
 
-/* v7 — 수면과 옛 바다·갯벌.
-   밝은(위성) 모드에서는 지금 있는 바다·금강·호수를 칠하지 않는다. 위성사진에 찍힌 물빛이 가장 사실적이기 때문이다.
-   다크(벡터) 모드에서만 수면색으로 채운다. 매립 이전 바다·갯벌은 지금은 땅이 된 자리만 남으므로
-   시대 스냅샷에 따라 표면 텍스처로 덮고, 경계는 같은 색이 번지는 페더로 부드럽게 잇는다. */
+/* v12 — 수면과 옛 바다·갯벌.
+   위성 모드에서도 물을 그대로 두지 않고, 물 종류별 포인트 컬러 반투명 틴트를 얹는다(실사 질감 유지):
+   · 바다(서해·외항): 딥 마린 블루 #0B4F7C 40% + 해안선 림 #7DD3FC
+   · 강(금강 하구): 리버 시안블루 #1D6E9E 36%
+   · 호수·저수지: 아쿠아 틸 #1994A6 45% + 물가 선 #99F6E4
+   옛 바다(rec-sea)도 같은 #0B4F7C 틴트(rec-sea-tint)로 이어져, 1899~2026 전 시대 바다 색이 통일된다.
+   다크(벡터) 모드에서는 같은 색으로 95% 채운다. */
 function applyWater(era, snap) {
   const dark = state.mode !== 'sat';
-  const op = dark ? 0.95 : 0;
   const setP = (id, prop, v) => {
     if (!map.getLayer(id)) return;
     try { map.setPaintProperty(id, prop, v); } catch (e) { /* 무시 */ }
   };
   const st = ['coalesce', ['feature-state', 'a'], 1];
 
-  // 지금 있는 바다·금강·호수 — 위성 모드에서는 위성사진 그대로
-  setP('sea-fill', 'fill-opacity', op);
-  setP('sea-tex', 'fill-opacity', op * WATER.texOpacity);
-  setP('wtr-fill', 'fill-opacity', op);
-  setP('wtr-tex', 'fill-opacity', op * WATER.texOpacity);
-  const glowOp = dark ? 0.3 : 0;
-  const edgeOp = dark ? 0.85 : 0;
+  // 지금 있는 바다·금강·호수 — 위성: 반투명 틴트 / 다크: 수면색 채움
+  setP('sea-fill', 'fill-opacity', dark ? WATER.darkOp : WATER.seaTint);
+  setP('sea-tex', 'fill-opacity', dark ? WATER.darkOp * WATER.texOpacity : 0);
+  setP('wtr-fill', 'fill-opacity', dark ? WATER.darkOp :
+    ['match', ['get', 'kind'], 'river', WATER.riverTint, WATER.lakeTint]);
+  setP('wtr-tex', 'fill-opacity', dark ? WATER.darkOp * WATER.texOpacity : 0);
+  const glowOp = dark ? WATER.glowOpDark : WATER.glowOp;
   setP('sea-glow', 'line-opacity', glowOp);
-  setP('sea-edge', 'line-opacity', edgeOp);
-  setP('wtr-glow', 'line-opacity', glowOp);
-  setP('wtr-edge', 'line-opacity', edgeOp);
+  setP('sea-edge', 'line-opacity', dark ? 0.85 : WATER.rimSeaOp);
+  setP('wtr-glow', 'line-opacity', glowOp * 0.8);
+  setP('wtr-edge', 'line-opacity', dark ? 0.7 :
+    ['match', ['get', 'kind'], 'river', WATER.rimRiverOp, WATER.rimLakeOp]);
 
   // 옛 바다·갯벌 — 지금은 땅이 된 자리 위에 표면 텍스처로 덮는다
   for (const k of REC_KINDS) {
@@ -928,6 +958,8 @@ function applyWater(era, snap) {
     setP(`rec-${k}`, 'fill-opacity',
       ['*', st, ['*', REC_BAND_OP, k === 'lake' && !dark ? 0 : surf]]);
   }
+  // v12 — 옛 바다(rec-sea) 위에도 같은 딥 마린 블루 틴트를 얹어 현재 바다와 색을 잇는다
+  setP('rec-sea-tint', 'fill-opacity', ['*', st, ['*', REC_BAND_OP, WATER.seaTint]]);
   setP('rec-tidal-veil', 'fill-opacity', ['*', st, dark ? 0.72 : 0]);
   setP('rec-feather', 'line-opacity', 0);
   setP('rec-shore', 'line-opacity', ['*', st, dark ? 0.2 : 0.06]);
@@ -1405,7 +1437,7 @@ function buildLegend() {
   }
   const extra = document.createElement('li');
   extra.className = 'legend-sea';
-  extra.innerHTML = '<span class="sw sw--sea"></span><span>바다·금강·호수<em>위성사진 물빛 그대로</em></span>';
+  extra.innerHTML = '<span class="sw sw--sea"></span><span>바다·금강·호수<em>딥 마린 · 리버 · 아쿠아 틴트</em></span>';
   ul.appendChild(extra);
   const extra2 = document.createElement('li');
   extra2.className = 'legend-tidal';
@@ -1415,12 +1447,12 @@ function buildLegend() {
   extra3.innerHTML = '<span class="sw" style="background:#4f6b3f"></span><span>옛 논밭<em>시가지가 되기 전 땅</em></span>';
   ul.appendChild(extra3);
   const extra4 = document.createElement('li');
-  extra4.innerHTML = '<span class="sw" style="background:#4a6850"></span><span>산·숲<em>2026년 위성 산림 색</em></span>';
+  extra4.innerHTML = '<span class="sw" style="background:#3f8a62"></span><span>산·숲<em>2026년 위성 산림 + 에메랄드 틴트</em></span>';
   ul.appendChild(extra4);
   // v11 — 매립 전 옛 섬
   const extra5 = document.createElement('li');
   extra5.className = 'legend-island';
-  extra5.innerHTML = '<span class="sw" style="background:#6f8f6a"></span><span>매립 전 옛 섬<em>오식도·내초도·비응도</em></span>';
+  extra5.innerHTML = '<span class="sw" style="background:#5d7558"></span><span>매립 전 옛 섬<em>오식도·내초도·비응도</em></span>';
   ul.appendChild(extra5);
 }
 
@@ -1512,7 +1544,8 @@ $('#btn-next').addEventListener('click', () => stepYear(1));
 $('#btn-lock').addEventListener('click', () => goOverview());
 
 $('#btn-speed').addEventListener('click', () => {
-  const cycle = [1, 0.5, 2];
+  // v12 — UX-04: 1× → 2× → 0.5× 순환(빨라졌다 느려지는 직관적 순서)
+  const cycle = [1, 2, 0.5];
   state.speed = cycle[(cycle.indexOf(state.speed) + 1) % cycle.length];
   $('#btn-speed').textContent = `${state.speed}×`;
   $('#btn-speed').setAttribute('aria-label', `재생 속도 ${state.speed}배`);
@@ -1559,17 +1592,13 @@ $('#zoneSelect').addEventListener('change', (ev) => {
     center: v.center, zoom: v.zoom, pitch: v.pitch, bearing: v.bearing,
     duration: 1900, easing: easeInOutCubic, essential: true,
   });
-  // 지역을 고른 뒤에도 카메라는 그 자리에 머문다 — 재생 중이면 연도는 계속 흐른다
-  toast(`${v.label} · 이 자리에서 시대만 바뀝니다`, 2600);
-  if (!state.playing) {
-    const gen = ++playGen;
-    state.playing = true;
-    state.free = false;
-    setPlayBtn();
-    playMusic();
-    startShimmer();
-    clearTimeout(state.playTimer);
-    state.playTimer = setTimeout(() => stepPlay(gen), 2100);
+  /* v12 — UX-01: 연도 고정(playing=false) 상태에서 지역만 바꿨는데 자동으로 재생이 시작되어
+     연도가 흘릴 때가 있었다. 고정 상태면 그 연도를 그대로 묻어두고 이동만 한다. */
+  if (state.playing) {
+    toast(`${v.label} · 이 자리에서 시대가 이어집니다`, 2600);
+  } else {
+    state.free = true;
+    toast(`${v.label} · ${state.year}년 고정 유지`, 2400);
   }
 });
 
@@ -1602,6 +1631,9 @@ function openModal(open) {
   if (open) stopPlay();
 }
 $('#btn-info').addEventListener('click', () => openModal(true));
+/* v12 — UI-04: 모바일 축약 출처 배지(ⓘ © OSM · Esri) → 출처·한계 안내 모달 */
+const attrMiniBtn = $('#attrMini');
+if (attrMiniBtn) attrMiniBtn.addEventListener('click', () => openModal(true));
 $('#infoModal').addEventListener('click', (e) => {
   if (e.target.dataset.close) openModal(false);
 });
@@ -1672,6 +1704,10 @@ function setMode(mode, opts = {}) {
   // v8 — 산·숲은 두 보기 모두에서 보이되, 다크(벡터) 보기에서는 눈에 튀지 않게 낮춘다
   for (const id of ['forest-lo', 'forest-hi']) {
     if (map.getLayer(id)) map.setPaintProperty(id, 'fill-opacity', sat ? FOREST.op : FOREST.opDark);
+  }
+  // v12 — 포인트 틴트(딥 에메랄드 #2D8A56 37%)도 다크 보기에서는 낮춘다
+  for (const id of ['forest-tint-lo', 'forest-tint-hi']) {
+    if (map.getLayer(id)) map.setPaintProperty(id, 'fill-opacity', sat ? FOREST.tintOp : FOREST.tintOpDark);
   }
   if (map.getLayer('forest-feather')) {
     map.setPaintProperty('forest-feather', 'line-opacity', sat ? FOREST.edgeOp : FOREST.edgeOpDark);
@@ -1828,6 +1864,15 @@ async function addLayers() {
       id: 'forest-hi', type: 'fill', source: 'v8f', minzoom: 13.2,
       paint: { 'fill-pattern': 'tex-v8-forest', 'fill-opacity': FOREST.op },
     });
+    /* v12 — 딥 에메랄드 그린(#2D8A56) 반투명 틴트 37%. 아래 실사 산림 타일 결이 그대로 비친다. */
+    map.addLayer({
+      id: 'forest-tint-lo', type: 'fill', source: 'v8f', minzoom: 8, maxzoom: 13.2,
+      paint: { 'fill-color': FOREST.tint, 'fill-opacity': FOREST.tintOp },
+    });
+    map.addLayer({
+      id: 'forest-tint-hi', type: 'fill', source: 'v8f', minzoom: 13.2,
+      paint: { 'fill-color': FOREST.tint, 'fill-opacity': FOREST.tintOp },
+    });
     map.addLayer({
       id: 'forest-feather', type: 'line', source: 'v8f',
       layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -1861,7 +1906,11 @@ async function addLayers() {
       promoteId: 'id', tolerance: 0.25,
     });
     const st = ['coalesce', ['feature-state', 'a'], 1];
-    const landPaint = hasField ? { 'fill-pattern': 'tex-v9-field-b-lo' } : { 'fill-color': '#5d6a4d' };
+    /* v12 — V-03: 섬 몸통을 2026 논밭 항공사진(v9_field)에서 저채도 숲·녹지 타일로 교체.
+       섬 안쪽의 현대 농지 격자·건물군·검은 사각 블록이 사라지고 옅은 녹지 결이 이어진다. */
+    const islTex = await loadImg('img/v12_island_forest.png');
+    if (islTex) map.addImage('tex-v12-island', islTex, { pixelRatio: 2.0 });
+    const landPaint = islTex ? { 'fill-pattern': 'tex-v12-island' } : { 'fill-color': '#5d6a4d' };
     map.addLayer({
       id: 'isl-land', type: 'fill', source: 'isl',
       paint: Object.assign({}, landPaint, { 'fill-opacity': ['*', st, 0.9] }),
@@ -1925,6 +1974,13 @@ async function addLayers() {
       },
     });
   }
+  /* v12 — 옛 바다(rec-sea) 위에도 딥 마린 블루 #0B4F7C 40% 틴트를 같은 band 농도로 얹는다.
+     현재 바다(sea-fill)와 같은 색으로 이어져, 1899년부터 2026년까지 바다 색이 통일된다. */
+  map.addLayer({
+    id: 'rec-sea-tint', type: 'fill', source: 'rec',
+    filter: ['==', ['get', 'kind'], 'sea'],
+    paint: { 'fill-color': WATER.sea, 'fill-opacity': ['*', recSt, ['*', REC_BAND_OP, WATER.seaTint]] },
+  });
   /* v9 — 갯벌은 두 번째 축척의 실제 갯벌 타일을 옅게 결쳐 같은 갯골이 격자처럼 반복되는 느김을 흐린다. */
   map.addLayer({
     id: 'rec-tidal-b', type: 'fill', source: 'rec',
@@ -1975,12 +2031,12 @@ async function addLayers() {
     },
   });
 
-  /* v5 — 현재 바다·금강·호수 수면과 해안선 */
+  /* v5 — 현재 바다·금강·호수 수면과 해안선 (v12: 물 종류별 포인트 컬러 틴트 + 얇은 림) */
   map.addSource('sea', { type: 'geojson', data: state.sea || EMPTY_FC, tolerance: 0.4 });
   map.addSource('wtr', { type: 'geojson', data: state.water || EMPTY_FC, tolerance: 0.4 });
   map.addLayer({
     id: 'sea-fill', type: 'fill', source: 'sea',
-    paint: { 'fill-color': WATER.sea, 'fill-opacity': 0.97 },
+    paint: { 'fill-color': WATER.sea, 'fill-opacity': WATER.seaTint },
   });
   map.addLayer({
     id: 'sea-tex', type: 'fill', source: 'sea',
@@ -1989,22 +2045,26 @@ async function addLayers() {
   map.addLayer({
     id: 'sea-glow', type: 'line', source: 'sea',
     paint: {
-      'line-color': WATER.glow,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 14, 5, 17, 9],
-      'line-blur': 4, 'line-opacity': 0.35,
+      'line-color': WATER.glowSea,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 14, 4.2, 17, 8],
+      'line-blur': 3.5, 'line-opacity': WATER.glowOp,
     },
   });
   map.addLayer({
     id: 'sea-edge', type: 'line', source: 'sea',
     paint: {
-      'line-color': WATER.edge,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 1.2, 17, 2.1],
-      'line-opacity': 0.85,
+      'line-color': WATER.rimSea,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.7, 14, 1.1, 17, 1.9],
+      'line-blur': 0.5,
+      'line-opacity': WATER.rimSeaOp,
     },
   });
   map.addLayer({
     id: 'wtr-fill', type: 'fill', source: 'wtr',
-    paint: { 'fill-color': WATER.lake, 'fill-opacity': 0.97 },
+    paint: {
+      'fill-color': ['match', ['get', 'kind'], 'river', WATER.river, WATER.lake],
+      'fill-opacity': ['match', ['get', 'kind'], 'river', WATER.riverTint, WATER.lakeTint],
+    },
   });
   map.addLayer({
     id: 'wtr-tex', type: 'fill', source: 'wtr',
@@ -2013,17 +2073,18 @@ async function addLayers() {
   map.addLayer({
     id: 'wtr-glow', type: 'line', source: 'wtr',
     paint: {
-      'line-color': WATER.glow,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.6, 14, 3.5, 17, 6],
-      'line-blur': 3, 'line-opacity': 0.25,
+      'line-color': WATER.glowLake,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 14, 3.2, 17, 5.5],
+      'line-blur': 3, 'line-opacity': WATER.glowOp * 0.8,
     },
   });
   map.addLayer({
     id: 'wtr-edge', type: 'line', source: 'wtr',
     paint: {
-      'line-color': WATER.edge,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 14, 1, 17, 1.8],
-      'line-opacity': 0.7,
+      'line-color': ['match', ['get', 'kind'], 'river', WATER.rimSea, WATER.rimLake],
+      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 14, 0.9, 17, 1.6],
+      'line-blur': 0.4,
+      'line-opacity': ['match', ['get', 'kind'], 'river', WATER.rimRiverOp, WATER.rimLakeOp],
     },
   });
 
@@ -2220,13 +2281,13 @@ async function addLayers() {
   /* v7 — 물·갯벌이 도로·옛 길 위를 덮도록 레이어 순서를 올린다 (물 위로 옛 길이 지나가 보이지 않게).
      옛 갯벌·바다(rec-*)와 그 경계 페더도 함께 올려, 1930년 화면에 지금 도로가 물을 가로지르던 선을 없앤다. */
   for (const id of ['brg-mask', 'brg-river-fill', 'brg-river-tex', 'brg-river-feather',
-    'wtr-edge', 'wtr-glow', 'wtr-tex', 'wtr-fill',
-    'sea-edge', 'sea-glow', 'sea-tex', 'sea-fill', 'sm-mask',
-    'rec-lake', 'rec-sea', 'rec-flat', 'rec-tidal', 'rec-tidal-b', 'rec-tidal-veil', 'rec-feather', 'rec-shore', 'rec-soft',
+    'wtr-tex', 'wtr-fill', 'wtr-glow', 'wtr-edge',
+    'sea-tex', 'sea-fill', 'sea-glow', 'sea-edge', 'sm-mask',
+    'rec-lake', 'rec-sea', 'rec-sea-tint', 'rec-flat', 'rec-tidal', 'rec-tidal-b', 'rec-tidal-veil', 'rec-feather', 'rec-shore', 'rec-soft',
     /* v11 — 옛 섬(isl-*)과 산·숲(forest-*)을 바다·갯벌 위로 올린다. v10 까지는 forest 가 rec 아래에
        있어 매립 전 화면에서 오식도·내초도·비응도의 산이 바다 덮개에 묻렸다.
        그리는 순서: 바다·갯벌 → 섬 땅 → 섬 산 → 건물. */
-    'isl-land', 'isl-shore', 'forest-lo', 'forest-hi', 'forest-feather']) {
+    'isl-land', 'isl-shore', 'forest-lo', 'forest-hi', 'forest-tint-lo', 'forest-tint-hi', 'forest-feather']) {
     if (map.getLayer(id) && map.getLayer('shadow')) map.moveLayer(id, 'shadow');
   }
 
@@ -2284,10 +2345,13 @@ async function boot() {
   try { forest = await getJSON('data/v11_forest.geojson'); } catch (e) { console.warn('forest', e); }
   try { isl = await getJSON('data/v11_islands.json'); } catch (e) { console.warn('islands', e); }
   try { sea = await getJSON('data/v5_sea.geojson'); } catch (e) { console.warn('sea', e); }
-  try { wtr = await getJSON('data/v5_water.geojson'); } catch (e) { console.warn('water', e); }
-  try { brg = await getJSON('data/v9_bridge_masks.geojson'); } catch (e) { console.warn('bridge masks', e); }
+  /* v12 — 겹치던 금강·금강 하구 river 폴리곤을 합친 v12_water(틴트 이중 적용 방지),
+     금강 교량 마스크 색 재보정본 v12_bridge_masks, 새만금 방조제 재측정본 v12_infra.
+     기존 v5_water·v9_bridge_masks·gunsan_infra 는 v11 보존본이 읽어 그대로 둔다. */
+  try { wtr = await getJSON('data/v12_water.geojson'); } catch (e) { console.warn('water', e); }
+  try { brg = await getJSON('data/v12_bridge_masks.geojson'); } catch (e) { console.warn('bridge masks', e); }
   try { rec = await getJSON('data/v11_reclamation.geojson'); } catch (e) { console.warn('rec', e); }
-  try { infra = await getJSON('data/gunsan_infra.geojson'); } catch (e) { console.warn('infra', e); }
+  try { infra = await getJSON('data/v12_infra.geojson'); } catch (e) { console.warn('infra', e); }
   try { landuse = await getJSON('data/v4_landuse.geojson'); } catch (e) { console.warn('landuse', e); }
   try { oldland = await getJSON('data/v9_oldland.geojson'); } catch (e) { console.warn('oldland', e); }
   try { roads = await getJSON('data/v4_roads.geojson'); } catch (e) { console.warn('roads', e); }
@@ -2432,7 +2496,7 @@ window.__gunsan = {
   forestCount: () => state.forest.length,
   forestVisible: () => {
     const out = {};
-    for (const id of ['forest-lo', 'forest-hi', 'forest-feather']) {
+    for (const id of ['forest-lo', 'forest-hi', 'forest-tint-lo', 'forest-tint-hi', 'forest-feather']) {
       if (!map.getLayer(id)) continue;
       out[id] = {
         visible: map.getLayoutProperty(id, 'visibility') !== 'none',
@@ -2440,6 +2504,20 @@ window.__gunsan = {
       };
     }
     return out;
+  },
+  /* v12 — 포인트 틴트 감수·검수용: 레이어별 색·투명도 실값 */
+  tints: () => {
+    const g = (id) => (map.getLayer(id) ? {
+      color: map.getPaintProperty(id, id.includes('edge') || id.includes('glow') ? 'line-color' : 'fill-color'),
+      opacity: map.getPaintProperty(id, id.includes('edge') || id.includes('glow') ? 'line-opacity' : 'fill-opacity'),
+    } : null);
+    return {
+      sea: g('sea-fill'), seaEdge: g('sea-edge'), seaGlow: g('sea-glow'),
+      river: g('wtr-fill'), wtrEdge: g('wtr-edge'), wtrGlow: g('wtr-glow'),
+      recSea: g('rec-sea-tint'),
+      forestTintLo: g('forest-tint-lo'), forestTintHi: g('forest-tint-hi'),
+      islLandPattern: map.getLayer('isl-land') ? map.getPaintProperty('isl-land', 'fill-pattern') : null,
+    };
   },
   /* v11 — 옛 섬 감수·검수용 */
   islandCount: () => state.islands.length,
