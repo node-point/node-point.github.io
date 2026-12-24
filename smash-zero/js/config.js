@@ -1,5 +1,5 @@
 // ============================================================
-// 파괴 본능 3D (SMASH ZERO v2.2) — configuration (quality, weapons, objects)
+// 부수기 본능 3D (SMASH ZERO v2.2) — configuration (quality, weapons, objects)
 // 5 stages (3 indoor + 2 outdoor) · light destruction · 2nd micro fracture
 // ============================================================
 

@@ -3,9 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#07090c">
-<meta name="description" content="파괴 본능 3D — 5개 스테이지(실내 3·야외 2)의 불을 끄고 모든 걸 부수는 1인칭 3D 파괴 게임">
-<title>파괴 본능 3D — 1인칭 3D 파괴 게임 · 5스테이지</title>
+<meta name="theme-color" content="#0b0e14">
+<meta name="description" content="부수기 본능 3D — 5개 스테이지(실내 3·야외 2)의 불을 끄고 모든 걸 부수는 1인칭 3D 파괴 게임">
+<title>부수기 본능 3D — 1인칭 3D 파괴 게임 · 5스테이지</title>
+
+<!-- PWA: 홈 화면 설치 · 아이콘 · iOS 전체화면 -->
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="부수기 본능">
+
+<!-- Open Graph: 카톡·문자 링크 공유 썸네일 -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="부수기 본능 3D">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="부수기 본능 3D — 1인칭 3D 파괴 게임">
+<meta property="og:description" content="5개 스테이지(실내 3·야외 2)의 불을 끄고 모든 걸 부수는 1인칭 3D 파괴 게임 — 폰 홈 화면에 설치해 앱처럼 즐기는 3D 액션">
+<meta property="og:url" content="https://node-point.github.io/smash-zero/">
+<meta property="og:image" content="https://node-point.github.io/smash-zero/icons/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="부수기 본능 3D — 1인칭 3D 파괴 게임">
+<meta name="twitter:card" content="summary_large_image">
+
 <link rel="stylesheet" href="./styles.css">
 <script type="importmap">
 {
@@ -75,7 +97,7 @@
   <div id="menu" class="overlay">
     <div class="menu-inner">
       <div class="tag">1인칭 3D 파괴 게임 · v2.2</div>
-      <h1 class="title">파괴 <span>본능</span> 3D</h1>
+      <h1 class="title">부수기 <span>본능</span> 3D</h1>
       <p class="subtitle">5개 스테이지의 불을 끄고, 모든 걸 부숴라 — 실내 3 · 야외 2</p>
       <div id="menu-weapons" aria-label="무기 5종"></div>
 
@@ -95,6 +117,15 @@
           <button class="mode-btn" id="btn-start-time" data-mode="time">
             <span class="mb-ico">⏱</span><span class="mb-txt"><b>60초 타임어택</b><small>점수 · 콤보 · 파괴율 경쟁</small></span>
           </button>
+
+          <!-- PWA: 타이틀 화면 전용 '홈 화면에 설치' (게임 플레이 HUD에는 표시하지 않음) -->
+          <div id="install-row">
+            <button id="btn-install" class="install-btn hidden" type="button" aria-label="홈 화면에 설치">
+              <span class="ib-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M4 17.5v1.5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1.5"/></svg></span>
+              <span class="ib-txt"><b>홈 화면에 설치</b><small>앱처럼 전체화면으로 즐기기</small></span>
+            </button>
+            <div id="install-toast" class="hidden" role="status" aria-live="polite"></div>
+          </div>
         </div>
       </div>
 
@@ -139,6 +170,116 @@
   </div>
 </div>
 
+<script>
+(function () {
+  // ============ PWA: 서비스 워커 등록 (안전 try/catch) ============
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      try {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function (err) {
+          console.warn('[PWA] 서비스 워커 등록 실패', err);
+        });
+      } catch (err) {
+        console.warn('[PWA] 서비스 워커 등록 예외', err);
+      }
+    });
+  }
+
+  // ============ PWA: 타이틀 화면 '홈 화면에 설치' 버튼 ============
+  var deferredPrompt = null;
+  var installed = false;
+  var btn = document.getElementById('btn-install');
+  var toast = document.getElementById('install-toast');
+  var toastTimer = 0;
+
+  function isStandalone() {
+    try {
+      if (navigator.standalone === true) return true;
+      if (!window.matchMedia) return false;
+      var modes = ['(display-mode: standalone)', '(display-mode: fullscreen)', '(display-mode: minimal-ui)'];
+      for (var i = 0; i < modes.length; i++) if (window.matchMedia(modes[i]).matches) return true;
+    } catch (err) {}
+    return false;
+  }
+  function isIOS() {
+    var ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/.test(ua) || (ua.indexOf('Mac') > -1 && (navigator.maxTouchPoints || 0) > 1);
+  }
+  function hideToast() {
+    if (!toast) return;
+    clearTimeout(toastTimer);
+    toast.classList.add('hidden');
+    toast.classList.remove('on');
+  }
+  function showToast(line1, line2) {
+    if (!toast) return;
+    toast.textContent = '';
+    var b = document.createElement('b'); b.textContent = line1;
+    var s = document.createElement('span'); s.textContent = line2;
+    toast.appendChild(b); toast.appendChild(s);
+    toast.classList.remove('hidden');
+    void toast.offsetWidth;
+    toast.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 5200);
+  }
+  function syncInstallButton() {
+    if (!btn) return;
+    var hide = installed || isStandalone();
+    btn.classList.toggle('hidden', hide);
+    if (hide) hideToast();
+  }
+
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+  });
+  window.addEventListener('appinstalled', function () {
+    installed = true;
+    deferredPrompt = null;
+    syncInstallButton();
+  });
+
+  if (btn) {
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (deferredPrompt) {
+        var p = deferredPrompt;
+        deferredPrompt = null;
+        try {
+          p.prompt();
+          if (p.userChoice && typeof p.userChoice.then === 'function') {
+            p.userChoice.then(function (choice) {
+              if (choice && choice.outcome === 'accepted') {
+                installed = true;
+                syncInstallButton();
+              }
+            }).catch(function () {});
+          }
+        } catch (err) {
+          showToast('설치 창을 열지 못했어요', '브라우저 메뉴(⋮) → "앱 설치"를 이용해 주세요');
+        }
+        return;
+      }
+      if (isIOS()) {
+        showToast('공유 버튼(⬆)을 누르고', '"홈 화면에 추가"를 선택하세요');
+      } else {
+        showToast('브라우저 메뉴(⋮)에서', '"앱 설치" 또는 "홈 화면에 추가"를 선택하세요');
+      }
+    });
+  }
+
+  try {
+    if (window.matchMedia) {
+      var mq = window.matchMedia('(display-mode: standalone)');
+      if (mq.addEventListener) mq.addEventListener('change', syncInstallButton);
+      else if (mq.addListener) mq.addListener(syncInstallButton);
+    }
+  } catch (err) {}
+  syncInstallButton();
+})();
+</script>
 <script type="module" src="./js/main.js"></script>
 </body>
 </html>

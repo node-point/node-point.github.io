@@ -212,7 +212,7 @@ export class UI {
     this.el.stageChipName.textContent = meta.name;
     this.el.stageChipBadge.textContent = meta.indoor ? '실내' : '야외';
     this.el.stageChipBadge.classList.toggle('outdoor', !meta.indoor);
-    document.title = `파괴 본능 3D — ${meta.name} · 1인칭 3D 파괴 게임`;
+    document.title = `부수기 본능 3D — ${meta.name} · 1인칭 3D 파괴 게임`;
     this.el.pauseStageList.querySelectorAll('.switch-btn').forEach((b) => b.classList.toggle('current', b.dataset.stage === meta.id));
   }
 
