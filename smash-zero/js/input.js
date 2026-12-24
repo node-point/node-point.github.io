@@ -35,6 +35,7 @@ export class InputController {
     this.lastLook = { x: 0, y: 0 };
     this.recoilPitch = 0;
     this.recoilYaw = 0;
+    this.recoilRoll = 0; // v2.2: 무기별 방향성 카메라 롤 리코일
     this.pointerLocked = false;
     this.lockFallback = false;
     this.allowLock = !(new URLSearchParams(location.search).has('nolock'));
@@ -151,8 +152,12 @@ export class InputController {
       const joyZone = e.clientX < window.innerWidth * 0.45 && e.clientY > window.innerHeight * 0.36;
       const leftZone = joyZone;
       if (leftZone && !this.joy.active) {
-        this.joy = { active: true, id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
-        this.ctx.ui.showJoystick(e.clientX, e.clientY);
+        // v2.2: 조이스틱 표시가 무기 독·상단 HUD와 14px 이상 떨어지도록 원점을 안전 영역 안으로 보정
+        const jp = (this.ctx.ui && this.ctx.ui.clampJoystick)
+          ? this.ctx.ui.clampJoystick(e.clientX, e.clientY)
+          : { x: e.clientX, y: e.clientY };
+        this.joy = { active: true, id: e.pointerId, ox: jp.x, oy: jp.y, x: 0, y: 0 };
+        this.ctx.ui.showJoystick(jp.x, jp.y);
       } else if (!this.dragLook.active) {
         this.dragLook = { active: true, id: e.pointerId, lx: e.clientX, ly: e.clientY };
       }
@@ -206,9 +211,10 @@ export class InputController {
   jump() {
     if (this.enabled) this.jumpQueued = true;
   }
-  addKick(pitch, yaw = 0) {
+  addKick(pitch, yaw = 0, roll = 0) {
     this.recoilPitch += pitch;
     this.recoilYaw += yaw;
+    this.recoilRoll += roll;
   }
   addLookDelta(dx, dy) { // for tests / programmatic aim (radians)
     this.yaw += dx; this.pitch = clamp(this.pitch + dy, -1.48, 1.48);
@@ -226,7 +232,7 @@ export class InputController {
     this.pos.set(s.x, 0, s.z);
     this.vel.set(0, 0, 0); this.vy = 0; this.onGround = true;
     this.yaw = s.yaw; this.pitch = s.pitch;
-    this.recoilPitch = 0; this.recoilYaw = 0; this.moveAmount = 0;
+    this.recoilPitch = 0; this.recoilYaw = 0; this.recoilRoll = 0; this.moveAmount = 0;
     this.jumpQueued = false;
   }
   setEnabled(v) {
@@ -305,14 +311,15 @@ export class InputController {
       if (this.pos.y <= 0) { this.pos.y = 0; this.vy = 0; this.onGround = true; }
     }
 
-    // recoil spring recovery
+    // recoil spring recovery (v2.2: 롤 추가 — 무기별 뒤틀림이 빠르게 복귀)
     this.recoilPitch += (0 - this.recoilPitch) * Math.min(1, dt * 10);
-    this.recoilYaw += (0 - this.recoilYaw) * Math.min(1, dt * 10);
+    this.recoilYaw += (0 - this.recoilYaw) * Math.min(1, dt * 12);
+    this.recoilRoll += (0 - this.recoilRoll) * Math.min(1, dt * 9);
 
     // apply to camera
     this.camera.position.set(this.pos.x, PLAYER.eye + this.pos.y, this.pos.z);
     this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.set(this.pitch + this.recoilPitch, this.yaw + this.recoilYaw, 0);
+    this.camera.rotation.set(this.pitch + this.recoilPitch, this.yaw + this.recoilYaw, this.recoilRoll);
 
     // expose look delta for viewmodel sway
     this.lastLook.x = this.lookAcc.x; this.lastLook.y = this.lookAcc.y;

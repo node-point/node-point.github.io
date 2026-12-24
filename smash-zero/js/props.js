@@ -118,12 +118,13 @@ export class PropSystem {
     if (f < 0.66 && !prop.stage1) {
       prop.stage1 = true;
       ctx.audio.play('crack', point, { gain: 0.5, rate: 1.05 });
-      ctx.fx.addHole(point, dir ? dir.clone().negate() : null, prop.mat, 2.0);
+      // v2.2: 균열 자국은 둔기 압흔·균열(dent) — 소품에 부착(파괴 시 제거)
+      if (ctx.fx.addDent) ctx.fx.addDent(point, dir ? dir.clone().negate() : null, prop.mat, 1.7, { kind: 'prop', ref: prop });
     }
     if (f < 0.33 && !prop.stage2) {
       prop.stage2 = true;
       ctx.audio.play('crack', point, { gain: 0.62, rate: 0.86 });
-      ctx.fx.addHole(point, dir ? dir.clone().negate() : null, prop.mat, 2.8);
+      if (ctx.fx.addDent) ctx.fx.addDent(point, dir ? dir.clone().negate() : null, prop.mat, 2.3, { kind: 'prop', ref: prop });
     }
     if (prop.visual && prop.baseScale) {
       const k = 1 - (prop.stage1 ? 0.018 : 0) - (prop.stage2 ? 0.035 : 0);
@@ -135,6 +136,8 @@ export class PropSystem {
   _break(prop, point, dir, strength) {
     const ctx = this.ctx;
     prop.destroyed = true;
+    // v2.2: 소품이 부서지는 순간 붙어 있던 데칼 전부 즉시 제거 허용
+    if (ctx.fx && ctx.fx.removeDecalsFor) ctx.fx.removeDecalsFor(prop);
     for (const h of prop.handles) { ctx.colliderMap.delete(h); this.handles = this.handles.filter((x) => x !== h); }
     // body 의 다른 콜라이더는 유지하고 이 소품 콜라이더만 제거
     for (const col of (prop.colliderObjs || [])) {

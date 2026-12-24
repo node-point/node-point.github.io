@@ -102,10 +102,72 @@ function makeScorchTexture() {
   return t;
 }
 
+// v2.2: 둔기(오함마) 타격 자국 텍스처 — 동그란 총알 구멍이 아니라 '눌린 압흔 + 방사형 균열'
+//   흰색(알파 마스크)으로 그려 인스턴스 색(재질별 틴트)으로 곱해 사용한다.
+function makeDentTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.translate(64, 64);
+  // 1) 중심 압흔(둔기 자국) — 부드러운 번짐, 찌그러진 타원 (구멍 아님)
+  const scuff = g.createRadialGradient(0, 0, 2, 0, 0, 34);
+  scuff.addColorStop(0, 'rgba(255,255,255,0.82)');
+  scuff.addColorStop(0.42, 'rgba(255,255,255,0.44)');
+  scuff.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = scuff;
+  g.beginPath();
+  for (let i = 0; i <= 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const r = 24 + Math.sin(a * 3 + 1.2) * 5 + Math.sin(a * 5) * 2.5;
+    const x = Math.cos(a) * r * 1.08, y = Math.sin(a) * r * 0.92;
+    if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  g.closePath(); g.fill();
+  // 2) 방사형 균열 — 중심에서 바깥으로 갈라지는 날카로운 선
+  const cracks = 11;
+  g.lineCap = 'round';
+  for (let k = 0; k < cracks; k++) {
+    let ang = (k / cracks) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+    let r = 4;
+    const maxR = 34 + Math.random() * 26;
+    g.strokeStyle = `rgba(255,255,255,${0.7 + Math.random() * 0.3})`;
+    g.lineWidth = 2.1 + Math.random() * 1.8;
+    g.beginPath(); g.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+    while (r < maxR) {
+      r += 6 + Math.random() * 7;
+      ang += (Math.random() - 0.5) * 0.55;
+      const x = Math.cos(ang) * r, y = Math.sin(ang) * r;
+      g.lineTo(x, y);
+      if (Math.random() < 0.28) {
+        const ba = ang + (Math.random() < 0.5 ? 0.7 : -0.7);
+        g.lineTo(x + Math.cos(ba) * (5 + Math.random() * 8), y + Math.sin(ba) * (5 + Math.random() * 8));
+        g.moveTo(x, y);
+      }
+    }
+    g.stroke();
+  }
+  // 3) 미세 파편 점들
+  for (let k = 0; k < 14; k++) {
+    const a = Math.random() * Math.PI * 2, d = 8 + Math.random() * 34;
+    g.fillStyle = `rgba(255,255,255,${0.25 + Math.random() * 0.4})`;
+    g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 0.8 + Math.random() * 1.4, 0, Math.PI * 2); g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 // v2.1: 박일 파인 테두리 색 — 콘크리트/목재는 어둡게 잡아 '검은 총알 구멍'으로 읽히게, 금속·유리는 밝은 부시릭
 const HOLE_TINT = { concrete: 0x8f887e, brick: 0x9a745f, cement: 0x8a847a, stone: 0x948c80, metal: 0xffe0a8, wood: 0xa07444, canvas: 0x9a7648, fabric: 0x8a8a8a, plastic: 0x8f8f8f, glass: 0xd0f0ff, ceramic: 0xbdb6aa };
+// v2.2: 둔기(오함마) 압흔/균열 자국 틴트 — 재질별로 밝은 파손 자국
+const DENT_TINT = { concrete: 0xd8d2c6, brick: 0xd6b39c, cement: 0xd2ccc0, stone: 0xdad2c4, metal: 0xc9d0d8, wood: 0xc79a68, canvas: 0xc2a077, fabric: 0xb8b8b8, plastic: 0xc4c4c4, glass: 0xd8f0ff, ceramic: 0xd8d0c2 };
 const _Z_AXIS = new THREE.Vector3(0, 0, 1);
 const _tmpN = new THREE.Vector3();
+// v2.2: 데칼 부착 계산용 임시 행렬/벡터
+const _vDecalP = new THREE.Vector3(), _vDecalS = new THREE.Vector3();
+const _qDecal = new THREE.Quaternion(), _qDecalSpin = new THREE.Quaternion();
+const _mDecalLocal = new THREE.Matrix4(), _mDecalOwner = new THREE.Matrix4(), _mDecalWorld = new THREE.Matrix4();
+const _zeroDecal = new THREE.Matrix4().makeScale(0, 0, 0);
+const DECAL_KINDS = ['bullet', 'dent', 'scorch'];
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 function randDir(out) {
@@ -148,36 +210,20 @@ export class FX {
     }
     this.tracerIdx = 0;
 
-    // v2.1: 총알 구멍 데칼 풀 (InstancedMesh 1 draw call, 링 버퍼)
-    this.holeCap = 128;
-    this.holeTex = makeHoleTexture();
-    this.holeMat = new THREE.MeshBasicMaterial({
-      map: this.holeTex, transparent: true, depthWrite: false, toneMapped: false,
-      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-    });
-    this.holeMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), this.holeMat, this.holeCap);
-    this.holeMesh.frustumCulled = false; this.holeMesh.renderOrder = 17;
-    this._holeIdx = 0; this._holeCount = 0;
+    // v2.2: 부착형 데칼 풀 (InstancedMesh 3종 = bullet / dent / scorch)
+    //   각 데칼은 소유자(오브젝트·소품·조명·파편)에게 부착돼 이동을 따라가고, 소유자가 파괴·제거되면 즉시 사라진다.
     this._dummy = new THREE.Object3D(); this._tint = new THREE.Color();
     this._dummy.scale.setScalar(0); this._dummy.updateMatrix();
-    for (let i = 0; i < this.holeCap; i++) { this.holeMesh.setMatrixAt(i, this._dummy.matrix); this.holeMesh.setColorAt(i, this._tint.setHex(0xffffff)); }
-    this.holeMesh.instanceMatrix.needsUpdate = true; if (this.holeMesh.instanceColor) this.holeMesh.instanceColor.needsUpdate = true;
-    this.scene.add(this.holeMesh);
-
-    // 폭발 그을음(스코치) 데칼 풀
-    this.scorchCap = 32;
+    this.holeCap = 128; this.dentCap = 64; this.scorchCap = 32;
+    this.holeTex = makeHoleTexture();
+    this.dentTex = makeDentTexture();
     this.scorchTex = makeScorchTexture();
-    this.scorchMat = new THREE.MeshBasicMaterial({
-      map: this.scorchTex, transparent: true, depthWrite: false, toneMapped: false,
-      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-    });
-    this.scorchMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), this.scorchMat, this.scorchCap);
-    this.scorchMesh.frustumCulled = false; this.scorchMesh.renderOrder = 16;
-    this._scorchIdx = 0;
-    for (let i = 0; i < this.scorchCap; i++) { this.scorchMesh.setMatrixAt(i, this._dummy.matrix); this.scorchMesh.setColorAt(i, this._tint.setHex(0xffffff)); }
-    this.scorchMesh.instanceMatrix.needsUpdate = true; if (this.scorchMesh.instanceColor) this.scorchMesh.instanceColor.needsUpdate = true;
-    this.scene.add(this.scorchMesh);
-    this.decalCount = 0; this.scorchCount = 0;
+    this.decalPools = {
+      bullet: this._makeDecalPool('bullet', this.holeCap, this.holeTex),
+      dent: this._makeDecalPool('dent', this.dentCap, this.dentTex),
+      scorch: this._makeDecalPool('scorch', this.scorchCap, this.scorchTex),
+    };
+    this._decalDirty = true;
 
     // v2.1(E-1): 충격파 링 풀 — 폭발마다 지오메트리 생성/해제하던 것을 고정 풀로 교체
     this.ringPool = [];
@@ -269,15 +315,15 @@ export class FX {
   explosion(pos, radius) {
     const R = radius / 4.5;
     const v = this._tmp;
-    // fireball core — 불꽃이 또렷하게 보이도록 크기·수명을 다듬음
-    this._burst(14, true, () => {
+    // fireball core — 불꽃이 또렷하게 보이도록 크기·수명을 다듬음 (v2.2: 16개·불꽃 규모 소폭 상향)
+    this._burst(16, true, () => {
       randDir(v); v.y = Math.abs(v.y) * 0.8 + 0.15;
       const sp = rand(1.5, 6.5) * R;
       return {
         x: pos.x + v.x * 0.25, y: Math.max(0.25, pos.y + 0.25 + v.y * 0.2), z: pos.z + v.z * 0.25,
         vx: v.x * sp, vy: v.y * sp * 0.85 + 1.2, vz: v.z * sp,
         life: rand(0.28, 0.58), max: 0.58, t: 0,
-        s0: rand(0.28, 0.52) * R, s1: rand(0.7, 1.05) * R,
+        s0: rand(0.3, 0.56) * R, s1: rand(0.78, 1.15) * R,
         c0: [1.9, 0.78, 0.2], c1: [0.5, 0.08, 0.012], a0: 0.95, a1: 0,
         drag: 3.2, grav: 0.9,
       };
@@ -295,27 +341,27 @@ export class FX {
       };
     });
     // rolling smoke — 개수·크기·알파를 크게 줄이고 어두운 그을음 톤으로 (뿌연 베이지 원 제거)
-    this._burst(8, false, () => {
+    this._burst(10, false, () => {
       randDir(v); v.y = Math.abs(v.y) * 0.75 + 0.12;
       const sp = rand(0.7, 2.6) * R;
       return {
         x: pos.x + v.x * 0.4, y: Math.max(0.3, pos.y + 0.3 + v.y * 0.5), z: pos.z + v.z * 0.4,
         vx: v.x * sp, vy: v.y * sp * 0.6 + 0.7, vz: v.z * sp,
         life: rand(0.75, 1.55), max: 1.55, t: 0,
-        s0: rand(0.35, 0.55) * R, s1: rand(0.95, 1.45) * R,
-        c0: [0.028, 0.026, 0.025], c1: [0.09, 0.085, 0.082], a0: 0.32, a1: 0,
+        s0: rand(0.4, 0.62) * R, s1: rand(1.05, 1.6) * R,
+        c0: [0.028, 0.026, 0.025], c1: [0.09, 0.085, 0.082], a0: 0.4, a1: 0,
         drag: 1.8, grav: 0.75,
       };
     });
     // sparks / embers
-    this._burst(40, true, () => {
+    this._burst(50, true, () => {
       randDir(v); v.y = Math.abs(v.y) * 0.9 + 0.08;
       const sp = rand(5, 19) * Math.sqrt(R);
       return {
         x: pos.x + v.x * 0.2, y: Math.max(0.15, pos.y + 0.25), z: pos.z + v.z * 0.2,
         vx: v.x * sp, vy: v.y * sp + 1.5, vz: v.z * sp,
         life: rand(0.4, 1.15), max: 1.15, t: 0,
-        s0: rand(0.05, 0.11) * Math.sqrt(R), s1: 0.015,
+        s0: rand(0.065, 0.135) * Math.sqrt(R), s1: 0.018,
         c0: [3.4, 1.7, 0.5], c1: [1.1, 0.22, 0.03], a0: 1, a1: 0,
         drag: 0.55, grav: -12.5,
       };
@@ -386,42 +432,167 @@ export class FX {
     }
   }
 
-  /** v2.1: 총알 구멍 데칼 추가 (표면 법선 기준 평면, 링 버퍼) */
-  addHole(point, normal, mat = 'concrete', scaleMul = 1) {
-    if (!point) return;
+  _makeDecalPool(kind, cap, tex) {
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, depthWrite: false, toneMapped: false,
+      polygonOffset: true, polygonOffsetFactor: kind === 'scorch' ? -3 : -4, polygonOffsetUnits: kind === 'scorch' ? -3 : -4,
+    });
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, cap);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = kind === 'scorch' ? 16 : 17;
+    for (let i = 0; i < cap; i++) {
+      mesh.setMatrixAt(i, _zeroDecal);
+      mesh.setColorAt(i, this._tint.setHex(0xffffff));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.scene.add(mesh);
+    return { kind, cap, mesh, mat, slots: new Array(cap).fill(null), next: 0, count: 0 };
+  }
+
+  // ---- v2.2: 부착형 데칼 내부 유틸 ----
+  _ownerAlive(okind, ref) {
+    if (!ref || okind === 'world') return true;
+    if (okind === 'object') return !ref.destroyed && !!ref.root;
+    if (okind === 'prop') return !ref.destroyed;
+    if (okind === 'light') return !ref.destroyed;
+    if (okind === 'debris') return !ref.destroyed && !ref.dead && !!ref.body;
+    return true;
+  }
+
+  // 소유자의 현재 월드 행렬을 out에 쓴다. 이동하는 소유자(object·debris)만 true, 정적 소유자는 false.
+  _ownerMatrix(okind, ref, out) {
+    if (okind === 'object' && ref.root) { ref.root.updateWorldMatrix(true, false); out.copy(ref.root.matrixWorld); return true; }
+    if (okind === 'debris' && ref.mesh) { ref.mesh.updateWorldMatrix(true, false); out.copy(ref.mesh.matrixWorld); return true; }
+    return false;
+  }
+
+  _clearDecalSlot(pool, i) {
+    if (!pool.slots[i]) return;
+    pool.slots[i] = null;
+    pool.count = Math.max(0, pool.count - 1);
+    pool.mesh.setMatrixAt(i, _zeroDecal);
+    this._decalDirty = true;
+  }
+
+  // kind: bullet | dent | scorch / owner: { kind:'object'|'prop'|'light'|'debris', ref } 또는 null(정적 월드)
+  _addDecal(kind, point, normal, size, tintHex, owner, offset = 0.014) {
+    const pool = this.decalPools[kind];
+    if (!pool || !point) return false;
+    const okind = owner && owner.kind ? owner.kind : 'world';
+    const ref = owner ? owner.ref : null;
+    if (!this._ownerAlive(okind, ref)) return false;
     const n = normal ? _tmpN.copy(normal).normalize() : _tmpN.set(0, 1, 0);
     if (n.lengthSq() < 1e-6) n.set(0, 1, 0);
+    _vDecalP.copy(point).addScaledVector(n, offset);
+    _qDecal.setFromUnitVectors(_Z_AXIS, n);
+    _qDecalSpin.setFromAxisAngle(_Z_AXIS, Math.random() * Math.PI * 2);
+    _qDecal.multiply(_qDecalSpin);
+    _vDecalS.set(size, size, 1);
+    _mDecalWorld.compose(_vDecalP, _qDecal, _vDecalS);
+    let local = null, world = null;
+    if (okind !== 'world' && this._ownerMatrix(okind, ref, _mDecalOwner)) {
+      _mDecalOwner.invert();
+      local = _mDecalWorld.clone().premultiply(_mDecalOwner); // 소유자 로컬 공간
+    } else {
+      world = _mDecalWorld.clone(); // 정적(월드·소품·조명) — 월드 행렬 고정
+    }
+    // 링 버퍼 슬롯 채우기
+    const idx = pool.next; pool.next = (pool.next + 1) % pool.cap;
+    const prev = pool.slots[idx];
+    if (!prev) pool.count++;
+    pool.slots[idx] = { okind, ref, local, world };
+    pool.mesh.setMatrixAt(idx, _mDecalWorld);
+    pool.mesh.setColorAt(idx, this._tint.setHex(tintHex));
+    pool.mesh.instanceMatrix.needsUpdate = true;
+    if (pool.mesh.instanceColor) pool.mesh.instanceColor.needsUpdate = true;
+    return true;
+  }
+
+  /** 주어진 소유자에게 붙은 데칼을 즉시 모두 제거 (소유자 파괴·제거 시 호출) */
+  removeDecalsFor(ref) {
+    if (!ref) return 0;
+    let n = 0;
+    for (const kind of DECAL_KINDS) {
+      const pool = this.decalPools[kind];
+      for (let i = 0; i < pool.cap; i++) {
+        const e = pool.slots[i];
+        if (e && e.ref === ref) { this._clearDecalSlot(pool, i); n++; }
+      }
+    }
+    return n;
+  }
+
+  _updateDecals() {
+    let anyMoving = false;
+    for (const kind of DECAL_KINDS) {
+      const pool = this.decalPools[kind];
+      let changed = this._decalDirty;
+      for (let i = 0; i < pool.cap; i++) {
+        const e = pool.slots[i];
+        if (!e) continue;
+        if (!this._ownerAlive(e.okind, e.ref)) { // 소유자가 사라지면 즉시 제거
+          pool.slots[i] = null;
+          pool.count = Math.max(0, pool.count - 1);
+          pool.mesh.setMatrixAt(i, _zeroDecal);
+          changed = true;
+          continue;
+        }
+        if (e.local && this._ownerMatrix(e.okind, e.ref, _mDecalOwner)) {
+          _mDecalWorld.multiplyMatrices(_mDecalOwner, e.local);
+          pool.mesh.setMatrixAt(i, _mDecalWorld);
+          changed = true; anyMoving = true;
+        }
+      }
+      if (changed) pool.mesh.instanceMatrix.needsUpdate = true;
+    }
+    this._decalDirty = false;
+    return anyMoving;
+  }
+
+  get decalCount() { return this.decalPools ? this.decalPools.bullet.count : 0; }
+  get dentCount() { return this.decalPools ? this.decalPools.dent.count : 0; }
+  get scorchCount() { return this.decalPools ? this.decalPools.scorch.count : 0; }
+
+  decalStats() {
+    const out = { bullet: 0, dent: 0, scorch: 0, attached: 0, world: 0, total: 0 };
+    if (!this.decalPools) return out;
+    for (const kind of DECAL_KINDS) {
+      const pool = this.decalPools[kind];
+      out[kind] = pool.count; out.total += pool.count;
+      for (const e of pool.slots) if (e) { if (e.okind === 'world') out.world++; else out.attached++; }
+    }
+    return out;
+  }
+
+  decalList() {
+    const list = [];
+    if (!this.decalPools) return list;
+    for (const kind of DECAL_KINDS) {
+      const pool = this.decalPools[kind];
+      for (let i = 0; i < pool.cap; i++) {
+        const e = pool.slots[i];
+        if (e) list.push({ kind, ownerKind: e.okind, alive: this._ownerAlive(e.okind, e.ref), ref: e.ref ? (e.ref.label || e.ref.type || e.ref.kind || 'ref') : null, x: e.local ? e.local.elements[12] : (e.world ? e.world.elements[12] : 0) });
+      }
+    }
+    return list;
+  }
+
+  /** v2.2: 총알 구멍 데칼 — 샷건·SMG 전용 (작은 검은 펑크 + 파인 테두리) */
+  addHole(point, normal, mat = 'concrete', scaleMul = 1, owner = null) {
     const base = mat === 'glass' ? 0.24 : mat === 'metal' ? 0.13 : mat === 'wood' || mat === 'canvas' ? 0.16 : 0.17;
-    const size = base * scaleMul;
-    const d = this._dummy;
-    d.position.copy(point).addScaledVector(n, 0.014);
-    d.quaternion.setFromUnitVectors(_Z_AXIS, n);
-    d.rotateZ(Math.random() * Math.PI * 2);
-    d.scale.set(size, size, 1);
-    d.updateMatrix();
-    const idx = this._holeIdx; this._holeIdx = (this._holeIdx + 1) % this.holeCap; this._holeCount++;
-    this.holeMesh.setMatrixAt(idx, d.matrix);
-    this.holeMesh.setColorAt(idx, this._tint.setHex(HOLE_TINT[mat] ?? 0xd9d5cd));
-    this.holeMesh.instanceMatrix.needsUpdate = true;
-    if (this.holeMesh.instanceColor) this.holeMesh.instanceColor.needsUpdate = true;
-    this.decalCount = Math.min(this.holeCap, this._holeCount);
+    return this._addDecal('bullet', point, normal, base * scaleMul, HOLE_TINT[mat] ?? 0xd9d5cd, owner, 0.014);
+  }
+
+  /** v2.2: 둔기(오함마) 타격 자국 — 총알 구멍 없이 압흔 + 방사형 균열 */
+  addDent(point, normal, mat = 'concrete', scaleMul = 1, owner = null) {
+    const base = mat === 'glass' ? 0.36 : mat === 'metal' ? 0.32 : mat === 'wood' || mat === 'canvas' ? 0.36 : 0.34;
+    return this._addDecal('dent', point, normal, base * scaleMul, DENT_TINT[mat] ?? 0xd6d0c4, owner, 0.012);
   }
 
   /** v2.1: 폭발 그을음(스코치 마크) 데칼 추가 */
-  addScorch(point, normal, size = 1.6) {
-    if (!point) return;
-    const n = normal ? _tmpN.copy(normal).normalize() : _tmpN.set(0, 1, 0);
-    const d = this._dummy;
-    d.position.copy(point).addScaledVector(n, 0.02);
-    d.quaternion.setFromUnitVectors(_Z_AXIS, n);
-    d.rotateZ(Math.random() * Math.PI * 2);
-    d.scale.set(size, size, 1);
-    d.updateMatrix();
-    const idx = this._scorchIdx; this._scorchIdx = (this._scorchIdx + 1) % this.scorchCap; this.scorchCount++;
-    this.scorchMesh.setMatrixAt(idx, d.matrix);
-    this.scorchMesh.setColorAt(idx, this._tint.setHex(0xffffff));
-    this.scorchMesh.instanceMatrix.needsUpdate = true;
-    if (this.scorchMesh.instanceColor) this.scorchMesh.instanceColor.needsUpdate = true;
+  addScorch(point, normal, size = 1.6, owner = null) {
+    return this._addDecal('scorch', point, normal, size, 0xffffff, owner, 0.02);
   }
 
   muzzleSmoke(pos, dir) {
@@ -434,6 +605,25 @@ export class FX {
         life: rand(0.35, 0.7), max: 0.7, t: 0,
         s0: 0.07, s1: 0.3, c0: [0.3, 0.29, 0.27], c1: [0.22, 0.22, 0.22], a0: 0.22, a1: 0,
         drag: 3.2, grav: 0.6,
+      };
+    });
+  }
+
+  // v2.2: 머즐 플래시 버스트 — 총구에서 짧고 밝게 튀는 불꽃 파편 (발사 손맛 강화)
+  muzzleBurst(pos, dir, scale = 1) {
+    const v = this._tmp;
+    this._burst(Math.round(8 * scale) + 3, true, () => {
+      v.copy(dir).multiplyScalar(1.6);
+      v.x += rand(-0.55, 0.55); v.y += rand(-0.55, 0.55); v.z += rand(-0.55, 0.55);
+      v.normalize();
+      const sp = rand(3.5, 12) * scale;
+      return {
+        x: pos.x, y: pos.y, z: pos.z,
+        vx: v.x * sp, vy: v.y * sp, vz: v.z * sp,
+        life: rand(0.05, 0.15), max: 0.15, t: 0,
+        s0: 0.085 * scale * rand(0.7, 1.4), s1: 0.01,
+        c0: [3.6, 2.2, 0.8], c1: [1.2, 0.3, 0.05], a0: 1, a1: 0,
+        drag: 3.4, grav: -2,
       };
     });
   }
@@ -483,6 +673,8 @@ export class FX {
     // particles additive
     this._updateParticles(this.pAdd, this.sysAdd, dt);
     this._updateParticles(this.pAlpha, this.sysAlpha, dt);
+    // v2.2: 부착형 데칼 — 대상 이동 추적 + 소유자 소멸 시 즉시 제거
+    this._updateDecals();
 
     // shared flash light decay
     if (this.flashT < this.flashDur) {
@@ -552,11 +744,13 @@ export class FX {
     for (const tr of this.tracers) { tr.life = 0; tr.mesh.visible = false; }
     this.sysAdd.geo.setDrawRange(0, 0);
     this.sysAlpha.geo.setDrawRange(0, 0);
-    // v2.1: 데칼 초기화
-    this._dummy.scale.setScalar(0); this._dummy.updateMatrix();
-    for (let i = 0; i < this.holeCap; i++) this.holeMesh.setMatrixAt(i, this._dummy.matrix);
-    for (let i = 0; i < this.scorchCap; i++) this.scorchMesh.setMatrixAt(i, this._dummy.matrix);
-    this.holeMesh.instanceMatrix.needsUpdate = true; this.scorchMesh.instanceMatrix.needsUpdate = true;
-    this._holeIdx = 0; this._holeCount = 0; this._scorchIdx = 0; this.scorchCount = 0; this.decalCount = 0;
+    // v2.2: 데칼 초기화 — 3풀(bullet/dent/scorch) 전부 제거, 스테이지 리셋·전환 시 100% 소거
+    for (const kind of DECAL_KINDS) {
+      const pool = this.decalPools[kind];
+      pool.slots.fill(null); pool.next = 0; pool.count = 0;
+      for (let i = 0; i < pool.cap; i++) pool.mesh.setMatrixAt(i, _zeroDecal);
+      pool.mesh.instanceMatrix.needsUpdate = true;
+    }
+    this._decalDirty = true;
   }
 }

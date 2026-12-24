@@ -10,6 +10,22 @@ const _q = new THREE.Quaternion();
 const TAU = Math.PI * 2;
 const rnd = (a = 1, b = 0) => b + Math.random() * (a - b);
 
+// v2.2: 기존 합성 버퍼 위에 겹치는 저역 펀치(서브 노이즈) — 폭발·샷건·오함마·RPG의 묵직한 "쿵"
+// [시작 주파수 Hz, 끝 주파수 Hz, 지속 s, 게인]
+const THUMP_LAYER = {
+  explosion: [64, 26, 0.42, 0.55],
+  rpgLaunch: [58, 24, 0.34, 0.5],
+  shotgunFire: [78, 34, 0.2, 0.45],
+  hammerHit: [64, 30, 0.19, 0.42],
+  thud: [52, 26, 0.17, 0.32],
+  drumHit: [60, 32, 0.14, 0.28],
+  woodBreak: [66, 34, 0.16, 0.3],
+  brickBreak: [56, 28, 0.18, 0.34],
+  metalBreak: [58, 30, 0.17, 0.3],
+  glassBreak: [110, 55, 0.1, 0.2],
+  ceramicBreak: [100, 50, 0.1, 0.22],
+};
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -88,6 +104,28 @@ export class AudioEngine {
     }
     out.connect(this.master);
     src.start();
+    // v2.2: 저역 썸프 레이어 (제한된 웹뷰에서도 try/catch로 안전하게 통과)
+    const th = THUMP_LAYER[name];
+    if (th) this._thump(th[0], th[1], th[3] * Math.min(1.25, opts.gain ?? 1), th[2]);
+  }
+
+  // v2.2: 사인파 저역 펀치 — 주파수가 빠르게 떨어지며 짧게 울린다
+  _thump(f0, f1, gain, dur) {
+    if (!this.ctx || !this.master || this.muted) return;
+    try {
+      const c = this.ctx, t = c.currentTime;
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(Math.max(20, f0), t);
+      o.frequency.exponentialRampToValueAtTime(Math.max(16, f1), t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g);
+      g.connect(this.master);
+      o.start(t);
+      o.stop(t + dur + 0.03);
+    } catch (e) { /* Web Audio 제한 환경에서도 무해하게 무시 */ }
   }
 
   // ---- buffer synthesis ----

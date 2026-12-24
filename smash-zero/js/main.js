@@ -1,5 +1,6 @@
 // ============================================================
-// SMASH ZERO v2 — main orchestration: 5 stages, light destruction, loop
+// SMASH ZERO v2.2 — main orchestration: 5 stages, light destruction, loop
+// v2.2: 모바일 터치 레이아웃(0px 겹침) · DPR/조명/릴리프 퀄리티 · 히트스톱/리코일/롤/히트마커/비네트/진동 타격감
 // ============================================================
 import * as THREE from 'three';
 import { PLAYER, WEAPONS, GAME, QUALITY } from './config.js';
@@ -27,11 +28,13 @@ const isCoarse = mqCoarse || (mqNoHover && (navigator.maxTouchPoints || 0) > 0);
 const ctx = {
   canvas,
   state: 'loading',
+  version: '2.2',
   quality: isCoarse ? 'medium' : 'high',
   q: null,
   addShake: () => {},
   addKick: () => {},
   hitstop: () => {},
+  buzz: () => {},
   canFire: () => ctx.state === 'playing',
   onBreak: null,
   obstacles: [],
@@ -100,8 +103,26 @@ const _tmpA = new THREE.Vector3(), _tmpB = new THREE.Vector3(), _tmpC = new THRE
 const _aimOrigin = new THREE.Vector3(), _aimFwd = new THREE.Vector3();
 
 ctx.addShake = (v) => { shakeTrauma = Math.min(1, shakeTrauma + v * 0.95); };
-ctx.addKick = (p, y = 0) => ctx.input.addKick(p, y);
-ctx.hitstop = (sec) => { hitStopT = Math.max(hitStopT, sec); };
+ctx.addKick = (p, y = 0, r = 0) => ctx.input.addKick(p, y, r);
+// v2.2: 히트스톱 기록(검수용) — 실제 정지 프레임 길이는 frame()에서 dt*0.12 감속으로 적용
+ctx.__hitstopLog = [];
+ctx.hitstop = (sec) => {
+  const s = Math.min(0.06, Math.max(0, sec || 0));
+  hitStopT = Math.max(hitStopT, s);
+  ctx.__hitstopLog.push({ sec: s, t: Math.round(performance.now()) });
+  if (ctx.__hitstopLog.length > 60) ctx.__hitstopLog.shift();
+};
+// v2.2: 진동 피드백 (안드로이드 지원 기기만 · iOS와 데스크톱은 무해한 no-op)
+ctx.__buzzLog = [];
+ctx.buzz = (ms) => {
+  if (!ctx.input || !ctx.input.isTouch) return;
+  try {
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+    ctx.__buzzLog.push(ms);
+    if (ctx.__buzzLog.length > 60) ctx.__buzzLog.shift();
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(ms);
+  } catch (e) { /* 제한된 웹뷰에서도 게임 진행에 영향 없음 */ }
+};
 ctx.pause = () => pauseGame();
 ctx.resumeFromPause = () => resumeFromPause();
 ctx.resetRoom = () => resetRoom();
@@ -141,6 +162,8 @@ function addScoreEvent(worldPos, basePoints, src = 'weapon') {
 ctx.onBreak = (o) => {
   const c = ctx.destructibles.centerWorld(o, _tmpA);
   addScoreEvent(c, o.points, o.breakSource || 'weapon');
+  // v2.2: 킬/파쇄 히트마커 (금색+붉은 글로우 큰 X · 70ms 쓰로틀)
+  if (ctx.ui && ctx.ui.killMarker) ctx.ui.killMarker();
   if (ctx.destructibles) {
     const d = ctx.destructibles;
     game.destroyPct = d.totalPoints > 0 ? (d.destroyedPoints / d.totalPoints) * 100 : 0;
@@ -489,6 +512,7 @@ function frame(now) {
 // ---------- boot ----------
 async function boot() {
   try {
+    document.body.dataset.version = '2.2';
     ctx.ui.showHUD(false);
     ctx.ui.showMenu(true);
     ctx.ui.setLoadProgress(0.02, '환경 준비');
@@ -548,7 +572,7 @@ async function boot() {
 
 // ---------- test / debug API ----------
 window.__SMASH = {
-  ctx, game,
+  ctx, game, version: '2.2',
   get state() { return gameState; },
   ready: () => !!ctx.ready,
   stages: () => STAGE_LIST.map((s) => ({ id: s.id, num: s.num, name: s.name, short: s.short, icon: s.icon, indoor: s.indoor })),
@@ -574,7 +598,12 @@ window.__SMASH = {
   lights: () => ctx.lights.stats(),
   lightStats: () => ctx.lights.stats(),
   propStats: () => ctx.props ? ctx.props.stats() : null,
-  decalStats: () => ({ holes: ctx.fx ? ctx.fx.decalCount : 0, scorch: ctx.fx ? ctx.fx.scorchCount : 0 }),
+  decalStats: () => ctx.fx ? ({ holes: ctx.fx.decalCount, dents: ctx.fx.dentCount, scorch: ctx.fx.scorchCount, ...ctx.fx.decalStats() }) : null,
+  decalList: () => ctx.fx ? ctx.fx.decalList() : [],
+  hitstopRemaining: () => hitStopT,
+  hitstopLog: () => ctx.__hitstopLog.slice(),
+  buzzLog: () => ctx.__buzzLog.slice(),
+  recoil: () => ({ pitch: ctx.input.recoilPitch, yaw: ctx.input.recoilYaw, roll: ctx.input.recoilRoll }),
   propsNear: (x, y, z, maxD = 3) => ctx.props ? ctx.props.props.filter((p) => !p.destroyed && Math.hypot(p.x - x, p.y - y, p.z - z) <= maxD).map((p) => ({ mat: p.mat, x: p.x, y: p.y, z: p.z, hp: p.hp, maxHp: p.maxHp, breakable: p.breakable, label: p.label })) : [],
   breakLight: (i, dmg = 9999) => {
     const fx = ctx.lights.fixtures[i];

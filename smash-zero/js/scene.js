@@ -23,12 +23,20 @@ export function computeWorldFov(aspect) {
   return THREE.MathUtils.radToDeg(vRad);
 }
 
+// v2.2: 스마트 DPR 스케일링 — 기기 DPR을 화질 상한(고화질 2.0 · 중화질 1.25)으로 제한
+//   (Retina 폰에서도 텍스처·엣지가 선명하되 과도한 픽셀 부담으로 크래시하지 않게)
+export function pixelRatioFor(q, renderScale = 1) {
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const cap = q && q.pixelRatioCap ? q.pixelRatioCap : 2;
+  return Math.min(dpr, cap) * (renderScale || 1);
+}
+
 export function initRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({
     canvas, antialias: false, alpha: false, stencil: false,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(Math.max(1, window.devicePixelRatio || 1), 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -93,11 +101,21 @@ export function initLightPool(ctx) {
   scene.add(spot, spot.target);
   ctx.spotLight = spot;
 
+  // v2.2: 고정 림/백 필 라이트 1개(그림자 없음 · 부팅 1회 생성, 게임 중 add/remove 금지)
+  //   키 라이트 반대 방향의 차가운 방향광 — 실루엣·엣지 대비를 높여 어두운 모바일 화면에서도 형체가 살아남
+  const rimI = q.lights.rim ?? 0.62;
+  const rim = new THREE.DirectionalLight(0x9fc4ff, rimI);
+  rim.position.set(-7, 7, -8);
+  rim.target.position.set(0, 1.2, 0);
+  scene.add(rim, rim.target);
+  ctx.rimLight = rim;
+
   ctx.envBase = {
     zone: ctx.pointLights.map((p) => ({ color: p.color.getHex(), intensity: q.lights.point, distance: 24 })),
     spot: { color: 0xffedd6, intensity: 0, pos: [0.2, 5.6, -0.2], target: [0.2, 0, -0.4], angle: 0.72, penumbra: 0.65, distance: 20, decay: 1.7 },
     key: { color: 0xfff0da, intensity: q.lights.dir, pos: [6.5, 11.5, 7.5], target: [-0.5, 0, -2.2] },
     hemi: { sky: 0xc6d8f2, ground: 0x50473c, intensity: q.lights.hemi },
+    rim: { color: 0x9fc4ff, intensity: rimI, pos: [-7, 7, -8], target: [0, 1.2, 0] },
     envInt: q.lights.env,
     exposure: q.lights.exposure,
     fogColor: 0x0d1117,
@@ -166,6 +184,17 @@ export function applyStageEnv(ctx, env) {
   ctx.spotLight.target.updateMatrixWorld();
   ctx.spotLight.intensity = b.spot.intensity * (ctx.lightState ? ctx.lightState.spotFactor() : 1);
 
+  // v2.2: 림/백 필 라이트 (방향성 엣지 대비 — 모바일 중화질보정 1.12배)
+  if (ctx.rimLight) {
+    const rm = env.rim || { color: 0x9fc4ff, intensity: 0.62, pos: [-7, 7, -8], target: [0, 1.2, 0] };
+    b.rim = { color: rm.color, intensity: rm.intensity * (isMed ? 1.12 : 1), pos: rm.pos || [-7, 7, -8], target: rm.target || [0, 1.2, 0] };
+    ctx.rimLight.color.setHex(rm.color);
+    ctx.rimLight.position.set(...b.rim.pos);
+    ctx.rimLight.target.position.set(...b.rim.target);
+    ctx.rimLight.target.updateMatrixWorld();
+    ctx.rimLight.intensity = b.rim.intensity * (ctx.lightState ? ctx.lightState.hemiFactor() : 1);
+  }
+
   b.envInt = env.envInt * (isMed ? 1.05 : 1);
   b.exposure = env.exposure * (isMed ? 1.02 : 1);
   b.dim = env.dim || { keyMul: 0.16, hemiMul: 0.18, envMul: 0.12 };
@@ -199,7 +228,7 @@ export function applyQuality(ctx, name) {
   const q = QUALITY[name] || QUALITY.high;
   ctx.quality = name;
   ctx.q = q;
-  const pr = Math.min(window.devicePixelRatio || 1, q.pixelRatioCap) * (ctx.renderScale || 1);
+  const pr = pixelRatioFor(q, ctx.renderScale);
   ctx.renderer.setPixelRatio(pr);
   if (ctx.keyLight) {
     if (ctx.keyLight.shadow.map) { ctx.keyLight.shadow.map.dispose(); ctx.keyLight.shadow.map = null; }
@@ -234,7 +263,7 @@ export function applyQuality(ctx, name) {
 
 export function resize(ctx) {
   const w = window.innerWidth, h = window.innerHeight;
-  const pr = Math.min(window.devicePixelRatio || 1, ctx.q ? ctx.q.pixelRatioCap : 2) * (ctx.renderScale || 1);
+  const pr = pixelRatioFor(ctx.q, ctx.renderScale);
   ctx.renderer.setPixelRatio(pr);
   ctx.renderer.setSize(w, h, false);
   if (ctx.camera) {

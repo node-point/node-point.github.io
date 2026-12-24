@@ -1,18 +1,27 @@
-/* ============ SMASH ZERO v2 — UI styles ============ */
+/* ============ SMASH ZERO v2.2 — UI styles ============ */
 :root {
   --accent: #ff7a1a;
   --accent2: #ffd166;
   --red: #ff3b30;
   --bg: #07090c;
-  --panel: rgba(9, 12, 17, 0.82);
-  --panel-line: rgba(255, 255, 255, 0.16);
+  --panel: rgba(9, 12, 17, 0.8);
+  --panel-line: rgba(255, 255, 255, 0.18);
   --text: #f2f4f8;
-  --muted: rgba(235, 240, 248, 0.78);
+  --muted: rgba(235, 240, 248, 0.86);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
   --tap: 44px;
+  /* v2.2: 터치 컨트롤 레이아웃 변수 — 하단 독(전체 폭) + 그 위 오른쪽에 발사/점프 수직 스택
+     (같은 변수로 모든 계산식을 공유해 390×844 · 360×640 · 844×390 모두 0px 겹침 보장) */
+  --dock-h: 54px;
+  --dock-b: 8px;
+  --dock-top-gap: 18px;
+  --fire-size: 92px;
+  --jump-size: 62px;
+  --ctl-gap: 14px;
+  --ctl-edge: 14px;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
@@ -33,6 +42,15 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 /* ================= HUD ================= */
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
 #vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(0,0,0,0.42) 100%); }
+/* v2.2: 폭발 충격 시 화면 가장자리 따뜻한 비네트 플래시 */
+#impact-vignette {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, rgba(255,150,60,0) 44%, rgba(255,146,54,0.34) 76%, rgba(255,92,22,0.56) 100%);
+  mix-blend-mode: screen;
+}
+#impact-vignette.strong { background: radial-gradient(ellipse at center, rgba(255,170,80,0) 34%, rgba(255,146,54,0.46) 72%, rgba(255,84,18,0.76) 100%); }
+#impact-vignette.flash { animation: impactVig 0.34s ease-out; }
+@keyframes impactVig { 0% { opacity: 1; } 55% { opacity: 0.55; } 100% { opacity: 0; } }
 
 #hud-top {
   position: absolute; top: calc(10px + var(--safe-t)); left: calc(12px + var(--safe-l)); right: calc(12px + var(--safe-r));
@@ -42,7 +60,14 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   background: var(--panel);
   border: 1px solid var(--panel-line);
   border-radius: 14px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+/* v2.2: 프로스트 글래스 필 (지원 브라우저 한정 · 배경 알파는 대비 확보용으로 유지) */
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .panel, .icon-btn, #stage-chip, .w-slot {
+    -webkit-backdrop-filter: blur(10px) saturate(1.35);
+    backdrop-filter: blur(10px) saturate(1.35);
+  }
 }
 .label { font-size: 11px; letter-spacing: 0.12em; color: var(--muted); font-weight: 700; }
 
@@ -141,8 +166,18 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 }
 #hitmarker.on { animation: hitmark 0.22s ease-out; }
 #hitmarker.heavy.on { animation: hitmarkHeavy 0.3s ease-out; }
+/* v2.2: 킬/파쇄/폭발 — 더 크고 선명한 금색+붉은 글로우 X */
+#hitmarker.kill {
+  left: -21px; top: -21px; width: 42px; height: 42px;
+  background:
+    linear-gradient(45deg, transparent 38%, #ffd166 38%, #ffd166 62%, transparent 62%),
+    linear-gradient(-45deg, transparent 38%, #ffe08a 38%, #ffe08a 62%, transparent 62%);
+  filter: drop-shadow(0 0 8px rgba(255, 60, 30, 0.95)) drop-shadow(0 0 14px rgba(255, 180, 60, 0.8));
+}
+#hitmarker.kill.on { animation: hitmarkKill 0.36s cubic-bezier(.15, .9, .3, 1); }
 @keyframes hitmark { 0% { opacity: 1; transform: scale(0.7); } 60% { opacity: 1; transform: scale(1.5); } 100% { opacity: 0; transform: scale(1.8); } }
 @keyframes hitmarkHeavy { 0% { opacity: 1; transform: scale(0.75) rotate(0deg); } 55% { opacity: 1; transform: scale(1.65) rotate(5deg); } 100% { opacity: 0; transform: scale(2.0) rotate(9deg); } }
+@keyframes hitmarkKill { 0% { opacity: 1; transform: scale(0.55) rotate(-6deg); } 35% { opacity: 1; transform: scale(1.72) rotate(0deg); } 100% { opacity: 0; transform: scale(2.12) rotate(7deg); } }
 
 /* floating score popups */
 #popups { position: absolute; inset: 0; overflow: hidden; }
@@ -192,23 +227,41 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 
 /* ================= mobile touch ================= */
 .touch-btn {
-  position: absolute; pointer-events: auto; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.45);
+  position: absolute; pointer-events: auto; border-radius: 50%; border: 2px solid rgba(255,255,255,.5);
   color: #fff; font-weight: 800; font-size: 15px; letter-spacing: 0.05em;
-  display: grid; place-items: center;
-  background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.24), rgba(20,22,28,.55));
-  box-shadow: 0 4px 18px rgba(0,0,0,.4);
-  touch-action: none;
+  display: grid; place-items: center; text-shadow: 0 2px 4px rgba(0,0,0,.78);
+  background: radial-gradient(circle at 34% 28%, rgba(255,255,255,.26), rgba(20,22,28,.62));
+  box-shadow: 0 6px 20px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.2), inset 0 -4px 10px rgba(0,0,0,.35);
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  transition: transform 0.06s ease-out, filter 0.06s ease-out, box-shadow 0.06s ease-out;
 }
-.touch-btn:active, .touch-btn.down { transform: scale(0.94); filter: brightness(1.35); }
+.touch-btn:active, .touch-btn.down { transform: scale(0.9); filter: brightness(1.3); }
+.touch-btn.down { box-shadow: 0 0 26px rgba(255,170,80,.7), inset 0 0 12px rgba(255,255,255,.35); }
+/* v2.2: 발사 = 엄지 트리거(92px · 터치 84px) — 독 위 오른쪽, 점프는 발사 바로 위로 14px 간격 수직 스택 */
 #btn-fire {
-  right: calc(18px + var(--safe-r)); bottom: calc(30px + var(--safe-b));
-  width: 92px; height: 92px; font-size: 17px;
-  background: radial-gradient(circle at 35% 30%, rgba(255,180,90,.7), rgba(230,80,10,.62));
-  border-color: rgba(255,200,120,.8);
+  right: calc(var(--safe-r) + var(--ctl-edge));
+  bottom: calc(var(--safe-b) + var(--dock-b) + var(--dock-h) + var(--dock-top-gap));
+  width: var(--fire-size); height: var(--fire-size); font-size: 17px;
+  background: radial-gradient(circle at 34% 28%, rgba(255,224,170,.98) 0%, rgba(255,150,56,.92) 36%, rgba(214,82,12,.9) 74%, rgba(128,40,6,.92) 100%);
+  border-color: rgba(255,224,180,.95);
+  color: #fff; text-shadow: 0 2px 5px rgba(70,18,0,.9);
+  box-shadow: 0 8px 24px rgba(0,0,0,.5), 0 0 24px rgba(255,122,26,.42), inset 0 3px 8px rgba(255,255,255,.38), inset 0 -8px 14px rgba(80,20,0,.5);
+}
+#btn-fire.down, #btn-fire:active {
+  transform: scale(0.89); filter: brightness(1.28);
+  box-shadow: 0 0 34px rgba(255,180,90,.9), inset 0 0 16px rgba(255,255,255,.45);
 }
 #btn-jump {
-  right: calc(118px + var(--safe-r)); bottom: calc(62px + var(--safe-b));
-  width: 62px; height: 62px; font-size: 13px;
+  right: calc(var(--safe-r) + var(--ctl-edge) + (var(--fire-size) - var(--jump-size)) / 2);
+  bottom: calc(var(--safe-b) + var(--dock-b) + var(--dock-h) + var(--dock-top-gap) + var(--fire-size) + var(--ctl-gap));
+  width: var(--jump-size); height: var(--jump-size); font-size: 13px;
+  background: radial-gradient(circle at 34% 28%, rgba(190,225,255,.36), rgba(18,24,36,.82));
+  border-color: rgba(190,225,255,.72);
+  box-shadow: 0 6px 18px rgba(0,0,0,.5), inset 0 2px 6px rgba(255,255,255,.22), inset 0 -5px 10px rgba(0,0,0,.4);
+}
+#btn-jump.down, #btn-jump:active {
+  transform: scale(0.89); filter: brightness(1.35);
+  box-shadow: 0 0 24px rgba(140,200,255,.75), inset 0 0 10px rgba(255,255,255,.35);
 }
 #joystick {
   position: absolute; width: 116px; height: 116px; border-radius: 50%;
@@ -222,10 +275,23 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   border: 1px solid rgba(255,255,255,.55); box-shadow: 0 2px 10px rgba(0,0,0,.5);
 }
 
-body.touch #weapon-slots { bottom: calc(132px + var(--safe-b)); gap: 6px; }
-body.touch .w-slot { width: 62px; padding: 6px 3px 6px; border-radius: 11px; }
-body.touch .w-slot .ico { width: 24px; height: 24px; }
-body.touch .w-slot .nm { font-size: 11px; }
+/* v2.2 터치 레이아웃 — 하단 전체 폭 5슬롯 독(독 높이 54px), 그 위 오른쪽에 점프 → 발사 순서로 수직 스택 */
+body.touch #weapon-slots {
+  left: 50%; right: auto; bottom: calc(var(--safe-b) + var(--dock-b));
+  transform: translateX(-50%);
+  width: min(calc(100vw - 16px), 344px);
+  gap: 5px; align-items: stretch; justify-content: center;
+}
+body.touch .w-slot {
+  flex: 1 1 0; width: auto; min-width: 0; height: var(--dock-h);
+  padding: 5px 2px 4px; border-radius: 12px; justify-content: center; gap: 2px;
+  background: rgba(9, 12, 17, 0.84);
+  box-shadow: 0 4px 14px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.1);
+  transition: transform 0.1s ease-out, border-color 0.12s, background 0.12s, box-shadow 0.12s;
+}
+body.touch .w-slot .ico { width: 26px; height: 26px; }
+body.touch .w-slot .nm { font-size: 11px; line-height: 1.1; color: #fff; white-space: nowrap; }
+body.touch .w-slot.active { transform: translateY(-3px); }
 /* v2.1: 터치에서는 키보드 번호(1~5)·리셋 버튼 숨김 (리셋은 일시정지 메뉴) */
 body.touch .w-slot .key { display: none; }
 body.touch #btn-reset { display: none; }
@@ -396,17 +462,25 @@ body.touch #crosshair .ch-ring { left: -10px; top: -10px; width: 20px; height: 2
   .controls-hint { display: none; }
   .mode-btn { min-height: 46px; padding: 6px 14px; min-width: 190px; }
   .mode-btn .mb-txt small { display: none; }
-  body.touch #weapon-slots { bottom: calc(8px + var(--safe-b)); }
-  body.touch #weapon-slots .w-slot { width: 58px; padding: 4px 2px; }
-  body.touch #weapon-slots .w-slot .nm { display: none; }
-  #btn-fire { width: 76px; height: 76px; bottom: calc(14px + var(--safe-b)); }
-  #btn-jump { width: 54px; height: 54px; bottom: calc(34px + var(--safe-b)); right: calc(100px + var(--safe-r)); }
   .center-panel { padding: 4px 12px 5px; }
   .timer { font-size: 20px; }
-  #weapon-slots { bottom: calc(10px + var(--safe-b)); }
   .pause-card, .result-card { padding: 14px 18px; }
   .pause-card h2, .result-card h2 { font-size: 22px; }
   .stats { margin: 10px 0 12px; }
+}
+
+/* v2.2: 가로모드 휴대폰(844×390 등) — 독은 중앙 하단 컴팩트(높이 48px·이름 숨김), 발사 84px·점프 60px 수직 스택 */
+@media (orientation: landscape) and (max-height: 520px) {
+  body.touch {
+    --dock-h: 48px; --dock-b: 8px; --dock-top-gap: 18px;
+    --fire-size: 84px; --jump-size: 60px; --ctl-gap: 14px; --ctl-edge: 14px;
+  }
+  body.touch #weapon-slots { width: min(46vw, 320px); gap: 5px; }
+  body.touch .w-slot { padding: 3px 2px; gap: 0; }
+  body.touch .w-slot .ico { width: 24px; height: 24px; }
+  body.touch .w-slot .nm { display: none; }
+  body.touch #btn-fire { font-size: 15px; }
+  body.touch #btn-jump { font-size: 12px; }
 }
 
 /* narrow portrait phones */
@@ -441,13 +515,14 @@ body.touch #crosshair .ch-ring { left: -10px; top: -10px; width: 20px; height: 2
   body.touch .lights-row { gap: 5px; margin-top: 2px; }
   body.touch .lights-row .label, body.touch #lights-left { font-size: 11.5px; }
   body.touch .icon-btn { width: var(--tap); height: var(--tap); font-size: 15px; border-radius: 11px; }
+  /* v2.2: '중화질/고화질' 라벨은 44px 버튼 안에 들어가도록 글씨 크기 고정 (15px 상속으로 버튼 밖으로 넘치던 문제 수정) */
+  body.touch .icon-btn.q-txt { font-size: 11px; letter-spacing: -0.05em; padding: 0; white-space: nowrap; }
   body.touch .top-buttons { gap: 3px; }
   body.touch #stage-chip { top: calc(96px + var(--safe-t)); padding: 4px 10px; font-size: 12px; }
   .stats { gap: 7px; }
   .stat { flex: 1 1 80px; padding: 9px 5px; }
   .stat .val { font-size: 20px; }
   body.touch #weapon-slots { gap: 5px; }
-  body.touch .w-slot { width: 58px; }
   .pause-card, .result-card { padding: 16px 14px; border-radius: 18px; }
   .pause-actions .btn, .result-actions .btn { flex: 1 1 42%; }
 }

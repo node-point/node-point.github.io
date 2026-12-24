@@ -28,6 +28,7 @@ export class UI {
       btnResume: this.$('btn-resume'), btnPauseReset: this.$('btn-pause-reset'), btnPauseMenu: this.$('btn-pause-menu'),
       pauseStageList: this.$('pause-stage-list'),
       perf: this.$('perf'),
+      impactVignette: this.$('impact-vignette'),
     };
     this.slots = [];
     this._popupList = [];
@@ -245,14 +246,60 @@ export class UI {
     this.slots.forEach((s, k) => s.btn.classList.toggle('active', k === i));
   }
 
-  hitMarker(broke, heavy = false) {
+  hitMarker(broke, heavy = false, kill = false) {
     // v2.1: heavy(오함마·파괴) 인자 반영 — 일반/파괴/강타 3단계로 크기·색 구분
+    // v2.2: kill(킬/파쇄/폭발) — 더 큰 금색+붉은 글로우 X
     const h = this.el.hitmarker;
-    h.classList.remove('on', 'broke', 'heavy');
+    h.classList.remove('on', 'broke', 'heavy', 'kill');
     void h.offsetWidth;
     h.classList.add('on');
+    if (kill) { h.classList.add('kill'); return; }
     if (broke) h.classList.add('broke');
     if (heavy) h.classList.add('heavy');
+  }
+
+  // v2.2: 킬/파쇄/폭발 히트마커 (짧은 시간 내 중복 호출은 쓰로톨 — 연쇄 폭발에도 깔끔하게 한 번)
+  killMarker() {
+    const now = performance.now();
+    if (now - (this._lastKill || 0) < 70) return;
+    this._lastKill = now;
+    this.hitMarker(true, false, true);
+  }
+
+  // v2.2: 폭발 충격 — 화면 가장자리 따뜻한 비네트 플래시
+  impactFlash(strong = false) {
+    const v = this.el.impactVignette;
+    if (!v) return;
+    v.classList.remove('flash', 'strong');
+    void v.offsetWidth;
+    if (strong) v.classList.add('strong');
+    v.classList.add('flash');
+  }
+
+  // v2.2: 조이스틱 원점 보정 — 무기 독(활성 슬롯이 3px 떠오른 것 포함)·상단 HUD·화면 가장자리에서 14px 이상 띄운다
+  clampJoystick(x, y) {
+    const R = 58, M = 14;
+    const w = window.innerWidth, h = window.innerHeight;
+    const dock = this.el.weaponSlots ? this.el.weaponSlots.getBoundingClientRect() : null;
+    let dockTop = dock && dock.height > 0 ? dock.top : h;
+    if (dock && dock.height > 0) {
+      // 활성 슬롯은 translateY(-3px)로 더 높이 올라가므로 가장 위에 있는 슬롯 기준으로 여유 계산
+      this.el.weaponSlots.querySelectorAll('.w-slot').forEach((s) => {
+        const r = s.getBoundingClientRect();
+        if (r.height > 0 && r.top < dockTop) dockTop = r.top;
+      });
+    }
+    const chip = this.el.stageChip ? this.el.stageChip.getBoundingClientRect() : null;
+    const top = this.$('hud-top') ? this.$('hud-top').getBoundingClientRect() : null;
+    const topEdge = Math.max(chip ? chip.bottom : 0, top ? top.bottom : 0);
+    const minY = topEdge + M + R;
+    const maxY = Math.max(minY, dockTop - M - R);
+    const minX = R + 8;
+    const maxX = Math.max(minX, Math.min(w * 0.45, w - R - 8));
+    return {
+      x: Math.min(Math.max(x, minX), maxX),
+      y: Math.min(Math.max(y, minY), maxY),
+    };
   }
 
   setCrosshairTarget(on) { this.el.crosshair.classList.toggle('target', !!on); }

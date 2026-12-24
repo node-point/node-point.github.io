@@ -1068,12 +1068,13 @@ export class DestructibleSystem {
     if (f < 0.66 && !o.dmgStage1) {
       o.dmgStage1 = true;
       ctx.audio.play('crack', point, { gain: 0.5, rate: 1.05 });
-      if (ctx.fx.addHole) ctx.fx.addHole(point, dir ? dir.clone().negate() : null, o.matType, 2.0);
+      // v2.2: 파괴 단계 자국은 총알 구멍이 아닌 둔기 압흔·균열(dent) — 오브젝트에 부착
+      if (ctx.fx.addDent) ctx.fx.addDent(point, dir ? dir.clone().negate() : null, o.matType, 1.8, { kind: 'object', ref: o });
     }
     if (f < 0.33 && !o.dmgStage2) {
       o.dmgStage2 = true;
       ctx.audio.play('crack', point, { gain: 0.62, rate: 0.86 });
-      if (ctx.fx.addHole) ctx.fx.addHole(point, dir ? dir.clone().negate() : null, o.matType, 2.8);
+      if (ctx.fx.addDent) ctx.fx.addDent(point, dir ? dir.clone().negate() : null, o.matType, 2.4, { kind: 'object', ref: o });
     }
     o.wobble = 0.22 + (o.dmgStage2 ? 0.1 : 0);
     o.wobbleDir.copy(dir);
@@ -1116,6 +1117,8 @@ export class DestructibleSystem {
     this._syncFromBody(o);
     o.destroyed = true;
     o.breakSource = source; o.breakChain = chain;
+    // v2.2: 대상이 부서지는 순간 그 오브젝트에 붙어 있던 모든 데칼(총알 구멍·압흔) 즉시 제거 — 공중에 떠다니는 데칼 방지
+    if (ctx.fx && ctx.fx.removeDecalsFor) ctx.fx.removeDecalsFor(o);
     const tpl = this.templates.get(o.fragKey);
     const center = this.centerWorld(o, new THREE.Vector3());
     const mp = MAT_PROPS[o.matType] || MAT_PROPS.wood;
@@ -1317,7 +1320,8 @@ export class DestructibleSystem {
       this.freezeToRubble(idx);
       return;
     }
-    db.destroyed = true;
+    db.destroyed = true; db.dead = true;
+    if (ctx.fx && ctx.fx.removeDecalsFor) ctx.fx.removeDecalsFor(db);
     const R = ctx.RAPIER, world = ctx.world;
     const p = db.body.translation(), q = db.body.rotation();
     const basePos = new THREE.Vector3(p.x, p.y, p.z);
@@ -1481,6 +1485,8 @@ export class DestructibleSystem {
     const db = this.debris[index];
     if (!db) return;
     const ctx = this.ctx;
+    db.dead = true;
+    if (ctx.fx && ctx.fx.removeDecalsFor) ctx.fx.removeDecalsFor(db);
     ctx.scene.remove(db.mesh);
     if (db.handle !== null && db.handle !== undefined) ctx.colliderMap.delete(db.handle);
     try { ctx.world.removeRigidBody(db.body); } catch (e) { /* noop */ }
@@ -1524,10 +1530,11 @@ export class DestructibleSystem {
     const impulse = (opts.impulse ?? 14) * iMult;
     ctx.fx.explosion(pos, radius);
     // v2.1(G-5): 폭발 그을음(스코치 마크) — 맞은 면이 있으면 그 면에, 공중 폭발이면 가장 가까운 표면에
+    // v2.2: 그을음도 명중한 대상(소유자)에 부착 — 대상이 부서지면 함께 제거됨
     try {
       if (ctx.fx && ctx.fx.addScorch) {
         if (opts.normal) {
-          ctx.fx.addScorch(pos, opts.normal, Math.min(3.6, Math.max(1.1, radius * 0.95)));
+          ctx.fx.addScorch(pos, opts.normal, Math.min(3.6, Math.max(1.1, radius * 0.95)), opts.owner || null);
         } else {
           const dirs = [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]];
           let bestHit = null, bestD = 2.4;
@@ -1536,7 +1543,11 @@ export class DestructibleSystem {
             const h = rayCast(ctx, org, { x: dd[0], y: dd[1], z: dd[2] }, 2.4, true);
             if (h && h.toi > 0.02 && h.toi < bestD) { bestD = h.toi; bestHit = h; }
           }
-          if (bestHit) ctx.fx.addScorch(bestHit.point, bestHit.normal || new THREE.Vector3(0, 1, 0), Math.min(3.8, Math.max(1.2, radius * 1.0)));
+          if (bestHit) {
+            const bi = ctx.colliderMap ? ctx.colliderMap.get(bestHit.handle) : null;
+            const bOwner = bi && (bi.kind === 'object' || bi.kind === 'prop' || bi.kind === 'debris') ? { kind: bi.kind, ref: bi.ref } : null;
+            ctx.fx.addScorch(bestHit.point, bestHit.normal || new THREE.Vector3(0, 1, 0), Math.min(3.8, Math.max(1.2, radius * 1.0)), bOwner);
+          }
         }
       }
     } catch (e) { /* 데칼 실패는 게임 진행에 영향 없음 */ }
@@ -1545,6 +1556,19 @@ export class DestructibleSystem {
     const cam = ctx.camera.getWorldPosition(_v1);
     const dp = cam.distanceTo(pos);
     ctx.addShake(Math.min(1, Math.max(0.1, 1 - dp / (radius * 3.4)) * 1.05));
+    // v2.2: 폭발 타격감 — 히트스톱(연쇄 22~45ms) + 화면 가장자리 충격 비네트 + 진동 + 킬 히트마커
+    if (ctx.hitstop) ctx.hitstop(Math.min(0.045, 0.03 + 0.005 * (chain - 1)));
+    if (ctx.ui) {
+      if (ctx.ui.killMarker) ctx.ui.killMarker();
+      if (ctx.ui.impactFlash) {
+        const prox = Math.min(1, Math.max(0, 1 - dp / (radius * 4.5)));
+        if (prox > 0.02) ctx.ui.impactFlash(prox > 0.38 || chain > 1);
+      }
+    }
+    if (ctx.buzz) {
+      const prox = Math.min(1, Math.max(0, 1 - dp / (radius * 4.5)));
+      ctx.buzz(Math.round(16 + 26 * prox));
+    }
 
     // 조명 피해
     if (ctx.lights && ctx.lights.explodeHit) ctx.lights.explodeHit(pos, radius, damage, chain);
@@ -1614,6 +1638,8 @@ export class DestructibleSystem {
   removeDebrisAt(index) {
     const db = this.debris[index];
     if (!db) return;
+    db.dead = true;
+    if (this.ctx.fx && this.ctx.fx.removeDecalsFor) this.ctx.fx.removeDecalsFor(db);
     this.ctx.scene.remove(db.mesh);
     if (db.handle !== null && db.handle !== undefined) this.ctx.colliderMap.delete(db.handle);
     try { this.ctx.world.removeRigidBody(db.body); } catch (e) { /* already removed */ }

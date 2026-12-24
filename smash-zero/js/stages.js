@@ -140,6 +140,8 @@ function baseEnv(over = {}) {
     bg: 0x05070a, fog: { color: 0x0d1117, density: 0.0085 },
     hemi: { sky: 0xc6d8f2, ground: 0x50473c, intensity: 0.55 },
     key: { color: 0xfff0da, intensity: 1.5, pos: [6.5, 11.5, 7.5], target: [-0.5, 0, -2.2], shadowBounds: 15, shadowFar: 60, isSun: false },
+    // v2.2: 키 라이트 반대편 차가운 림/백 필 라이트 (고정 1개)
+    rim: { color: 0x9fc4ff, intensity: 0.62, pos: [-7, 7, -8], target: [0, 1.2, 0] },
     zones: [
       { pos: [-5.5, 5.2, -0.9], color: 0xffe3bb, intensity: 30, distance: 24 },
       { pos: [5.5, 5.2, -0.9], color: 0xffe3bb, intensity: 30, distance: 24 },
@@ -945,6 +947,7 @@ function buildYard(res) {
     bg: null, fog: { color: 0x8a5a54, density: 0.0095 },
     hemi: { sky: 0x9aa8d8, ground: 0x4a3a34, intensity: 0.52 },
     key: { color: 0xffb070, intensity: 2.1, pos: [-18, 9, -9], target: [0, 0, 0], shadowBounds: 18, shadowFar: 80, isSun: true },
+    rim: { color: 0x8fb4ff, intensity: 0.7, pos: [10, 6, 9], target: [0, 1.5, 0] },
     zones: [
       { pos: [-10.5, 4.8, -0.2], color: 0xffcf8a, intensity: 36, distance: 22 },
       { pos: [10.5, 4.8, -0.2], color: 0xffcf8a, intensity: 36, distance: 22 },
@@ -1141,6 +1144,7 @@ function buildCity(res) {
     bg: null, fog: { color: 0x0a1020, density: 0.011 },
     hemi: { sky: 0x3a4a7a, ground: 0x181a22, intensity: 0.5 },
     key: { color: 0x9fb4e8, intensity: 0.62, pos: [-9, 16, -7], target: [0, 0, 0], shadowBounds: 17, shadowFar: 70, isSun: true },
+    rim: { color: 0xffb070, intensity: 0.5, pos: [8, 6, 8], target: [0, 1.5, 0] },
     zones: [
       { pos: [-8.4, 4.4, 1.0], color: 0xffd49a, intensity: 32, distance: 20 },
       { pos: [-1.6, 4.4, 0.6], color: 0xffc6a0, intensity: 32, distance: 20 },

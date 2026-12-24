@@ -99,7 +99,7 @@ export class WeaponSystem {
     this.switchT = 1;
     this.spreadHeat = 0;
     this.debrisShadows = ctx.q ? ctx.q.debrisShadows : true;
-    this.anim = WEAPONS.map(() => ({ recoil: 0, swingT: -1, hitDone: true, pumpT: -1, pumpSound: false }));
+    this.anim = WEAPONS.map(() => ({ recoil: 0, side: 0, swingT: -1, hitDone: true, pumpT: -1, pumpSound: false }));
     this.queuedShot = 0; // v2.1(E-3): 쿨다운 중 터치 연타 입력 버퍼
     this._shotCount = 0;
     this.sway = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -134,11 +134,12 @@ export class WeaponSystem {
   _buildMaterials() {
     const T = this.ctx.assets.textures;
     // P1-6: 검은 덩어리 탈피 — 금속/폴리머 명도 대비 강화
-    this.matMetal = new THREE.MeshStandardMaterial({ color: 0x525b66, metalness: 0.9, roughness: 0.34, envMapIntensity: 1.35 });
-    this.matSteel = new THREE.MeshStandardMaterial({ color: 0x9aa5b1, metalness: 1.0, roughness: 0.27, envMapIntensity: 1.45 });
-    this.matDark = new THREE.MeshStandardMaterial({ color: 0x1c2026, metalness: 0.72, roughness: 0.48, envMapIntensity: 1.0 });
-    this.matPolymer = new THREE.MeshStandardMaterial({ color: 0x2e3239, metalness: 0.08, roughness: 0.68, envMapIntensity: 0.9 });
-    this.matPolymerTan = new THREE.MeshStandardMaterial({ color: 0x6d6457, metalness: 0.06, roughness: 0.72, envMapIntensity: 0.9 });
+    // v2.2: 어두운 실내에서도 무기 실루엣이 또렷하게 읽히도록 명암·환경 반사 소폭 상향
+    this.matMetal = new THREE.MeshStandardMaterial({ color: 0x5d6773, metalness: 0.9, roughness: 0.32, envMapIntensity: 1.5 });
+    this.matSteel = new THREE.MeshStandardMaterial({ color: 0xa4afbb, metalness: 1.0, roughness: 0.25, envMapIntensity: 1.6 });
+    this.matDark = new THREE.MeshStandardMaterial({ color: 0x262c34, metalness: 0.72, roughness: 0.46, envMapIntensity: 1.15 });
+    this.matPolymer = new THREE.MeshStandardMaterial({ color: 0x3a4048, metalness: 0.08, roughness: 0.66, envMapIntensity: 1.0 });
+    this.matPolymerTan = new THREE.MeshStandardMaterial({ color: 0x7a7062, metalness: 0.06, roughness: 0.7, envMapIntensity: 1.0 });
     // v2.1: 단색 원통 느낌 제거 — 녹·스크래치 텍스처를 색과 곱해서 사용
     this.grimeTex = makeGunGrimeTexture();
     this.matOlive = new THREE.MeshStandardMaterial({ color: 0x5d6b42, map: this.grimeTex, metalness: 0.35, roughness: 0.52, envMapIntensity: 1.0 });
@@ -152,8 +153,8 @@ export class WeaponSystem {
     this.matBrass = new THREE.MeshStandardMaterial({ color: 0xd9b04a, metalness: 1, roughness: 0.22, envMapIntensity: 1.5 });
     this.matRed = new THREE.MeshStandardMaterial({ color: 0xc42a1d, metalness: 0.3, roughness: 0.42, envMapIntensity: 1.0 });
     const fab = makeFabricNormal();
-    this.matGlove = new THREE.MeshStandardMaterial({ color: 0x3a3d3f, metalness: 0.04, roughness: 0.92, normalMap: fab, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.45 });
-    this.matGlovePad = new THREE.MeshStandardMaterial({ color: 0x202326, metalness: 0.08, roughness: 0.82, envMapIntensity: 0.5 });
+    this.matGlove = new THREE.MeshStandardMaterial({ color: 0x484c50, metalness: 0.04, roughness: 0.9, normalMap: fab, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.6 });
+    this.matGlovePad = new THREE.MeshStandardMaterial({ color: 0x2a2e33, metalness: 0.08, roughness: 0.8, envMapIntensity: 0.62 });
     this.matLens = new THREE.MeshStandardMaterial({ color: 0x1b3a4a, metalness: 0.1, roughness: 0.08, transparent: true, opacity: 0.36, envMapIntensity: 1.8 });
     this.matGlowRed = new THREE.MeshBasicMaterial({ color: 0xff3a22, toneMapped: false });
     this.matExhaust = new THREE.MeshBasicMaterial({ color: 0xffa040, toneMapped: false, transparent: true, opacity: 0.95 });
@@ -608,6 +609,14 @@ export class WeaponSystem {
   }
 
   // ---------- helpers ----------
+  _ownerForInfo(info) {
+    if (!info) return null;
+    if (info.kind === 'object' || info.kind === 'prop' || info.kind === 'light' || info.kind === 'debris') {
+      return { kind: info.kind, ref: info.ref };
+    }
+    return null;
+  }
+
   _camBasis() {
     const cam = this.camera;
     const origin = cam.getWorldPosition(_v1).clone();
@@ -624,18 +633,19 @@ export class WeaponSystem {
 
   _showFlash(i, scale, brightness) {
     const vm = this.vm[i];
-    this.flashT = 0.055;
+    // v2.2: 머즐 플래시 버스트 — 55→75ms로 약간 길게, 스케일 여유를 두어 총구 화염이 또렷하게
+    this.flashT = 0.075;
     this._flashIdx = i;
     vm.flash.visible = true;
     vm.flash.material.rotation = Math.random() * Math.PI * 2;
     vm.flash.material.opacity = 1;
-    const s = scale * rnd(0.85, 1.25);
+    const s = scale * rnd(0.95, 1.35);
     vm.flash.scale.set(s, s, s);
     // 공유 머즐 라이트를 현재 무기 머즐 위치로 이동
     vm.muzzle.getWorldPosition(_v5);
     this.camera.worldToLocal(_v5);
     this.muzzleLight.position.copy(_v5);
-    this.muzzleLight.intensity = 34 * brightness;
+    this.muzzleLight.intensity = 42 * brightness;
   }
 
   // ---------- firing ----------
@@ -656,13 +666,17 @@ export class WeaponSystem {
       case 'shotgun': {
         this.cooldowns[i] = w.cooldown;
         this.firePellets(w); // v2.1(G-7): 명중했을 때만 안에서 hitstop
-        a.recoil = 1; a.pumpT = 0; a.pumpSound = false;
+        a.recoil = 1; a.pumpT = 0; a.pumpSound = false; a.side = Math.random() < 0.5 ? -1 : 1;
         this.ejectCasing();
-        this._showFlash(i, 0.5, 1.3);
-        ctx.audio.play('shotgunFire', null, { gain: 0.95 });
-        ctx.fx.muzzleSmoke(this._muzzleWorld(i), this._camBasis().fwd);
+        this._showFlash(i, 0.62, 1.6);
+        ctx.audio.play('shotgunFire', null, { gain: 1.0 });
+        const mzS = this._muzzleWorld(i); const fwdS = this._camBasis().fwd;
+        ctx.fx.muzzleSmoke(mzS, fwdS);
+        if (ctx.fx.muzzleBurst) ctx.fx.muzzleBurst(mzS, fwdS, 1.0);
         ctx.addShake(w.shake);
-        ctx.addKick(w.kickPitch, rnd(-0.012, 0.012));
+        // v2.2: 방향성 리코일 — 위쪽 펀치 + 좌우/롤 랜덤 (무기별 세기 상이)
+        ctx.addKick(w.kickPitch, rnd(-w.kickYaw, w.kickYaw), a.side * w.kickRoll);
+        if (ctx.buzz) ctx.buzz(14);
         break;
       }
       case 'smg': {
@@ -670,23 +684,32 @@ export class WeaponSystem {
         this.spreadHeat = Math.min(1, this.spreadHeat + 0.16);
         this.fireBullet(w);
         a.recoil = Math.min(1.6, a.recoil + 0.85);
+        a.side = (this._shotCount & 1) ? 1 : -1;
+        const evenShot = (this._shotCount & 1) === 0;
+        this._shotCount++;
         this.ejectCasing();
-        this._showFlash(i, 0.3, 0.8);
+        this._showFlash(i, 0.34, 0.9);
         ctx.audio.play('smgShot', null, { gain: 0.66 });
         // v2.1(G-10): SMG 머즐 연기 (기존: 샷건만) — 2발마다 가늘게
-        if ((this._shotCount++ & 1) === 0) ctx.fx.muzzleSmoke(this._muzzleWorld(i), this._camBasis().fwd);
+        if (evenShot) {
+          const mzM = this._muzzleWorld(i); const fwdM = this._camBasis().fwd;
+          ctx.fx.muzzleSmoke(mzM, fwdM);
+          if (ctx.fx.muzzleBurst) ctx.fx.muzzleBurst(mzM, fwdM, 0.45);
+        }
         ctx.addShake(w.shake);
-        ctx.addKick(w.kickPitch, rnd(-0.008, 0.008));
+        // v2.2: SMG는 좌우가 교대하는 작은 스페어 리코일
+        ctx.addKick(w.kickPitch, a.side * w.kickYaw, a.side * w.kickRoll);
         break;
       }
       case 'rpg': {
         this.cooldowns[i] = w.cooldown;
         this.launchRocket(w);
-        a.recoil = 1;
-        this._showFlash(i, 1.0, 2.0);
+        a.recoil = 1; a.side = Math.random() < 0.5 ? -1 : 1;
+        this._showFlash(i, 1.12, 2.2);
         ctx.audio.play('rpgLaunch', null, { gain: 1.0 });
         ctx.addShake(w.shake);
-        ctx.addKick(w.kickPitch, rnd(-0.02, 0.02));
+        ctx.addKick(w.kickPitch, rnd(-w.kickYaw, w.kickYaw), a.side * w.kickRoll);
+        if (ctx.buzz) ctx.buzz(26);
         // v2.1(G-7): 발사 순간이 아니라 로켓이 명중했을 때 hitstop
         this._backblast();
         break;
@@ -694,9 +717,11 @@ export class WeaponSystem {
       case 'grenade': {
         this.cooldowns[i] = w.cooldown;
         this.throwGrenade(w);
-        a.recoil = 1;
+        a.recoil = 1; a.side = Math.random() < 0.5 ? -1 : 1;
         ctx.audio.play('whoosh', null, { gain: 0.55, rate: 1.3 });
         ctx.addShake(w.shake * 0.4);
+        ctx.addKick(w.kickPitch, rnd(-w.kickYaw, w.kickYaw), a.side * w.kickRoll);
+        if (ctx.buzz) ctx.buzz(8);
         break;
       }
     }
@@ -709,31 +734,41 @@ export class WeaponSystem {
     const wid = this.list[this.current].id;
     const nrm = hit.normal ? hit.normal.clone() : dir.clone().negate();
     const holeScale = wid === 'shotgun' ? 0.85 : 1;
+    // v2.2: 데칼 종류 분리 — 샷건·SMG만 총알 구멍(bullet), 둔기(오함마)는 압흔·균열(dent)만. 대상 소유자에 부착돼 파괴 시 즉시 제거됨
+    const isGun = wid === 'shotgun' || wid === 'smg';
+    const decal = (point, normal, mat, scl, owner) => {
+      if (opts.decal === false || !ctx.fx) return;
+      if (isGun) ctx.fx.addHole(point, normal, mat, scl, owner);
+      else ctx.fx.addDent(point, normal, mat, scl, owner);
+    };
     if (info) {
       if (info.kind === 'object') {
         const broke = ctx.destructibles.hit(info.ref, dmg, hit.point, dir, impulse);
-        if (ctx.fx.addHole && opts.decal !== false) ctx.fx.addHole(hit.point, nrm, info.ref.matType || 'concrete', holeScale);
-        if (!silentMarker) { ctx.ui.hitMarker(broke, false); ctx.audio.play('hitConfirm', null, { gain: 0.28, rate: broke ? 1.15 : 1.0 }); }
+        if (!broke) decal(hit.point, nrm, info.ref.matType || 'concrete', holeScale, { kind: 'object', ref: info.ref });
+        if (!silentMarker) { ctx.ui.hitMarker(broke, false, broke); ctx.audio.play('hitConfirm', null, { gain: 0.28, rate: broke ? 1.15 : 1.0 }); }
         return broke;
       }
       if (info.kind === 'light' && ctx.lights) {
         const broke = ctx.lights.hit(info.ref, dmg, hit.point, dir, impulse);
-        if (ctx.fx.addHole && opts.decal !== false) ctx.fx.addHole(hit.point, nrm, info.ref.kind === 'neon' ? 'glass' : 'metal', holeScale * 0.9);
+        if (!broke) decal(hit.point, nrm, info.ref.kind === 'neon' ? 'glass' : 'metal', holeScale * 0.9, { kind: 'light', ref: info.ref });
         if (!silentMarker) { ctx.ui.hitMarker(broke, false); ctx.audio.play('hitConfirm', null, { gain: 0.28, rate: broke ? 1.2 : 1.0 }); }
         return broke;
       }
       if (info.kind === 'prop') {
         const broke = ctx.props ? ctx.props.hit(info.ref, dmg, hit.point, dir, impulse, wid) : false;
-        if (ctx.fx.addHole && opts.decal !== false) ctx.fx.addHole(hit.point, nrm, info.ref.mat || 'concrete', holeScale);
-        if (!silentMarker) { ctx.ui.hitMarker(broke, wid === 'hammer'); ctx.audio.play('hitConfirm', null, { gain: 0.28, rate: broke ? 1.15 : 1.0 }); }
+        if (!broke) decal(hit.point, nrm, info.ref.mat || 'concrete', holeScale, { kind: 'prop', ref: info.ref });
+        if (!silentMarker) { ctx.ui.hitMarker(broke, wid === 'hammer', broke); ctx.audio.play('hitConfirm', null, { gain: 0.28, rate: broke ? 1.15 : 1.0 }); }
         return broke;
       }
       if (info.kind === 'debris') {
         const db = info.ref;
         const m = db.matType || 'concrete';
         const shattered = ctx.destructibles.hitDebris(db, dmg, hit.point, dir, impulse);
-        if (ctx.fx.addHole && opts.decal !== false && m !== 'glass') ctx.fx.addHole(hit.point, nrm, m, 0.7);
-        if (shattered) { ctx.ui.hitMarker(true, wid === 'hammer'); ctx.audio.play('hitConfirm', null, { gain: 0.28, rate: 1.2 }); return true; }
+        if (!shattered && opts.decal !== false && m !== 'glass' && ctx.fx) {
+          if (isGun) ctx.fx.addHole(hit.point, nrm, m, 0.7, { kind: 'debris', ref: db });
+          else ctx.fx.addDent(hit.point, nrm, m, 0.8, { kind: 'debris', ref: db });
+        }
+        if (shattered) { ctx.ui.hitMarker(true, wid === 'hammer', true); ctx.audio.play('hitConfirm', null, { gain: 0.28, rate: 1.2 }); return true; }
         // v2.1(G-10): 파편 재질(나무·벽돌·유리 등)에 맞는 스파크/먼지 (기존: 전부 금속 스파크)
         ctx.fx.impact(hit.point, nrm, m);
         if (!silentMarker) { ctx.ui.hitMarker(false, false); ctx.audio.play('hitConfirm', null, { gain: 0.22, rate: 0.95 }); }
@@ -743,7 +778,7 @@ export class WeaponSystem {
     // 정적 월드(백·바닥·천장·가구) — 재질별 피광음 + 총알 구멍 데칼 + 히트마커
     const mat = (info && info.mat) || 'concrete';
     ctx.fx.impact(hit.point, nrm, mat);
-    if (ctx.fx.addHole && opts.decal !== false) ctx.fx.addHole(hit.point, nrm, mat, holeScale);
+    decal(hit.point, nrm, mat, holeScale, null);
     const snd = mat === 'metal' ? 'impactMetal' : mat === 'wood' ? 'impactWood' : mat === 'glass' ? 'impactGlass' : mat === 'ceramic' ? 'impactCeramic' : 'impactConcrete';
     ctx.audio.play(snd, hit.point, { gain: 0.5 });
     if (!silentMarker) { ctx.ui.hitMarker(false, false); ctx.audio.play('hitConfirm', null, { gain: 0.26 }); }
@@ -771,7 +806,7 @@ export class WeaponSystem {
     const ctx = this.ctx;
     const b = this._camBasis();
     const muzzle = this._muzzleWorld(this.current);
-    let anyBreak = false, anyHit = false;
+    let anyBreak = false, anyHit = false, hits = 0;
     for (let p = 0; p < w.pellets; p++) {
       _v5.copy(b.fwd).addScaledVector(b.right, rnd(-w.spread, w.spread)).addScaledVector(b.up, rnd(-w.spread, w.spread)).normalize();
       const dir = _v5.clone();
@@ -779,13 +814,14 @@ export class WeaponSystem {
       const end = hit ? hit.point : b.origin.clone().addScaledVector(dir, w.range);
       if (p % 3 === 0) ctx.fx.spawnTracer(muzzle, end);
       if (hit) {
-        anyHit = true;
+        anyHit = true; hits++;
         if (this.handleHit(hit, w.damage, dir, w.impulse, p !== 0, { decal: p < 8 })) anyBreak = true;
       }
     }
     // v2.1(G-7): 빗나갔을 때는 히트스톱 없음 — 실제 명중 시에만
-    if (anyHit) ctx.hitstop(w.hitstop);
-    if (anyBreak) ctx.ui.hitMarker(true);
+    // v2.2: 근거리 다발 명중일수록 22~45ms 범위에서 히트스톱이 강해짐 (근접 일제사격 = 묵직한 정지 프레임)
+    if (anyHit) ctx.hitstop(Math.min(0.045, w.hitstop + Math.min(4, hits) * 0.003));
+    if (anyBreak) ctx.ui.hitMarker(true, false, true);
     return anyHit;
   }
 
@@ -839,38 +875,48 @@ export class WeaponSystem {
     const dirC = dir.clone();
     if (target) {
       const broke = ctx.destructibles.hit(target, w.damage, point, dirC, w.impulse);
-      ctx.ui.hitMarker(broke, true);
+      ctx.ui.hitMarker(broke, true, broke);
       ctx.audio.play('hammerHit', point, { gain: 1.0 });
       ctx.audio.play('hitConfirm', null, { gain: 0.3, rate: broke ? 1.15 : 1.0 });
-      if (ctx.fx.addHole) ctx.fx.addHole(point, hitNormal, target.matType || 'concrete', 2.0);
-      ctx.fx.sparks(point, b.fwd, 12, 6.5);
+      // v2.2: 오함마는 총알 구멍이 아니라 둔기 압흔·균열(dent)만 — 대상에 부착돼 파괴 시 함께 사라짐
+      if (!broke && ctx.fx.addDent) ctx.fx.addDent(point, hitNormal, target.matType || 'concrete', 1.7, { kind: 'object', ref: target });
+      ctx.fx.sparks(point, b.fwd, 18, 7.5, [3.4, 1.9, 0.6], [1.2, 0.3, 0.05], 0.075);
       ctx.addShake(w.shake);
+      ctx.addKick(0.02, rnd(-w.kickYaw, w.kickYaw), rnd(-w.kickRoll, w.kickRoll));
+      if (ctx.buzz) ctx.buzz(broke ? 24 : 16);
       ctx.hitstop(broke ? w.hitstop : 0.028);
     } else if (hitLight && ctx.lights) {
       const broke = ctx.lights.hit(hitLight, w.damage, point, dirC, w.impulse);
       ctx.ui.hitMarker(broke, true);
       ctx.audio.play('hammerHit', point, { gain: 1.0 });
       ctx.audio.play('hitConfirm', null, { gain: 0.3, rate: broke ? 1.2 : 1.0 });
+      if (!broke && ctx.fx.addDent) ctx.fx.addDent(point, hitNormal, hitLight.kind === 'neon' ? 'glass' : 'metal', 1.5, { kind: 'light', ref: hitLight });
       ctx.addShake(w.shake);
+      ctx.addKick(0.02, rnd(-w.kickYaw, w.kickYaw), rnd(-w.kickRoll, w.kickRoll));
+      if (ctx.buzz) ctx.buzz(broke ? 22 : 14);
       ctx.hitstop(broke ? w.hitstop : 0.028);
     } else if (hitProp && ctx.props) {
       // v2.1: 오함마도 정적 소품을 타격 (소리·균열 데칼·히트마커)
       const broke = ctx.props.hit(hitProp, w.damage, point, dirC, w.impulse, 'hammer');
-      ctx.ui.hitMarker(broke, true);
+      ctx.ui.hitMarker(broke, true, broke);
       ctx.audio.play('hammerHit', point, { gain: 0.95 });
       ctx.audio.play('hitConfirm', null, { gain: 0.3, rate: broke ? 1.15 : 1.0 });
-      if (ctx.fx.addHole) ctx.fx.addHole(point, hitNormal, hitProp.mat || 'concrete', 2.0);
+      if (!broke && ctx.fx.addDent) ctx.fx.addDent(point, hitNormal, hitProp.mat || 'concrete', 1.7, { kind: 'prop', ref: hitProp });
       ctx.fx.impactByMat(point, hitNormal, hitProp.mat || 'concrete');
       ctx.addShake(w.shake);
+      ctx.addKick(0.02, rnd(-w.kickYaw, w.kickYaw), rnd(-w.kickRoll, w.kickRoll));
+      if (ctx.buzz) ctx.buzz(broke ? 22 : 14);
       ctx.hitstop(broke ? w.hitstop : 0.028);
     } else if (hitDebris) {
       const dm = hitDebris.matType || 'concrete';
       if (ctx.destructibles.hitDebris(hitDebris, w.damage, point, dirC, 9)) {
-        ctx.ui.hitMarker(true, true);
+        ctx.ui.hitMarker(true, true, true);
         ctx.audio.play('knock', point, { gain: 0.8, rate: 1.4 });
         ctx.audio.play('hitConfirm', null, { gain: 0.3, rate: 1.2 });
         ctx.fx.impact(point, hitNormal, dm);
         ctx.addShake(w.shake * 0.7);
+        if (ctx.buzz) ctx.buzz(18);
+        ctx.hitstop(0.03);
       } else {
         const m = hitDebris.body.mass();
         hitDebris.body.applyImpulse({ x: dirC.x * m * 9, y: (dirC.y + 0.4) * m * 9, z: dirC.z * m * 9 }, true);
@@ -878,7 +924,10 @@ export class WeaponSystem {
         ctx.audio.play('thud', point, { gain: 0.8 });
         ctx.ui.hitMarker(false, true);
         ctx.fx.impact(point, hitNormal, dm);
+        if (ctx.fx.addDent) ctx.fx.addDent(point, hitNormal, dm, 1.3, { kind: 'debris', ref: hitDebris });
         ctx.addShake(w.shake * 0.7);
+        ctx.addKick(0.014, rnd(-w.kickYaw, w.kickYaw), rnd(-w.kickRoll, w.kickRoll));
+        ctx.hitstop(0.026);
       }
     } else if (hit) {
       // 정적 월드(백·바닥·가구) 타격도 재질 피광음 + 균열 데칼 + 히트마커
@@ -886,9 +935,12 @@ export class WeaponSystem {
       ctx.audio.play('thud', point, { gain: 0.75 });
       ctx.audio.play('hitConfirm', null, { gain: 0.3 });
       ctx.fx.impact(point, hitNormal, mat);
-      if (ctx.fx.addHole) ctx.fx.addHole(point, hitNormal, mat, 2.2);
+      // v2.2: 정적 월드에도 총알 구멍이 아닌 둔기 압흔·균열(dent) 데칼
+      if (ctx.fx.addDent) ctx.fx.addDent(point, hitNormal, mat, 1.9, null);
       ctx.ui.hitMarker(false, true);
       ctx.addShake(w.shake * 0.5);
+      ctx.addKick(0.016, rnd(-w.kickYaw, w.kickYaw), rnd(-w.kickRoll, w.kickRoll));
+      if (ctx.buzz) ctx.buzz(12);
       ctx.hitstop(0.028);
     }
   }
@@ -1057,8 +1109,10 @@ export class WeaponSystem {
         ctx.scene.remove(r.mesh);
         this._disposeTree(r.mesh);
         this.rockets.splice(k, 1);
-        ctx.hitstop(r.w.hitstop || 0.02);
-        ctx.destructibles.explodeAt(boomPos, { radius: r.w.rocketRadius, damage: r.w.rocketDamage, impulse: r.w.rocketImpulse, chain: 1, normal: boomNormal || undefined });
+        // v2.2: 폭발 hitstop 42ms + 명중한 대상 소유자를 그을음(scorch)에 부착
+        ctx.hitstop(r.w.hitstop || 0.042);
+        const owner = hit ? this._ownerForInfo(ctx.colliderMap.get(hit.handle)) : null;
+        ctx.destructibles.explodeAt(boomPos, { radius: r.w.rocketRadius, damage: r.w.rocketDamage, impulse: r.w.rocketImpulse, chain: 1, normal: boomNormal || undefined, owner });
       }
     }
     // 공유 로켓 조명: 가장 최근 로켓 위치로 이동, 로켓 없으면 0
@@ -1189,11 +1243,11 @@ export class WeaponSystem {
       if (e < 0.15) { const k = easeOut(e / 0.15); oz -= 0.28 * k; oy -= 0.16 * k; rx -= 0.5 * k; }
       else if (e < 0.6) { oy -= 0.95; rx -= 0.25; }
       else if (e < 0.96) { const k = easeOut((e - 0.6) / 0.36); oy -= 0.95 * (1 - k); rx -= 0.5 * (1 - k); oz -= 0.2 * (1 - k); }
-      ox += rec * 0.05; rx += rec * 0.4; oz += rec * 0.08;
+      ox += rec * 0.05; rx += rec * 0.4; oz += rec * 0.08; rz += rec * w.vmRoll * a.side;
       oy += Math.sin(performance.now() * 0.002) * 0.004;
       g.visible = true;
     } else if (w.id === 'rpg') {
-      oz += rec * 0.14; rx += rec * 0.22; oy += rec * 0.015;
+      oz += rec * 0.14; rx += rec * 0.22; oy += rec * 0.015; rz += rec * w.vmRoll * a.side; ry += rec * 0.04 * a.side;
       // v2.1(G-9): 탄두가 뾱 나타나던 팝인 → 꼬리에서 앞으로 밀려 들어오는 장전 모션
       if (vm.warhead) {
         const c = this.cooldowns[i];
@@ -1211,7 +1265,9 @@ export class WeaponSystem {
     } else {
       oz += rec * (w.id === 'shotgun' ? 0.11 : 0.055);
       rx += rec * (w.id === 'shotgun' ? 0.14 : 0.055);
-      oy += rec * 0.008;
+      oy += rec * (w.id === 'shotgun' ? 0.02 : 0.008);
+      // v2.2: 무기별 방향성 롤/요 — 좌우 랜덤 사이드로 뒤틀림 복귀
+      rz += rec * (w.vmRoll || 0) * a.side; ry += rec * 0.05 * a.side;
       if (w.id === 'shotgun' && vm.pump) {
         if (a.pumpT >= 0) {
           const k = a.pumpT / w.pumpTime;
@@ -1243,7 +1299,7 @@ export class WeaponSystem {
     this.trigger = false;
     this.queuedShot = 0;
     this.spreadHeat = 0;
-    for (const an of this.anim) { an.recoil = 0; an.swingT = -1; an.hitDone = true; an.pumpT = -1; }
+    for (const an of this.anim) { an.recoil = 0; an.side = 0; an.swingT = -1; an.hitDone = true; an.pumpT = -1; }
     this.vm.forEach((vm, k) => {
       if (vm.flash) vm.flash.visible = false;
       if (vm.warhead) { vm.warhead.visible = true; vm.warhead.position.z = vm.warheadBaseZ !== undefined ? vm.warheadBaseZ : -0.77; vm.warhead.position.y = 0; }

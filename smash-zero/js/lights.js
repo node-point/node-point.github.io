@@ -241,6 +241,8 @@ export class LightSystem {
     if (ctx.keyLight) ctx.keyLight.intensity = b.key.intensity * this.keyFactor();
     if (ctx.hemiLight) ctx.hemiLight.intensity = b.hemi.intensity * this.hemiFactor();
     if (ctx.spotLight) ctx.spotLight.intensity = b.spot.intensity * this.spotFactor();
+    // v2.2: 림/백 필 라이트 — 헤미와 같은 조명 배율을 따라간다 (조명을 끄면 함께 어두워짐)
+    if (ctx.rimLight && b.rim) ctx.rimLight.intensity = b.rim.intensity * this.hemiFactor();
     if (ctx.pointLights) {
       for (let i = 0; i < 3; i++) {
         const zb = b.zone[i]; if (!zb) continue;
@@ -274,6 +276,8 @@ export class LightSystem {
     if (!fx || fx.destroyed) return;
     const ctx = this.ctx;
     fx.destroyed = true;
+    // v2.2: 조명이 파괴되면 붙어 있던 데칼도 즉시 제거
+    if (ctx.fx && ctx.fx.removeDecalsFor) ctx.fx.removeDecalsFor(fx);
     this.destroyed++;
     this.zoneRemain[fx.zone] = Math.max(0, this.zoneRemain[fx.zone] - 1);
     this.zoneFlicker[fx.zone]++;
