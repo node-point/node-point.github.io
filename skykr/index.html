@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070B14">
+  <meta name="description" content="SKYKR — 전 세계 상공 실시간 항공기 레이더. 글로벌 프리셋(세계 전체·도쿄·방콕·런던·뉴욕), 다크 콕핏 디자인, 고도별 컬러 코딩, 계기판 카드, 공항 픽업 타이밍 추정, 오프라인 벡터 지도 폴백을 갖춘 PWA.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SKYKR">
+  <title>SKYKR — 글로벌 하늘 레이더</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body class="is-demo">
+  <div id="app">
+    <!-- 내장 벡터 세계 지도(전셉 대륙 1:50m + 한반도·프리셋 지역 1:10m 상세 + 국가 경계선): 타일/Leaflet CDN 실패 시 즉시 드러나는 백업 레이어 -->
+    <svg id="backupMap" class="backup-map" aria-hidden="true" preserveAspectRatio="none">
+      <defs>
+        <radialGradient id="oceanGrad" cx="52%" cy="46%" r="74%">
+          <stop offset="0%" stop-color="#0B1E39"/>
+          <stop offset="52%" stop-color="#071528"/>
+          <stop offset="100%" stop-color="#030811"/>
+        </radialGradient>
+        <linearGradient id="landGrad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#18385B"/>
+          <stop offset="52%" stop-color="#102744"/>
+          <stop offset="100%" stop-color="#0B1B31"/>
+        </linearGradient>
+        <radialGradient id="oceanHaze" cx="48%" cy="52%" r="44%">
+          <stop offset="0%" stop-color="#1D4E7A" stop-opacity=".2"/>
+          <stop offset="60%" stop-color="#0B2948" stop-opacity=".06"/>
+          <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect x="0" y="0" width="100%" height="100%" fill="url(#oceanGrad)"/>
+      <rect x="0" y="0" width="100%" height="100%" fill="url(#oceanHaze)"/>
+      <g id="mapGrid"></g>
+      <g id="mapLand"></g>
+      <g id="mapCoastGlow"></g>
+      <g id="mapBorders"></g>
+      <g id="mapLabels"></g>
+    </svg>
+
+    <!-- v2.1: 지명·대륙 라벨 전용 오버레이 — 항공기 점/실루엣 위에서도 선명하게 읽히도록 캔버스 상단에 배치 -->
+    <svg id="mapLabelOverlay" class="map-label-overlay" aria-hidden="true" preserveAspectRatio="none"></svg>
+
+    <!-- Leaflet 타일 레이어 (스크립트가 없으면 투명 레이어 아래 내장 벡터 지도가 보임) -->
+    <div id="map" role="application" aria-label="실시간 항공기 레이더 지도"></div>
+
+    <!-- 항공기 고속 캔버스 렌더러 (v2.1 — 전 세계 12,000대+ 동시 표시) -->
+    <canvas id="aircraftCanvas" class="aircraft-canvas" aria-hidden="true"></canvas>
+    <!-- v2.1: 콜사인·선택 배지 전용 상단 캔버스 — 지명 라벨(z=6) 위에서도 가려지지 않게 -->
+    <canvas id="aircraftLabelCanvas" class="aircraft-label-canvas" aria-hidden="true"></canvas>
+
+    <!-- 콕핏 비네트 · 스캔라인 -->
+    <div id="mapFx" aria-hidden="true"></div>
+
+    <!-- 내장 지도 폴백 엔진 / 레이더 효과 레이어 -->
+    <div id="fallbackOverlay" class="fallback-overlay" aria-hidden="true">
+      <svg id="fallbackTrailSvg" class="fallback-layer-svg fallback-trail" aria-hidden="true"></svg>
+      <svg id="fallbackRingsSvg" class="fallback-layer-svg" aria-hidden="true"></svg>
+      <svg id="fallbackAirspaceSvg" class="fallback-layer-svg" aria-hidden="true"></svg>
+      <div id="fallbackAirports"></div>
+      <div id="radarSweep" class="radar-sweep off" aria-hidden="true">
+        <div class="radar-sweep__beam"></div>
+        <div class="radar-sweep__cross"></div>
+      </div>
+      <div id="fallbackMarkers"></div>
+    </div>
+
+    <!-- 상단 슬림 HUD -->
+    <header class="hud glass" aria-label="레이더 상단 상태 표시줄">
+      <div class="brand-area">
+        <button class="brand" id="brandHome" type="button" aria-label="SKYKR 세계 전체 보기" data-testid="brandHome">
+          <span class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 36 36" fill="none">
+              <circle cx="18" cy="18" r="15.5" stroke="currentColor" stroke-opacity=".18"/>
+              <circle cx="18" cy="18" r="10.5" stroke="currentColor" stroke-opacity=".3" stroke-dasharray="2 3"/>
+              <path d="M18 5.5a12.5 12.5 0 0 1 12.5 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              <path d="M18 7.2c1.2 0 2 4.2 2.2 8.4l7.7 4.6v1.7L20 19.7v4.6l3.1 2.1v1.2L18 26.6l-5.1 1v-1.2l3.1-2.1v-4.6l-7.9 2.2v-1.7l7.7-4.6C16 11.4 16.8 7.2 18 7.2Z" fill="currentColor"/>
+              <circle cx="18" cy="18" r="1.3" fill="#07101F"/>
+            </svg>
+          </span>
+          <span class="brand-text">
+            <strong>SKYKR</strong>
+            <span>글로벌 하늘 레이더</span>
+          </span>
+        </button>
+        <span class="hud-divider" aria-hidden="true"></span>
+        <div class="status-block">
+          <span class="status-badge demo" id="modeBadge" title="데이터 모드">
+            <i class="status-dot" aria-hidden="true"></i>
+            <b id="modeLabel">DEMO</b>
+          </span>
+          <span class="last-updated" id="lastUpdated" aria-live="off">--:--:-- KST</span>
+        </div>
+      </div>
+
+      <div class="search-wrap">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/>
+            <path d="m16 16 4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <input id="searchInput" type="search" placeholder="콜사인 · 기종 · 항공사 검색" autocomplete="off" spellcheck="false" aria-label="항공기 검색" aria-autocomplete="list" aria-controls="searchResults" aria-expanded="false">
+          <button class="search-clear" id="searchClear" type="button" aria-label="검색어 지우기" hidden>×</button>
+          <span class="search-kbd" aria-hidden="true">⌘K</span>
+        </div>
+        <div class="search-results" id="searchResults" role="listbox" aria-label="검색 결과" hidden></div>
+      </div>
+
+      <div class="count-pill" title="현재 필터에 표시되는 항공기 수">
+        <b id="countNum">57</b><span id="countLabel">대 표시</span>
+      </div>
+
+      <div class="hud-actions">
+        <button class="icon-btn active" id="sweepToggle" type="button" aria-label="레이더 스윕 효과 켜기 또는 끄기" aria-pressed="true" title="레이더 스윕" data-testid="sweepToggle">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.4" stroke="currentColor" stroke-width="1.6"/>
+            <circle cx="12" cy="12" r="4.4" stroke="currentColor" stroke-width="1.2" stroke-opacity=".55" stroke-dasharray="1.6 2.4"/>
+            <path d="M12 12 18.2 7.8A7.6 7.6 0 0 0 12 4.4" fill="currentColor" fill-opacity=".28"/>
+            <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
+            <circle cx="15.8" cy="9.6" r="1.1" fill="currentColor"/>
+          </svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" type="button" aria-label="레이더 설정 열기" title="설정" data-testid="settingsBtn">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M19.2 13.4a7.7 7.7 0 0 0 0-2.8l2-1.5-1.9-3.3-2.4.9a7.9 7.9 0 0 0-2.4-1.4L14.2 2.8h-4.4l-.3 2.5a7.9 7.9 0 0 0-2.4 1.4l-2.4-.9-1.9 3.3 2 1.5a7.7 7.7 0 0 0 0 2.8l-2 1.5 1.9 3.3 2.4-.9a7.9 7.9 0 0 0 2.4 1.4l.3 2.5h4.4l.3-2.5a7.9 7.9 0 0 0 2.4-1.4l2.4.9 1.9-3.3-2-1.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 원탭 카메라 프리셋 -->
+    <nav class="presets glass" aria-label="카메라 프리셋" data-testid="presets">
+      <button class="preset-btn active" type="button" data-preset="all" aria-current="true" data-testid="preset-all">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5 9.2 5l5.6 2.5L20 5v11.5L14.8 19l-5.6-2.5L4 19V7.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.2 5v11.5M14.8 7.5V19" stroke="currentColor" stroke-width="1.3"/></svg>
+        한반도 전체
+      </button>
+      <button class="preset-btn" type="button" data-preset="seoul" data-testid="preset-seoul">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="6.6" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        인천·김포
+      </button>
+      <button class="preset-btn" type="button" data-preset="jeju" data-testid="preset-jeju">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5.3 15.6c2.4 2 4.7 2.8 7 2.8 3.8 0 6.4-2.2 6.4-5.1 0-3.2-3.2-5.2-7.1-5.2-3.1 0-5.8 1.4-5.8 3.8 0 1.2.7 2.2 1.5 2.9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="17.6" cy="8.2" r="1.4" fill="currentColor"/></svg>
+        제주
+      </button>
+      <button class="preset-btn" type="button" data-preset="busan" data-testid="preset-busan">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 17.2c3.1-1.7 5.4-2.1 8-2.1s4.9.4 8 2.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M7 12h10l-1.4-4.6H8.4L7 12Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 14.5h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        김해
+      </button>
+      <button class="preset-btn" type="button" data-preset="gunsan" data-testid="preset-gunsan">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7.2" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.5v9M7.5 12h9" stroke="currentColor" stroke-width="1.2" stroke-opacity=".65"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>
+        군산 상공
+      </button>
+      <button class="preset-btn" type="button" data-preset="world" data-testid="preset-world">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.6"/><path d="M4 12h16M12 4c2.4 2.2 3.6 5 3.6 8s-1.2 5.8-3.6 8c-2.4-2.2-3.6-5-3.6-8S9.6 6.2 12 4Z" stroke="currentColor" stroke-width="1.3"/></svg>
+        세계 전체
+      </button>
+      <button class="preset-btn" type="button" data-preset="tokyo" data-testid="preset-tokyo">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 6.5h14M7 10h10M9 10v10M15 10v10M6.5 20h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        도쿄(HND/NRT)
+      </button>
+      <button class="preset-btn" type="button" data-preset="bangkok" data-testid="preset-bangkok">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3.5 15.5 10h-7L12 3.5ZM6 10h12M5 20h14M8 20v-6M16 20v-6M4.5 14h15" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        방콕(BKK)
+      </button>
+      <button class="preset-btn" type="button" data-preset="london" data-testid="preset-london">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 21V7l3-3 3 3v14M7.5 21h9M12 7v3M10.5 12h3v2.5h-3z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        런던(LHR)
+      </button>
+      <button class="preset-btn" type="button" data-preset="newyork" data-testid="preset-newyork">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l1 2.5h-2L12 3ZM11 5.5h2V19h-2zM7 21h10M10 9l-3-2M14 9l3-2M9 21v-2h6v2" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        뉴욕(JFK)
+      </button>
+    </nav>
+
+    <!-- 지도 확대/축소/재센터 -->
+    <div class="map-controls glass" role="group" aria-label="지도 조작">
+      <button id="zoomInBtn" type="button" aria-label="확대" title="확대" data-testid="zoomIn">+</button>
+      <button id="zoomOutBtn" type="button" aria-label="축소" title="축소" data-testid="zoomOut">−</button>
+      <button id="recenterBtn" type="button" aria-label="세계 전체로 재센터" title="세계 전체 보기" data-testid="recenter">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <!-- 고도 범례 -->
+    <aside class="legend glass" aria-label="고도 색상 범례">
+      <div class="legend-head"><span>ALTITUDE</span><em>FT</em></div>
+      <div class="legend-row"><i style="--c:#34D399"></i><span>지상–10,000</span></div>
+      <div class="legend-row"><i style="--c:#FBBF24"></i><span>10,000–25,000</span></div>
+      <div class="legend-row"><i style="--c:#38BDF8"></i><span>25,000+ 순항</span></div>
+      <div class="legend-sep"></div>
+      <div class="legend-row emergency"><i></i><span>비상 스쿼크</span></div>
+    </aside>
+
+    <!-- 하단 도구: 고도 필터 · 빠른 필터(비상/항공사/국가) · 오버레이 토글 -->
+    <section class="bottom-dock glass" aria-label="항공기 필터 및 레이어" data-testid="bottomDock">
+      <div class="filter-group" role="group" aria-label="고도 필터">
+        <button class="filter-chip active" type="button" data-filter="all" aria-pressed="true" data-testid="filter-all">전체 <span class="filter-count">57</span></button>
+        <button class="filter-chip" type="button" data-filter="low" aria-pressed="false" data-testid="filter-low"><i class="fdot low"></i>저고도 <span class="filter-count">7</span></button>
+        <button class="filter-chip" type="button" data-filter="mid" aria-pressed="false" data-testid="filter-mid"><i class="fdot mid"></i>중고도 <span class="filter-count">13</span></button>
+        <button class="filter-chip" type="button" data-filter="cruise" aria-pressed="false" data-testid="filter-cruise"><i class="fdot cruise"></i>순항 <span class="filter-count">37</span></button>
+      </div>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <div class="quick-filters" role="group" aria-label="빠른 필터">
+        <button class="filter-chip quick-chip emergency-chip" id="emergencyFilterBtn" type="button" aria-pressed="false" title="비상 스쿼크 7500·7600·7700만 표시" data-testid="emergencyFilterBtn">
+          <i class="fdot emergency"></i>비상 <span class="filter-count" id="emergencyCount">0</span>
+        </button>
+        <button class="filter-chip quick-chip quick-open-btn" id="quickFilterBtn" type="button" aria-expanded="false" aria-controls="quickFilterPopover" data-testid="quickFilterBtn">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          항공사·국가 <span class="quick-badge" id="quickFilterBadge" hidden>0</span>
+        </button>
+      </div>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <div class="dock-toggles">
+        <button class="dock-toggle active" id="ringsToggle" type="button" aria-pressed="true" title="레이더 동심원 50·100·150 NM" data-testid="ringsToggle">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.2 2.8"/><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="1.4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
+          <span class="dock-label">동심원</span>
+        </button>
+        <button class="dock-toggle active" id="airspaceToggle" type="button" aria-pressed="true" title="공항 마커 및 공역 표시" data-testid="airspaceToggle">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8.5 9.5 6l5 2.5L20 6v9.5L14.5 18l-5-2.5L4 18V8.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="9.5" cy="6" r="1.4" fill="currentColor"/><circle cx="14.5" cy="8.5" r="1.4" fill="currentColor"/></svg>
+          <span class="dock-label">공역·공항</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- v2.1: 항공사(콜사인 프리픽스) · 국가 빠른 필터 팝오버 -->
+    <section class="quick-filter-popover glass-strong" id="quickFilterPopover" aria-hidden="true" data-testid="quickFilterPopover" aria-labelledby="quickFilterTitle">
+      <div class="popover-head">
+        <div>
+          <span class="eyebrow">QUICK FILTER</span>
+          <h3 id="quickFilterTitle">항공사 · 국가 빠른 필터</h3>
+        </div>
+        <button class="icon-btn" id="closeQuickFilter" type="button" aria-label="빠른 필터 닫기" data-testid="closeQuickFilter">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <p class="popover-help">현재 수신된 항공기의 콜사인 앞 3글자(항공사 코드)와 국가로 즉시 추립니다. 고도 필터·비상 토글과 함께 적용됩니다.</p>
+      <div class="quick-filter-section">
+        <label for="airlineFilterSelect">항공사 <em>콜사인 프리픽스</em></label>
+        <select id="airlineFilterSelect" class="select-dark quick-select" data-testid="airlineFilterSelect"><option value="">전체 항공사</option></select>
+        <div class="quick-picks" id="airlineQuickPicks" aria-label="항공사 빠른 선택"></div>
+      </div>
+      <div class="quick-filter-section">
+        <label for="countryFilterSelect">국가 <em>수신 데이터 기준</em></label>
+        <select id="countryFilterSelect" class="select-dark quick-select" data-testid="countryFilterSelect"><option value="">전체 국가</option></select>
+        <div class="quick-picks" id="countryQuickPicks" aria-label="국가 빠른 선택"></div>
+      </div>
+      <div class="quick-filter-foot">
+        <span id="quickFilterSummary">필터 없음</span>
+        <button class="mini-btn" id="clearQuickFilters" type="button" data-testid="clearQuickFilters">필터 초기화</button>
+      </div>
+    </section>
+
+    <!-- v2.1: 공항 클릭 → 반경 120km 주변 이·착륙/접근 추정 보드 -->
+    <aside class="airport-board glass-strong" id="airportBoard" aria-hidden="true" data-testid="airportBoard" aria-labelledby="airportBoardTitle">
+      <div class="airport-board-head">
+        <div>
+          <span class="eyebrow">AIRPORT TRAFFIC · 120 KM</span>
+          <h3 id="airportBoardTitle"><b id="airportBoardCode">—</b><span id="airportBoardName">공항을 선택하세요</span></h3>
+        </div>
+        <button class="icon-btn" id="closeAirportBoard" type="button" aria-label="공항 보드 닫기" data-testid="closeAirportBoard">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="airport-stats">
+        <div><span>반경 120km</span><b id="airportTotal">0</b><em>대</em></div>
+        <div><span>저고도 접근·이륙 추정</span><b id="airportLow">0</b><em>대</em></div>
+        <div><span>상공 통과 10,000ft+</span><b id="airportOver">0</b><em>대</em></div>
+      </div>
+      <p class="airport-board-note">실시간 위치 기반 주변 추정치 (실제 스케줄·지연 미연결)</p>
+      <div class="airport-board-list-head"><span>접근·저고도 우선 · 거리순 TOP 8</span><em>행을 누르면 기체를 선택합니다</em></div>
+      <div class="airport-board-list" id="airportBoardList"></div>
+    </aside>
+
+    <div class="map-credit" id="mapCredit" aria-hidden="true">
+      지도 불러오는 중 <span>|</span> 데이터 adsb.fi / adsb.lol / OpenSky — 비상업 개인용
+    </div>
+
+    <!-- 항공기 선택 계기판 카드 (데스크톱 좌측 플로팅 / 모바일 하단 시트) -->
+    <aside class="flight-card glass" id="flightCard" aria-label="선택한 항공기 계기판" aria-hidden="true" data-testid="flightCard">
+      <button class="sheet-handle" id="sheetHandle" type="button" aria-label="항공기 카드 접기 또는 펼치기" data-testid="sheetHandle">
+        <span aria-hidden="true"></span>
+      </button>
+      <div class="card-head">
+        <div class="ac-ident">
+          <span class="airline-badge" id="cardAirlineDot" aria-hidden="true"><i></i></span>
+          <div class="ac-title">
+            <div class="callsign-line">
+              <h2 id="cardCallsign">—</h2>
+              <span class="status-pill is-cruise" id="cardStatus">순항</span>
+            </div>
+            <p id="cardAirline">항공사 미확인</p>
+          </div>
+        </div>
+        <button class="icon-btn card-close" id="closeCard" type="button" aria-label="항공기 선택 해제" data-testid="closeCard">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <div class="card-scroll" id="cardScroll">
+        <div class="card-meta" aria-label="기종 및 등록 정보">
+          <span class="meta-chip" id="cardType">기종 미확인</span>
+          <span class="meta-chip" id="cardReg">등록 미확인</span>
+          <span class="meta-chip mono" id="cardHex">DEMO</span>
+        </div>
+
+        <div class="gauges" aria-label="비행 계기">
+          <div class="gauge">
+            <div class="gauge-label"><span>고도</span><em>ALT</em></div>
+            <div class="gauge-value"><strong id="gAltMain">—</strong><span class="gauge-unit" id="gAltUnit">ft</span></div>
+            <div class="gauge-sub" id="gAltSub">미확인</div>
+          </div>
+          <div class="gauge">
+            <div class="gauge-label"><span>속도</span><em>GS</em></div>
+            <div class="gauge-value"><strong id="gSpdMain">—</strong><span class="gauge-unit" id="gSpdUnit">kt</span></div>
+            <div class="gauge-sub" id="gSpdSub">미확인</div>
+          </div>
+          <div class="gauge">
+            <div class="gauge-label"><span>기수</span><em>HDG</em></div>
+            <div class="gauge-value"><strong id="gHdgMain">—</strong><span class="gauge-unit" id="gHdgUnit"></span></div>
+            <div class="gauge-sub" id="gHdgSub">방위 미확인</div>
+          </div>
+          <div class="gauge">
+            <div class="gauge-label"><span>수직속도</span><em>V/S</em><span class="vs-badge level" id="gVsBadge">미확인</span></div>
+            <div class="gauge-value"><strong id="gVsMain">—</strong></div>
+            <div class="gauge-sub" id="gVsSub">ft/min</div>
+          </div>
+        </div>
+
+        <div class="viz-row">
+          <div class="mini-viz compass-viz">
+            <div class="viz-head"><span>나침반</span><em id="compassVal">—</em></div>
+            <svg class="compass-svg" viewBox="0 0 100 100" aria-hidden="true">
+              <defs>
+                <linearGradient id="compassNeedleGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#7DD3FC"/>
+                  <stop offset="100%" stop-color="#38BDF8"/>
+                </linearGradient>
+              </defs>
+              <circle cx="50" cy="50" r="38" class="compass-ring"/>
+              <circle cx="50" cy="50" r="28" class="compass-ring inner"/>
+              <g class="compass-ticks">
+                <line x1="50" y1="12" x2="50" y2="17"/>
+                <line x1="50" y1="83" x2="50" y2="88"/>
+                <line x1="12" y1="50" x2="17" y2="50"/>
+                <line x1="83" y1="50" x2="88" y2="50"/>
+                <line x1="23.1" y1="23.1" x2="26.6" y2="26.6" transform="rotate(45 50 50)"/>
+                <line x1="76.9" y1="23.1" x2="73.4" y2="26.6" transform="rotate(45 50 50)"/>
+                <line x1="23.1" y1="76.9" x2="26.6" y2="73.4" transform="rotate(45 50 50)"/>
+                <line x1="76.9" y1="76.9" x2="73.4" y2="73.4" transform="rotate(45 50 50)"/>
+              </g>
+              <g id="compassNeedle">
+                <path d="M50 17 55.5 50 50 46.5 44.5 50Z" fill="url(#compassNeedleGrad)"/>
+                <path d="M50 83 54.4 50 50 53.5 45.6 50Z" fill="rgba(148,163,184,.35)"/>
+                <circle cx="50" cy="50" r="3.2" fill="#0B1424" stroke="#7DD3FC" stroke-width="1.2"/>
+              </g>
+              <text x="50" y="9" text-anchor="middle" class="compass-cardinal">N</text>
+              <text x="94" y="53" text-anchor="middle" class="compass-cardinal">E</text>
+              <text x="50" y="98" text-anchor="middle" class="compass-cardinal">S</text>
+              <text x="6" y="53" text-anchor="middle" class="compass-cardinal">W</text>
+            </svg>
+          </div>
+          <div class="mini-viz profile-viz">
+            <div class="viz-head"><span>고도 프로파일</span><em>최근 궤적</em></div>
+            <svg class="profile-svg" id="profileSvg" viewBox="0 0 180 68" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="profile-foot"><span id="profileMin">—</span><span id="profileMax">—</span></div>
+          </div>
+        </div>
+
+        <div class="squawk-row">
+          <div class="squawk-left">
+            <span class="squawk-label">스쿼크 <em>SQUAWK</em></span>
+            <b id="cardSquawk">미확인</b>
+          </div>
+          <span class="squawk-state normal" id="squawkState">정보 없음</span>
+        </div>
+
+        <div class="card-actions">
+          <button class="btn-secondary toggle-btn" id="trackBtn" type="button" aria-pressed="false" data-testid="trackBtn">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="6" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><path d="M12 2.5v3.2M12 18.3v3.2M2.5 12h3.2M18.3 12h3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <span id="trackBtnLabel">추적 고정</span>
+          </button>
+          <button class="btn-primary" id="pickupBtn" type="button" aria-expanded="false" data-testid="pickupBtn">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 15.2h14M6.2 15.2l1.1-5.4h9.4l1.1 5.4" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="8" cy="16.6" r="1.7" fill="currentColor"/><circle cx="16" cy="16.6" r="1.7" fill="currentColor"/><path d="M12 5.5v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            픽업 계산기
+          </button>
+        </div>
+
+        <div class="pickup-panel" id="pickupPanel" aria-hidden="true">
+          <div class="pickup-title-row">
+            <span class="pickup-title"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" aria-hidden="true"><path d="M4.5 15.4h15M6 15.4l1.2-5.7h9.6L18 15.4" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="8.3" cy="17" r="1.5" fill="currentColor"/><circle cx="15.7" cy="17" r="1.5" fill="currentColor"/></svg>도착 공항 픽업 타이밍</span>
+            <span class="estimate-chip">추정치</span>
+          </div>
+          <div class="pickup-grid">
+            <label class="pickup-field" for="pickupAirport">
+              <span>도착 공항</span>
+              <select id="pickupAirport" data-testid="pickupAirport"></select>
+            </label>
+            <label class="pickup-field" for="pickupDrive">
+              <span>공항까지 이동</span>
+              <select id="pickupDrive" data-testid="pickupDrive">
+                <option value="20">약 20분</option>
+                <option value="30" selected>약 30분</option>
+                <option value="45">약 45분</option>
+                <option value="60">약 60분</option>
+              </select>
+            </label>
+          </div>
+          <div class="pickup-inline-row">
+            <div class="pickup-stats">
+              <span title="직선거리">거리 <b id="pickupDist">—</b></span>
+              <i aria-hidden="true"></i>
+              <span title="현재 속도 기준 남은 비행 시간">비행 <b id="pickupEta">—</b></span>
+            </div>
+            <div class="pickup-buffer">
+              <span>입국·수하물</span>
+              <div class="segmented mini" id="pickupBufferGroup" role="group" aria-label="입국 및 수하물 소요 시간" data-testid="pickupBufferGroup">
+                <button type="button" data-min="30">30분</button>
+                <button type="button" data-min="45" class="active" aria-pressed="true">45분</button>
+                <button type="button" data-min="60">60분</button>
+              </div>
+            </div>
+          </div>
+          <div class="depart-box">
+            <div class="depart-main">
+              <span class="depart-label">권장 출발 시각</span>
+              <b id="pickupTime">--:--</b>
+            </div>
+            <span class="depart-note" id="pickupNote">현재 위치 기준</span>
+          </div>
+          <p class="pickup-disclaimer">직선거리·현재 속도 기준 단순 추정치이며 실제 항로·지연을 반영하지 않습니다.</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 설정 모달 -->
+    <div class="modal-backdrop" id="settingsModal" aria-hidden="true">
+      <section class="modal glass-strong" id="settingsDialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" data-testid="settingsDialog">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">SYSTEM CONFIG</span>
+            <h2 id="settingsTitle">레이더 설정</h2>
+          </div>
+          <button class="icon-btn" id="closeSettings" type="button" aria-label="설정 닫기" data-testid="closeSettings">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="modal-body" id="modalBody">
+          <section class="setting-group">
+            <label class="setting-label" for="workerUrlInput">실시간 데이터 Worker URL</label>
+            <div class="input-with-action">
+              <input id="workerUrlInput" type="url" inputmode="url" placeholder="https://skykr-radar.xxxxx.workers.dev" autocomplete="off" spellcheck="false" aria-describedby="workerHint workerError">
+              <button class="mini-btn" id="clearWorker" type="button" data-testid="clearWorker">비우기</button>
+            </div>
+            <p class="hint" id="workerHint">비워 두면 고밀도 DEMO 시뮬레이션(57대)으로 동작합니다. Cloudflare Workers에 배포한 주소를 입력하면 실제 ADS-B 데이터(LIVE)를 불러옵니다. <b>전 세계 모드</b>는 OpenSky 전체(states/all)를 30초 캐시로 받아 전 세계 10,000대 이상을 한 화면에 그리고, <b>지역 250NM 모드</b>는 현재 지도 중심 반경 250NM(약 463km)을 15초 캐시로 조회하며 지도를 80km 이상 이동하면 자동으로 다시 조회합니다.</p>
+            <p class="field-error" id="workerError" role="alert" hidden></p>
+          </section>
+
+          <section class="setting-row">
+            <div class="setting-copy">
+              <label>실시간 모드</label>
+              <p>전 세계 = OpenSky 전체(기본 30초 갱신) · 지역 250NM = adsb.fi/adsb.lol 지역 조회(기본 15초)</p>
+            </div>
+            <div class="segmented" id="liveModeGroup" role="group" aria-label="실시간 모드" data-testid="liveModeGroup">
+              <button type="button" data-livemode="global" class="active" aria-pressed="true" data-testid="liveModeGlobal">전 세계</button>
+              <button type="button" data-livemode="region" aria-pressed="false" data-testid="liveModeRegion">지역 250NM</button>
+            </div>
+          </section>
+
+          <section class="setting-row">
+            <div class="setting-copy">
+              <label>속도 단위</label>
+              <p>계기판의 주 단위를 선택합니다. kt ↔ km/h 항상 병기</p>
+            </div>
+            <div class="segmented" id="unitGroup" role="group" aria-label="속도 단위" data-testid="unitGroup">
+              <button type="button" data-unit="kt" class="active" aria-pressed="true">kt</button>
+              <button type="button" data-unit="kmh" aria-pressed="false">km/h</button>
+            </div>
+          </section>
+
+          <section class="setting-row">
+            <div class="setting-copy">
+              <label for="refreshSelect">데이터 갱신 주기</label>
+              <p>탭이 백그라운드로 가면 자동으로 정지합니다.</p>
+            </div>
+            <select id="refreshSelect" class="select-dark" data-testid="refreshSelect">
+              <option value="10">10초</option>
+              <option value="15">15초</option>
+              <option value="30" selected>30초</option>
+              <option value="60">60초</option>
+              <option value="120">120초</option>
+            </select>
+          </section>
+
+          <div class="info-box live-status-box" id="liveStatusBox" data-testid="liveStatusBox">
+            <div class="data-box-head"><span>LIVE STATUS</span><em id="liveStatState">DEMO</em></div>
+            <dl class="live-stats">
+              <div><dt>소스</dt><dd id="liveStatSource">—</dd></div>
+              <div><dt>캐시</dt><dd id="liveStatCache">—</dd></div>
+              <div><dt>항공기</dt><dd id="liveStatCount">57대</dd></div>
+              <div><dt>다음 갱신</dt><dd id="liveStatCountdown">—</dd></div>
+              <div><dt>마지막 갱신</dt><dd id="liveStatUpdated">DEMO 시뮬레이션</dd></div>
+            </dl>
+          </div>
+
+          <div class="info-box privacy-box">
+            <span class="info-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M12 3.5 19 6v5.3c0 4.2-2.8 7.4-7 9.2-4.2-1.8-7-5-7-9.2V6l7-2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m8.8 12 2.1 2.1 4.4-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <div>
+              <b>프라이버시</b>
+              <p>위치·개인정보 서버 수집 없음(브라우저 로컬 저장만)</p>
+            </div>
+          </div>
+
+          <div class="info-box data-box">
+            <div class="data-box-head"><span>DATA SOURCE</span><em id="modalLiveState">DEMO MODE</em></div>
+            <b>OpenSky Network(전 세계) · adsb.fi / adsb.lol / OpenSky Network(지역) — 비상업 개인용</b>
+            <p>Cloudflare Worker 중계 — 전 세계 모드 30초 캐시(OpenSky states/all, 429 시 최근 캐시·자동 백오프), 지역 모드 15초 캐시 · 지역 모드 API 키 없음 · 실제 수신 범위와 ADS-B 커버리지에 따라 항공기가 보이지 않을 수 있습니다.</p>
+          </div>
+
+          <div class="info-box safety-box">
+            <div>
+              <b>운항·안전 안내</b>
+              <p>참고용 정보이며 운항·관제·안전 판단에 사용할 수 없습니다</p>
+            </div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn-ghost" id="resetSettings" type="button" data-testid="resetSettings">설정 초기화</button>
+          <button class="btn-primary" id="saveSettings" type="button" data-testid="saveSettings">저장 및 적용</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <!-- 하단 운항·안전 면책 바 -->
+    <footer class="safety-bar" id="safetyBar" aria-label="운항 안전 면책 안내">
+      <span class="safety-dot" aria-hidden="true"></span><strong>안내</strong>
+      <span class="safety-text">참고용 정보이며 운항·관제·안전 판단에 사용할 수 없습니다</span>
+      <span class="safety-extra">· adsb.fi / adsb.lol / OpenSky — 비상업 개인용</span>
+    </footer>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="./app.js"></script>
+</body>
+</html>
