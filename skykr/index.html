@@ -115,7 +115,7 @@
       </div>
 
       <div class="count-pill" title="현재 필터에 표시되는 항공기 수">
-        <b id="countNum">120</b><span id="countLabel">대 표시</span>
+        <b id="countNum">360</b><span id="countLabel">대 표시</span>
       </div>
 
       <div class="hud-actions">
@@ -181,6 +181,10 @@
       </button>
     </nav>
 
+    <!-- v2.3: 프리셋 가로 스크롤 페이드 — 오른쪽(더 있음 ›) · 왼쪽(돌아감 ‹) -->
+    <span class="presets-fade presets-fade-left" id="presetsFadeLeft" aria-hidden="true"></span>
+    <span class="presets-fade presets-fade-right" id="presetsFadeRight" aria-hidden="true"></span>
+
     <!-- 지도 확대/축소/재센터 -->
     <div class="map-controls glass" role="group" aria-label="지도 조작">
       <button id="zoomInBtn" type="button" aria-label="확대" title="확대" data-testid="zoomIn">+</button>
@@ -190,23 +194,15 @@
       </button>
     </div>
 
-    <!-- 고도 범례 -->
-    <aside class="legend glass" aria-label="고도 색상 범례">
-      <div class="legend-head"><span>ALTITUDE</span><em>FT</em></div>
-      <div class="legend-row"><i style="--c:#34D399"></i><span>지상–10,000</span></div>
-      <div class="legend-row"><i style="--c:#FBBF24"></i><span>10,000–25,000</span></div>
-      <div class="legend-row"><i style="--c:#38BDF8"></i><span>25,000+ 순항</span></div>
-      <div class="legend-sep"></div>
-      <div class="legend-row emergency"><i></i><span>비상 스쿼크</span></div>
-    </aside>
+    <!-- v2.3: 우하단 고도(FT) 범례 카드 제거 — 하단 필터 바(전체·저고도·중고도·순항·비상)가 단일 범례이며, 고도 범위는 각 칩 title 로 안내 -->
 
     <!-- 하단 도구: 고도 필터 · 빠른 필터(비상/항공사/국가) · 오버레이 토글 -->
     <section class="bottom-dock glass" aria-label="항공기 필터 및 레이어" data-testid="bottomDock">
       <div class="filter-group" role="group" aria-label="고도 필터">
-        <button class="filter-chip active" type="button" data-filter="all" aria-pressed="true" data-testid="filter-all">전체 <span class="filter-count">120</span></button>
-        <button class="filter-chip" type="button" data-filter="low" aria-pressed="false" data-testid="filter-low"><i class="fdot low"></i>저고도 <span class="filter-count">14</span></button>
-        <button class="filter-chip" type="button" data-filter="mid" aria-pressed="false" data-testid="filter-mid"><i class="fdot mid"></i>중고도 <span class="filter-count">23</span></button>
-        <button class="filter-chip" type="button" data-filter="cruise" aria-pressed="false" data-testid="filter-cruise"><i class="fdot cruise"></i>순항 <span class="filter-count">83</span></button>
+        <button class="filter-chip active" type="button" data-filter="all" aria-pressed="true" data-testid="filter-all" title="전체 고도">전체 <span class="filter-count">360</span></button>
+        <button class="filter-chip" type="button" data-filter="low" aria-pressed="false" data-testid="filter-low" title="저고도 · 지상–10,000 ft"><i class="fdot low"></i>저고도 <span class="filter-count">27</span></button>
+        <button class="filter-chip" type="button" data-filter="mid" aria-pressed="false" data-testid="filter-mid" title="중고도 · 10,000–25,000 ft"><i class="fdot mid"></i>중고도 <span class="filter-count">46</span></button>
+        <button class="filter-chip" type="button" data-filter="cruise" aria-pressed="false" data-testid="filter-cruise" title="순항 · 25,000 ft 이상"><i class="fdot cruise"></i>순항 <span class="filter-count">287</span></button>
       </div>
       <span class="dock-sep" aria-hidden="true"></span>
       <div class="quick-filters" role="group" aria-label="빠른 필터">
@@ -280,9 +276,7 @@
       <div class="airport-board-list" id="airportBoardList"></div>
     </aside>
 
-    <div class="map-credit" id="mapCredit" aria-hidden="true">
-      내장 벡터 지도 © Natural Earth · OpenStreetMap contributors <span>|</span> 데이터 adsb.fi / adsb.lol / OpenSky — 비상업 개인용
-    </div>
+    <div class="map-credit" id="mapCredit" aria-hidden="true">내장 벡터 지도 © Natural Earth</div>
 
     <!-- 항공기 선택 계기판 카드 (데스크톱 좌측 플로팅 / 모바일 하단 시트) -->
     <aside class="flight-card glass" id="flightCard" aria-label="선택한 항공기 계기판" aria-hidden="true" data-testid="flightCard">
@@ -460,7 +454,7 @@
               <input id="workerUrlInput" type="url" inputmode="url" placeholder="https://skykr-radar.xxxxx.workers.dev" autocomplete="off" spellcheck="false" aria-describedby="workerHint workerError">
               <button class="mini-btn" id="clearWorker" type="button" data-testid="clearWorker">비우기</button>
             </div>
-            <p class="hint" id="workerHint">비워 두면 고밀도 DEMO 시뮬레이션(120대)으로 동작합니다. Cloudflare Workers에 배포한 주소를 입력하면 실제 ADS-B 데이터(LIVE)를 불러옵니다. <b>전 세계 모드</b>는 OpenSky 전체(states/all)를 30초 캐시로 받아 전 세계 10,000대 이상을 한 화면에 그리고, <b>지역 250NM 모드</b>는 현재 지도 중심 반경 250NM(약 463km)을 15초 캐시로 조회하며 지도를 80km 이상 이동하면 자동으로 다시 조회합니다.</p>
+            <p class="hint" id="workerHint">비워 두면 고밀도 DEMO 시뮬레이션(360대)으로 동작합니다. Cloudflare Workers에 배포한 주소를 입력하면 실제 ADS-B 데이터(LIVE)를 불러옵니다. <b>전 세계 모드</b>는 OpenSky 전체(states/all)를 30초 캐시로 받아 전 세계 10,000대 이상을 한 화면에 그리고, <b>지역 250NM 모드</b>는 현재 지도 중심 반경 250NM(약 463km)을 15초 캐시로 조회하며 지도를 80km 이상 이동하면 자동으로 다시 조회합니다.</p>
             <p class="field-error" id="workerError" role="alert" hidden></p>
           </section>
 
@@ -515,7 +509,7 @@
             <dl class="live-stats">
               <div><dt>소스</dt><dd id="liveStatSource">—</dd></div>
               <div><dt>캐시</dt><dd id="liveStatCache">—</dd></div>
-              <div><dt>항공기</dt><dd id="liveStatCount">120대</dd></div>
+              <div><dt>항공기</dt><dd id="liveStatCount">360대</dd></div>
               <div><dt>다음 갱신</dt><dd id="liveStatCountdown">—</dd></div>
               <div><dt>마지막 갱신</dt><dd id="liveStatUpdated">DEMO 시뮬레이션</dd></div>
             </dl>

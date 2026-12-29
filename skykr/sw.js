@@ -1,5 +1,5 @@
 /* SKYKR Service Worker — app shell + 선택적 타일/CDN 런타임 캐시 */
-const VERSION = 'skykr-v2.2.0';
+const VERSION = 'skykr-v2.3.0';
 const APP_CACHE = `${VERSION}-app`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const TILE_CACHE = `${VERSION}-tiles`;

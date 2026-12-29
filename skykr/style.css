@@ -285,15 +285,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
   pointer-events: none;
 }
 .map-label-overlay .grid-label {
-  fill: rgba(198, 222, 246, 0.82);
+  fill: rgba(198, 222, 246, 0.86);
   font-family: var(--font-mono);
   font-weight: 500;
   font-size: 9.5px;
   letter-spacing: 0.04em;
   paint-order: stroke;
-  stroke: rgba(3, 8, 17, 0.92);
-  stroke-width: 3px;
+  stroke: rgba(2, 6, 13, 0.96);
+  stroke-width: 4px;
   stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.95));
   pointer-events: none;
 }
 
@@ -1018,17 +1019,53 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
   overscroll-behavior-x: contain;
 }
 .presets::-webkit-scrollbar { display: none; }
-.presets.can-scroll-right {
-  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 36px), transparent 100%);
-  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 36px), transparent 100%);
+/* v2.3: 프리셋 가로 스크롤 좌/우 페이드 + 화살표(›/‹) — 위치·크기는 updatePresetScrollHint()가 설정 */
+.presets-fade {
+  position: fixed;
+  z-index: 29;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  opacity: 0;
+  border-radius: 14px;
+  transition: opacity 0.18s ease;
 }
-.presets.can-scroll-left {
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 36px, #000 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 36px, #000 100%);
+.presets-fade.show { opacity: 1; }
+.presets-fade-right {
+  background: linear-gradient(to right, rgba(10, 17, 31, 0) 0%, rgba(10, 17, 31, 0.78) 46%, rgba(11, 19, 34, 0.98) 100%);
+  box-shadow: inset -1px 0 0 rgba(148, 163, 184, 0.2);
 }
-.presets.can-scroll-left.can-scroll-right {
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 34px, #000 calc(100% - 34px), transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 34px, #000 calc(100% - 34px), transparent 100%);
+.presets-fade-right::after {
+  content: "\203A";
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-54%);
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  color: rgba(186, 230, 253, 0.92);
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+}
+.presets-fade-left {
+  background: linear-gradient(to left, rgba(10, 17, 31, 0) 0%, rgba(10, 17, 31, 0.78) 46%, rgba(11, 19, 34, 0.98) 100%);
+  box-shadow: inset 1px 0 0 rgba(148, 163, 184, 0.2);
+}
+.presets-fade-left::after {
+  content: "\2039";
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-54%);
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  color: rgba(186, 230, 253, 0.92);
+  text-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
 }
 .preset-btn {
   display: inline-flex;
@@ -1095,28 +1132,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
 .map-controls button:hover { background: rgba(56, 189, 248, 0.12); color: #fff; }
 .map-controls svg { display: block; }
 
-.legend {
-  position: fixed;
-  z-index: 24;
-  right: 14px;
-  bottom: calc(var(--safety-h) + 64px + env(safe-area-inset-bottom));
-  width: 132px;
-  padding: 10px 11px 9px;
-  border-radius: 14px;
-  background: rgba(10, 17, 31, 0.78);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.legend-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 1px; }
-.legend-head span { font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.12em; color: var(--muted); }
-.legend-head em { font-style: normal; font-family: var(--font-mono); font-size: 7.5px; color: var(--dim); }
-.legend-row { display: flex; align-items: center; gap: 7px; }
-.legend-row i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 7px var(--c); flex: 0 0 auto; }
-.legend-row span { font-size: 9.5px; color: var(--text-soft); white-space: nowrap; }
-.legend-row.emergency i { background: var(--red); box-shadow: 0 0 7px var(--red); animation: statusPulse 1.8s infinite; }
-.legend-row.emergency span { color: #FCA5A5; }
-.legend-sep { height: 1px; background: rgba(148, 163, 184, 0.11); margin: 1px 0; }
+/* v2.3: 우하단 고도(FT) 범례 카드 제거 — 하단 필터 바(고도 색 점 + 카운트)가 단일 범례 */
 
 .bottom-dock {
   position: fixed;
@@ -1919,7 +1935,7 @@ body.card-open .flight-card {
 }
 
 @media (max-width: 860px) {
-  :root { --safety-h: 29px; }
+  :root { --safety-h: 40px; }
 
   .hud {
     top: 8px;
@@ -1992,7 +2008,6 @@ body.card-open .flight-card {
   .map-controls button { width: 44px; height: 44px; font-size: 22px; }
   .map-controls button svg { width: 19px; height: 19px; }
 
-  .legend { display: none; }
   .map-credit { display: none; }
 
   /* v2.1 모바일 하단 필터: 2줄 컴팩트 — 고도 4버튼 + 비상/빠른필터 + 레이어 토글이 모두 화면 안에 표시 */
@@ -2140,11 +2155,22 @@ body.card-open .flight-card {
   .toast.show { transform: translate(-50%, 0); }
 
   .safety-bar {
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    flex-wrap: wrap;
+    row-gap: 1px;
+    padding: 4px 8px calc(3px + env(safe-area-inset-bottom));
     font-size: 9px;
-    gap: 4px;
+    gap: 0 4px;
   }
-  .safety-extra { display: none; }
+  /* v2.3: 모바일에서도 데이터 출처·비상업 안내를 하단 바에 한 번만(2번째 줄) 표시 — 지도 크레딧은 숨김 */
+  .safety-extra {
+    display: block;
+    flex: 0 0 100%;
+    font-size: 8px;
+    line-height: 1.25;
+    letter-spacing: 0;
+    text-align: center;
+    color: #56667E;
+  }
   .safety-dot { width: 4px; height: 4px; }
 }
 

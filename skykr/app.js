@@ -28,7 +28,7 @@ const CONFIG = Object.freeze({
   GLOBAL_BACKOFF_MAX_SEC: 120,        // 429 등 실패 시 자동 백오프(최대)
   HIT_RADIUS_PX: 16,                  // 항공기 클릭·호버 판정 반경(px)
   STORAGE_KEY: 'skykr-settings-v1',
-  VERSION: '2.2.0',
+  VERSION: '2.3.0',
   MIN_ZOOM: 0.5,
   MAX_ZOOM: 10.6,
   /* v2.2: 이 줌 미만(세계·대륙 뷰)에서는 한반도 전용 KOREA FIR · 동심원 · RDR · NM 라벨을 자동 숨김 */
@@ -320,6 +320,14 @@ const DEMO_ROUTES_BASE = Object.freeze({
   JFK_YYZ: [[40.6413, -73.7781], [41.5, -75.7], [42.6, -77.9], [43.6777, -79.6248]],
   DXB_LHR: [[25.2532, 55.3657], [29, 45], [35, 30], [43, 10], [49, 2], [51.4700, -0.4543]],
   SIN_SYD: [[1.3644, 103.9915], [-4.5, 112], [-14, 125], [-25, 140], [-33.9399, 151.1753]],
+  /* ── v2.3: 한반도 병렬 회랑(동측 레인) — 서측 단일 회랑에 몰린 DEMO 기체를 시각적으로 분산 ── */
+  ICN_CJU_E: [[37.4602, 126.4407], [37.32, 127.08], [36.72, 127.42], [36.02, 127.52], [35.22, 127.42], [34.42, 127.02], [33.5104, 126.4914]],
+  GMP_CJU_E: [[37.5583, 126.7906], [37.35, 127.35], [36.75, 127.65], [36.05, 127.70], [35.25, 127.55], [34.45, 127.10], [33.5104, 126.4914]],
+  CJU_GMP_E: [[33.5104, 126.4914], [34.42, 127.05], [35.22, 127.48], [36.02, 127.58], [36.72, 127.48], [37.32, 127.12], [37.5583, 126.7906]],
+  ICN_KWJ_E: [[37.4602, 126.4407], [36.95, 126.92], [36.35, 127.12], [35.75, 127.05], [35.1264, 126.8088]],
+  KWJ_CJU_E: [[35.1264, 126.8088], [34.90, 127.25], [34.55, 127.35], [34.10, 127.00], [33.5104, 126.4914]],
+  KUV_CJU_E: [[35.9038, 126.6159], [35.35, 126.95], [34.75, 127.05], [34.10, 126.90], [33.5104, 126.4914]],
+  KUV_GMP_E: [[35.9038, 126.6159], [36.20, 127.05], [36.70, 127.15], [37.20, 126.98], [37.5583, 126.7906]],
 });
 
 const DEMO_ROUTES = {};
@@ -335,42 +343,42 @@ const DEMO_ROUTES = {};
 })();
 
 /* [callsign, routeLabel, progress, cruiseAltFt, speedKt, typeCode, reg, squawk]
-   한반도 34대 + 글로벌 주요 공역 23대 = 총 57대 시뮬레이션 */
+   한반도 34대(병렬 회랑·간격 최적화 v2.3) + 글로벌 주요 공역 23대 = 총 57대 기본 스펙 */
 const DEMO_SPECS = Object.freeze([
-  ['KAL1201', 'ICN_CJU', 0.340, 35000, 450, 'B739', 'HL7717', '4521'],
-  ['AAR231', 'GMP_CJU', 0.550, 33000, 440, 'A321', 'HL8060', '4612'],
-  ['JJA201', 'GMP_PVG', 0.130, 31000, 430, 'B738', 'HL8332', '4711'],
-  ['TWB101', 'ICN_CJU', 0.720, 36000, 455, 'B38M', 'HL8512', '4532'],
-  ['JNA301', 'GMP_CJU', 0.940, 33000, 430, 'B772', 'HL7743', '4623'],
-  ['KAL1401', 'ICN_PUS', 0.420, 37000, 460, 'A333', 'HL8025', '4543'],
-  ['AAR112', 'GMP_PUS', 0.300, 33000, 445, 'A321', 'HL8037', '4634'],
-  ['ABL802', 'GMP_PUS', 0.750, 35000, 440, 'A320', 'HL8336', '4732'],
-  ['JJA401', 'KUV_CJU', 0.440, 28000, 410, 'B738', 'HL8335', '4741'],
-  ['JJA402', 'CJU_KUV', 0.025, 28000, 415, 'B738', 'HL8341', '4742'],
-  ['ESR701', 'CJU_PUS', 0.380, 22000, 400, 'B737', 'HL8353', '4751'],
-  ['KAL1314', 'CJU_GMP', 0.660, 34000, 440, 'B739', 'HL7722', '4554'],
-  ['AAR232', 'CJU_GMP', 0.860, 33000, 430, 'A321', 'HL8059', '4645'],
-  ['JNA302', 'CJU_GMP', 0.200, 33000, 425, 'B738', 'HL7560', '4656'],
-  ['TWB102', 'CJU_ICN', 0.620, 36000, 450, 'B738', 'HL8329', '4567'],
-  ['KAL1324', 'CJU_PUS', 0.940, 32000, 430, 'B739', 'HL7719', '4568'],
-  ['ASV901', 'CJU_TAE', 0.360, 23000, 405, 'A321', 'HL8078', '4578'],
-  ['KAL1502', 'PUS_ICN', 0.140, 32000, 455, 'A333', 'HL8001', '4589'],
-  ['JJA415', 'CJU_TAE', 0.520, 29000, 420, 'B738', 'HL8301', '4791'],
-  ['ABL811', 'ICN_KWJ', 0.400, 20000, 410, 'A320', 'HL8339', '4793'],
-  ['TWB302', 'CJU_TAE', 0.080, 22000, 430, 'B38M', 'HL8521', '4579'],
-  ['AAR1122', 'GMP_KWJ', 0.550, 31000, 420, 'A321', 'HL8045', '4666'],
-  ['KAL1421', 'ICN_KWJ', 0.965, 35000, 440, 'B739', 'HL7712', '4595'],
-  ['JNA501', 'KWJ_CJU', 0.280, 30000, 415, 'B738', 'HL8222', '4688'],
-  ['TWB501', 'PUS_KIX', 0.350, 23000, 435, 'B38M', 'HL8517', '4588'],
-  ['KAL1701', 'ICN_NRT', 0.235, 38000, 480, 'B789', 'HL8084', '4510'],
-  ['AAR502', 'ICN_KIX', 0.360, 37000, 465, 'A333', 'HL8285', '4610'],
+  ['KAL1201', 'ICN_CJU_E', 0.395, 35000, 450, 'B739', 'HL7717', '4521'],
+  ['AAR231', 'GMP_CJU_E', 0.806, 33000, 440, 'A321', 'HL8060', '4612'],
+  ['JJA201', 'GMP_PVG', 0.156, 31000, 430, 'B738', 'HL8332', '4711'],
+  ['TWB101', 'ICN_CJU_E', 0.553, 36000, 455, 'B38M', 'HL8512', '4532'],
+  ['JNA301', 'GMP_CJU_E', 0.211, 33000, 430, 'B772', 'HL7743', '4623'],
+  ['KAL1401', 'ICN_PUS', 0.871, 37000, 460, 'A333', 'HL8025', '4543'],
+  ['AAR112', 'GMP_PUS', 0.587, 33000, 445, 'A321', 'HL8037', '4634'],
+  ['ABL802', 'GMP_PUS', 0.468, 35000, 440, 'A320', 'HL8336', '4732'],
+  ['JJA401', 'KUV_CJU_E', 0.480, 28000, 410, 'B738', 'HL8335', '4741'],
+  ['JJA402', 'CJU_KUV', 0.348, 28000, 415, 'B738', 'HL8341', '4742'],
+  ['ESR701', 'CJU_PUS', 0.743, 22000, 400, 'B737', 'HL8353', '4751'],
+  ['KAL1314', 'CJU_GMP_E', 0.544, 34000, 440, 'B739', 'HL7722', '4554'],
+  ['AAR232', 'CJU_GMP_E', 0.376, 33000, 430, 'A321', 'HL8059', '4645'],
+  ['JNA302', 'CJU_GMP_E', 0.892, 33000, 425, 'B738', 'HL7560', '4656'],
+  ['TWB102', 'CJU_ICN', 0.331, 36000, 450, 'B738', 'HL8329', '4567'],
+  ['KAL1324', 'CJU_PUS', 0.412, 32000, 430, 'B739', 'HL7719', '4568'],
+  ['ASV901', 'CJU_TAE', 0.599, 23000, 405, 'A321', 'HL8078', '4578'],
+  ['KAL1502', 'PUS_ICN', 0.269, 32000, 455, 'A333', 'HL8001', '4589'],
+  ['JJA415', 'CJU_TAE', 0.463, 29000, 420, 'B738', 'HL8301', '4791'],
+  ['ABL811', 'ICN_KWJ_E', 0.149, 20000, 410, 'A320', 'HL8339', '4793'],
+  ['TWB302', 'CJU_TAE', 0.749, 22000, 430, 'B38M', 'HL8521', '4579'],
+  ['AAR1122', 'GMP_KWJ', 0.397, 31000, 420, 'A321', 'HL8045', '4666'],
+  ['KAL1421', 'ICN_KWJ', 0.259, 35000, 440, 'B739', 'HL7712', '4595'],
+  ['JNA501', 'KWJ_CJU', 0.744, 30000, 415, 'B738', 'HL8222', '4688'],
+  ['TWB501', 'PUS_KIX', 0.153, 23000, 435, 'B38M', 'HL8517', '4588'],
+  ['KAL1701', 'ICN_NRT', 0.064, 38000, 480, 'B789', 'HL8084', '4510'],
+  ['AAR502', 'ICN_KIX', 0.370, 37000, 465, 'A333', 'HL8285', '4610'],
   ['JJA801', 'GMP_KIX', 0.430, 36000, 455, 'B38M', 'HL8531', '4710'],
-  ['KAL1802', 'NRT_ICN', 0.860, 38000, 485, 'B789', 'HL8085', '4511'],
-  ['APZ101', 'ICN_PVG', 0.200, 39000, 480, 'B789', 'HL8519', '4512'],
-  ['AAR361', 'GMP_PVG', 0.550, 36000, 455, 'A333', 'HL8286', '4611'],
-  ['JJA601', 'CJU_PVG', 0.460, 35000, 450, 'B738', 'HL8342', '4712'],
-  ['KAL7700', 'ICN_PUS', 0.620, 24000, 420, 'B772', 'HL7725', '7700'],
-  ['EOK701', 'KUV_GMP', 0.930, 25000, 380, 'E190', 'HL8305', '4501'],
+  ['KAL1802', 'NRT_ICN', 0.822, 38000, 485, 'B789', 'HL8085', '4511'],
+  ['APZ101', 'ICN_PVG', 0.057, 39000, 480, 'B789', 'HL8519', '4512'],
+  ['AAR361', 'GMP_PVG', 0.342, 36000, 455, 'A333', 'HL8286', '4611'],
+  ['JJA601', 'CJU_PVG', 0.256, 35000, 450, 'B738', 'HL8342', '4712'],
+  ['KAL7700', 'ICN_PUS', 0.377, 24000, 420, 'B772', 'HL7725', '7700'],
+  ['EOK701', 'KUV_GMP_E', 0.605, 25000, 380, 'E190', 'HL8305', '4501'],
   /* ── 글로벌 23대 ── */
   ['ANA101', 'HND_CTS', 0.300, 36000, 450, 'A359', 'JA871A', '5201'],
   ['JAL201', 'NRT_ITM', 0.300, 28000, 410, 'B738', 'JA301J', '5202'],
@@ -495,7 +503,96 @@ const DEMO_EXTENDED_SPECS = Object.freeze([
   ['ANZ112', 'EX_AKL_SFO', 0.090, 38000, 465, 'B789', 'ZK-NZB', '9507'],
 ]);
 
-const DEMO_TOTAL_COUNT = DEMO_SPECS.length + DEMO_EXTENDED_SPECS.length;
+
+/* ── v2.3: 글로벌 DEMO 확장 — 대륙별 주요 회랑 240대 추가 (한반도 34 + 글로벌 326 = 총 360대) ──
+   전부 DEMO 시뮬레이션(실제 항공 데이터 아님). 대권 항로(great-circle)를 따라 이동합니다. */
+const DEMO_BULK_AIRPORTS = Object.freeze({
+  /* 유럽 */ BCN: [41.2974, 2.0833], MUC: [48.3537, 11.7750], ZRH: [47.4647, 8.5492], VIE: [48.1103, 16.5697], ARN: [59.6519, 17.9186], OSL: [60.1976, 11.1004], HEL: [60.3172, 24.9633], DUB: [53.4213, -6.2701], LIS: [38.7756, -9.1354], ATH: [37.9364, 23.9445], WAW: [52.1657, 20.9671], PRG: [50.1008, 14.2600], BRU: [50.9014, 4.4844], CPH: [55.6180, 12.6508], BUD: [47.4369, 19.2556], MAN: [53.3537, -2.2750],
+  /* 북미 */ IAH: [29.9902, -95.3368], PHX: [33.4343, -112.0116], LAS: [36.0840, -115.1537], BOS: [42.3656, -71.0096], MSP: [44.8820, -93.2218], DTW: [42.2124, -83.3534], CLT: [35.2140, -80.9431], SLC: [40.7884, -111.9778], YVR: [49.1967, -123.1815], YUL: [45.4706, -73.7408], HNL: [21.3245, -157.9251], ANC: [61.1743, -149.9982], SAN: [32.7336, -117.1897],
+  /* 남미 */ BOG: [4.7016, -74.1469], LIM: [-12.0219, -77.1143], UIO: [-0.1292, -78.3575], CCS: [10.6013, -66.9906], ASU: [-25.2398, -57.5189], MVD: [-34.8384, -56.0308], REC: [-8.1265, -34.9236], FOR: [-3.7763, -38.5326], BSB: [-15.8711, -47.9172],
+  /* 아프리카 */ LOS: [6.5774, 3.3212], ACC: [5.6052, -0.1668], ABJ: [5.2614, -3.9263], DAR: [-6.8781, 39.2026], EBB: [0.0424, 32.4435], KGL: [-1.9686, 30.1395], TUN: [36.8510, 10.2272], ALG: [36.6910, 3.2154], MRU: [-20.4302, 57.6836], LAD: [-8.8583, 13.2312],
+  /* 중동 */ AUH: [24.4330, 54.6511], KWI: [29.2266, 47.9689], BAH: [26.2708, 50.6336], MCT: [23.5933, 58.2844], AMM: [31.7226, 35.9932], TLV: [32.0055, 34.8854], BGW: [33.2625, 44.2346], THR: [35.6892, 51.3134], MED: [24.5534, 39.7051], BEY: [33.8209, 35.4884],
+  /* 남아시아 */ MAA: [12.9941, 80.1709], CCU: [22.6547, 88.4467], HYD: [17.2403, 78.4294], COK: [10.1520, 76.4019], AMD: [23.0713, 72.6347], KTM: [27.6966, 85.3591], CMB: [7.1808, 79.8841], DAC: [23.8433, 90.3978], KHI: [24.9065, 67.1608], LHE: [31.5216, 74.4036],
+  /* 동남아 */ SGN: [10.8188, 106.6520], HAN: [21.2187, 105.8042], PNH: [11.5466, 104.8441], SUB: [-7.3798, 112.7869], PEN: [5.2971, 100.2769], CEB: [10.3075, 123.9792], RGN: [16.9073, 96.1332], BWN: [4.9033, 114.9333],
+  /* 동아시아 */ KHH: [22.5771, 120.3499], MFM: [22.1496, 113.5916], SZX: [22.6393, 113.8107], XMN: [24.5440, 118.1277], CTU: [30.5785, 103.9471], CKG: [29.7192, 106.6417], XIY: [34.4471, 108.7516], KMG: [25.1019, 102.9292], WUH: [30.7838, 114.2081], NKG: [31.7420, 118.8620], HGH: [30.2295, 120.4344], TAO: [36.3614, 120.0888], DLC: [38.9657, 121.5386], SHE: [41.6398, 123.4832], TSN: [39.1244, 117.3462], ITM: [34.7855, 135.4382], NGO: [34.8584, 136.8054], FUK: [33.5859, 130.4506], CTS: [42.7752, 141.6923], SDJ: [38.1397, 140.9169], OKA: [26.1958, 127.6459],
+  /* 오세아니아 */ ADL: [-34.9450, 138.5306], CNS: [-16.8858, 145.7553], OOL: [-28.1644, 153.5047], CHC: [-43.4894, 172.5322], WLG: [-41.3272, 174.8053], NAN: [-17.7554, 177.4434], PPT: [-17.5537, -149.6063], GUM: [13.4834, 144.7960],
+});
+const DEMO_ALL_AIRPORTS = Object.freeze({ ...DEMO_EXTRA_AIRPORTS, ...DEMO_BULK_AIRPORTS });
+const DEMO_REG_PREFIX = Object.freeze({
+  KAL: 'HL', AAR: 'HL', JNA: 'HL', TWB: 'HL', JJA: 'HL', ABL: 'HL', ESR: 'HL', ASV: 'HL', APZ: 'HL',
+  ANA: 'JA', JAL: 'JA', THA: 'HS-', SIA: '9V-', CPA: 'B-', BAW: 'G-', AFR: 'F-', DLH: 'D-',
+  DAL: 'N', AAL: 'N', UAL: 'N', UAE: 'A6-', IBE: 'EC-', ITY: 'EI-', KLM: 'PH-', THY: 'TC-',
+  ACA: 'C-', AMX: 'XA-', TAM: 'PR-', ARG: 'LV-', LAN: 'CC-', SAA: 'ZS-', KQA: '5Y-', ETH: 'ET-',
+  MSR: 'SU-', RAM: 'CN-', QTR: 'A7-', SVA: 'HZ-', AIC: 'VT-', IGO: 'VT-', MAS: '9M-', GIA: 'PK-',
+  PAL: 'RP-', EVA: 'B-', CES: 'B-', CCA: 'B-', CSN: 'B-', QFA: 'VH-', ANZ: 'ZK-',
+});
+/* 권역별 회랑 풀 — airlines 순환 배정, pairs 중 무작위(결정론적 PRNG) 선택, n = 생성 대수 (합계 240) */
+const DEMO_BULK_POOLS = Object.freeze([
+  { id: 'NA', n: 36, airlines: ['DAL', 'AAL', 'UAL', 'ACA', 'AMX'], pairs: [['JFK', 'LAX'], ['ORD', 'LAX'], ['ATL', 'ORD'], ['DFW', 'JFK'], ['DEN', 'SFO'], ['SEA', 'JFK'], ['MIA', 'ORD'], ['IAH', 'LAX'], ['PHX', 'ORD'], ['LAS', 'JFK'], ['BOS', 'ORD'], ['MSP', 'LAX'], ['DTW', 'ATL'], ['CLT', 'JFK'], ['SLC', 'SEA'], ['YVR', 'LAX'], ['YUL', 'ORD'], ['HNL', 'LAX'], ['ANC', 'SEA'], ['SAN', 'ORD'], ['MEX', 'DFW'], ['JFK', 'MIA'], ['LAX', 'SEA'], ['ORD', 'ATL'], ['DFW', 'ORD'], ['DEN', 'LAX'], ['SFO', 'ORD'], ['JFK', 'ATL'], ['YVR', 'ORD'], ['MEX', 'LAX']] },
+  { id: 'EU', n: 38, airlines: ['BAW', 'AFR', 'DLH', 'KLM', 'IBE', 'ITY', 'THY'], pairs: [['CDG', 'FRA'], ['LHR', 'AMS'], ['LHR', 'MAD'], ['FRA', 'MAD'], ['CDG', 'FCO'], ['FRA', 'FCO'], ['AMS', 'MAD'], ['LHR', 'FCO'], ['CDG', 'AMS'], ['FRA', 'AMS'], ['MAD', 'FCO'], ['LHR', 'IST'], ['FRA', 'IST'], ['CDG', 'IST'], ['AMS', 'IST'], ['LHR', 'BCN'], ['CDG', 'BCN'], ['FRA', 'BCN'], ['MAD', 'IST'], ['LHR', 'MUC'], ['CDG', 'ZRH'], ['FRA', 'VIE'], ['LHR', 'ARN'], ['AMS', 'OSL'], ['CDG', 'HEL'], ['FRA', 'DUB'], ['LHR', 'LIS'], ['CDG', 'LIS'], ['FRA', 'WAW'], ['CDG', 'PRG'], ['LHR', 'BRU'], ['AMS', 'CPH'], ['FRA', 'BUD'], ['LHR', 'MAN'], ['MAD', 'LIS'], ['FCO', 'ATH'], ['CDG', 'MUC'], ['FRA', 'ZRH']] },
+  { id: 'ME', n: 22, airlines: ['UAE', 'QTR', 'SVA', 'THY', 'MSR', 'ETH'], pairs: [['DXB', 'DOH'], ['DXB', 'RUH'], ['DXB', 'JED'], ['DXB', 'AUH'], ['DXB', 'KWI'], ['DXB', 'BAH'], ['DXB', 'MCT'], ['DOH', 'RUH'], ['DOH', 'AUH'], ['DOH', 'JED'], ['DXB', 'IST'], ['DOH', 'IST'], ['DXB', 'AMM'], ['DXB', 'TLV'], ['DXB', 'BGW'], ['DXB', 'THR'], ['DXB', 'MED'], ['DXB', 'CAI'], ['DOH', 'CAI'], ['DXB', 'DEL'], ['DXB', 'BOM'], ['DXB', 'BKK'], ['DOH', 'SIN'], ['DXB', 'HKG'], ['DXB', 'NRT'], ['RUH', 'CAI'], ['AUH', 'LHR'], ['DOH', 'FRA']] },
+  { id: 'AF', n: 22, airlines: ['SAA', 'KQA', 'ETH', 'MSR', 'RAM'], pairs: [['JNB', 'DXB'], ['JNB', 'LHR'], ['JNB', 'NBO'], ['JNB', 'LOS'], ['CPT', 'DXB'], ['NBO', 'DXB'], ['ADD', 'NBO'], ['ADD', 'JNB'], ['CAI', 'JED'], ['CAI', 'IST'], ['CAI', 'FRA'], ['CAI', 'LHR'], ['CMN', 'MAD'], ['CMN', 'CAI'], ['LOS', 'ACC'], ['LOS', 'ADD'], ['ABJ', 'ACC'], ['DAR', 'NBO'], ['EBB', 'KGL'], ['TUN', 'CDG'], ['ALG', 'CDG'], ['MRU', 'DXB'], ['LAD', 'JNB'], ['LOS', 'JNB'], ['ACC', 'LHR']] },
+  { id: 'SA', n: 20, airlines: ['TAM', 'ARG', 'LAN'], pairs: [['GRU', 'BSB'], ['GRU', 'REC'], ['GRU', 'FOR'], ['GRU', 'SCL'], ['GRU', 'LIM'], ['GRU', 'BOG'], ['GIG', 'EZE'], ['GIG', 'SCL'], ['EZE', 'LIM'], ['SCL', 'BOG'], ['LIM', 'BOG'], ['BOG', 'MEX'], ['BOG', 'MIA'], ['GRU', 'MVD'], ['GRU', 'ASU'], ['EZE', 'GRU'], ['SCL', 'GRU'], ['GIG', 'LIS'], ['GRU', 'LIS'], ['LIM', 'MEX'], ['EZE', 'MAD'], ['GIG', 'MAD']] },
+  { id: 'SAS', n: 12, airlines: ['AIC', 'IGO'], pairs: [['DEL', 'MAA'], ['DEL', 'CCU'], ['DEL', 'HYD'], ['BOM', 'HYD'], ['BOM', 'MAA'], ['BLR', 'MAA'], ['DEL', 'COK'], ['DEL', 'AMD'], ['DEL', 'KTM'], ['DEL', 'CMB'], ['DEL', 'DAC'], ['DEL', 'KHI'], ['DEL', 'LHE'], ['BOM', 'BLR'], ['BOM', 'AMD'], ['AMD', 'MAA']] },
+  { id: 'SASX', n: 6, airlines: ['AIC'], pairs: [['BOM', 'SIN'], ['DEL', 'SIN'], ['DEL', 'BKK'], ['MAA', 'SIN'], ['BLR', 'SIN'], ['DEL', 'HKG'], ['BOM', 'LHR'], ['MAA', 'KUL']] },
+  { id: 'SEA', n: 22, airlines: ['SIA', 'MAS', 'GIA', 'PAL', 'THA', 'CPA', 'EVA'], pairs: [['SIN', 'CGK'], ['SIN', 'SGN'], ['SIN', 'HAN'], ['SIN', 'MNL'], ['SIN', 'HKG'], ['SIN', 'TPE'], ['SIN', 'PVG'], ['SIN', 'HND'], ['KUL', 'CGK'], ['KUL', 'BKK'], ['KUL', 'HKG'], ['CGK', 'SUB'], ['CGK', 'SGN'], ['BKK', 'SGN'], ['BKK', 'HAN'], ['BKK', 'MNL'], ['HKG', 'TPE'], ['HKG', 'PVG'], ['HKG', 'MNL'], ['MNL', 'TPE'], ['MNL', 'SGN'], ['SGN', 'HAN'], ['SIN', 'PEN'], ['SIN', 'CEB'], ['SIN', 'RGN'], ['BKK', 'KUL'], ['CGK', 'KUL'], ['DPS', 'SIN'], ['SIN', 'BWN']] },
+  { id: 'EA', n: 28, airlines: ['JAL', 'ANA', 'CPA', 'CES', 'CCA', 'CSN', 'EVA', 'PAL'], pairs: [['PVG', 'PEK'], ['PVG', 'CAN'], ['PEK', 'CAN'], ['PEK', 'CTU'], ['PEK', 'XIY'], ['CTU', 'CKG'], ['HKG', 'TPE'], ['TPE', 'KHH'], ['TPE', 'MNL'], ['HKG', 'SZX'], ['PVG', 'XMN'], ['PVG', 'TAO'], ['PEK', 'DLC'], ['PEK', 'SHE'], ['PEK', 'TSN'], ['PVG', 'HGH'], ['PVG', 'NKG'], ['PVG', 'WUH'], ['PEK', 'KMG'], ['TPE', 'NRT'], ['HND', 'PVG'], ['HND', 'TPE'], ['NRT', 'TPE'], ['KIX', 'TPE'], ['FUK', 'TPE'], ['HND', 'HKG'], ['NRT', 'HKG'], ['ITM', 'FUK'], ['NGO', 'CTS'], ['HND', 'OKA'], ['CTS', 'ITM'], ['FUK', 'OKA']] },
+  { id: 'OC', n: 16, airlines: ['QFA', 'ANZ'], pairs: [['SYD', 'ADL'], ['SYD', 'CNS'], ['SYD', 'OOL'], ['MEL', 'BNE'], ['MEL', 'PER'], ['MEL', 'ADL'], ['BNE', 'PER'], ['BNE', 'CNS'], ['PER', 'ADL'], ['AKL', 'CHC'], ['AKL', 'WLG'], ['AKL', 'BNE'], ['AKL', 'MEL'], ['NAN', 'SYD'], ['SYD', 'CHC'], ['AKL', 'NAN'], ['BNE', 'AKL'], ['MEL', 'CNS']] },
+  { id: 'LH', n: 18, longHaul: true, airlines: ['KAL', 'SIA', 'UAE', 'QTR', 'BAW', 'DLH', 'AFR', 'DAL', 'UAL', 'AAL', 'QFA', 'ANA', 'JAL', 'CPA', 'THY', 'ETH', 'SAA', 'TAM', 'ACA', 'KLM'], pairs: [['ICN', 'LAX'], ['ICN', 'JFK'], ['ICN', 'LHR'], ['ICN', 'SIN'], ['ICN', 'SYD'], ['ICN', 'DXB'], ['SIN', 'FRA'], ['DXB', 'LOS'], ['LHR', 'HKG'], ['CDG', 'PVG'], ['FRA', 'PVG'], ['LAX', 'HKG'], ['SFO', 'PVG'], ['YVR', 'HKG'], ['NRT', 'SIN'], ['HND', 'SIN'], ['LAX', 'SIN'], ['DFW', 'NRT'], ['JFK', 'CDG'], ['JFK', 'FRA'], ['LIS', 'GRU'], ['DOH', 'JFK'], ['SIN', 'CDG'], ['PER', 'SIN']] },
+]);
+const DEMO_BULK_SPECS = (() => {
+  const out = [];
+  const used = new Set(DEMO_SPECS.concat(DEMO_EXTENDED_SPECS).map((s) => s[0]));
+  const seq = {};
+  let seed = 0x5EED2023;
+  const rng = () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const NARROW = ['B738', 'A320', 'A321', 'A20N', 'B38M', 'B739', 'B737', 'E190'];
+  const WIDE = ['A359', 'B789', 'B77W', 'B772', 'A333', 'B788'];
+  const twoLetters = () => String.fromCharCode(65 + Math.floor(rng() * 26)) + String.fromCharCode(65 + Math.floor(rng() * 26));
+  const makeReg = (al) => {
+    const p = DEMO_REG_PREFIX[al] || 'N';
+    if (p === 'N') return 'N' + (100 + Math.floor(rng() * 899)) + twoLetters() + twoLetters();
+    if (p === 'HL') return 'HL' + (1000 + Math.floor(rng() * 8999));
+    return p + twoLetters() + twoLetters();
+  };
+  for (const pool of DEMO_BULK_POOLS) {
+    for (let i = 0; i < pool.n; i++) {
+      const pair = pool.pairs[(i + Math.floor(rng() * pool.pairs.length)) % pool.pairs.length];
+      const [fk, tk] = pair;
+      const fa = DEMO_ALL_AIRPORTS[fk];
+      const ta = DEMO_ALL_AIRPORTS[tk];
+      if (!fa || !ta) continue;
+      const distKm = haversineKm(fa[0], fa[1], ta[0], ta[1]) || 0;
+      const al = pool.airlines[i % pool.airlines.length];
+      let num = seq[al] || 300;
+      let cs;
+      do { num++; cs = `${al}${num}`; } while (used.has(cs));
+      used.add(cs);
+      seq[al] = num;
+      const long = Boolean(pool.longHaul) || distKm > 6500;
+      const r = rng();
+      let prog;
+      if (long) prog = 0.28 + rng() * 0.44;
+      else if (r < 0.14) prog = 0.03 + rng() * 0.15;
+      else if (r < 0.28) prog = 0.81 + rng() * 0.15;
+      else prog = 0.24 + rng() * 0.50;
+      const cruiseAlt = long ? (33000 + Math.floor(rng() * 9) * 1000) : (28000 + Math.floor(rng() * 13) * 1000);
+      const speedKt = long ? (440 + Math.round(rng() * 55)) : (395 + Math.round(rng() * 80));
+      const type = (long || distKm > 4200) ? WIDE[Math.floor(rng() * WIDE.length)] : NARROW[Math.floor(rng() * NARROW.length)];
+      const reg = makeReg(al);
+      const squawk = String(4100 + Math.floor(rng() * 2300));
+      out.push([cs, `EX_${fk}_${tk}`, Number(prog.toFixed(3)), cruiseAlt, speedKt, type, reg, squawk]);
+    }
+  }
+  return out;
+})();
+const DEMO_TOTAL_COUNT = DEMO_SPECS.length + DEMO_EXTENDED_SPECS.length + DEMO_BULK_SPECS.length;
+
 
 /* 대권 항로(great-circle) 웨이포인트 — 날짜변경선을 넘는 항로도 경도가 연속되도록 이어 붙입니다 */
 function greatCircleWaypoints(from, to, segments = 16) {
@@ -523,12 +620,12 @@ function greatCircleWaypoints(from, to, segments = 16) {
 }
 
 (function buildExtendedDemoRoutes() {
-  for (const spec of DEMO_EXTENDED_SPECS) {
+  for (const spec of DEMO_EXTENDED_SPECS.concat(DEMO_BULK_SPECS)) {
     const key = spec[1];
     if (DEMO_ROUTES[key]) continue;
     const [fk, tk] = key.slice(3).split('_');
-    const a = DEMO_EXTRA_AIRPORTS[fk];
-    const b = DEMO_EXTRA_AIRPORTS[tk];
+    const a = DEMO_ALL_AIRPORTS[fk];
+    const b = DEMO_ALL_AIRPORTS[tk];
     if (!a || !b) continue;
     DEMO_ROUTES[key] = greatCircleWaypoints(a, b, 16);
   }
@@ -1032,7 +1129,7 @@ function normalizeServerAircraft(raw, idx, sourceFallback) {
 
 function createDemoAircraft() {
   const list = [];
-  DEMO_SPECS.concat(DEMO_EXTENDED_SPECS).forEach((spec, idx) => {
+  DEMO_SPECS.concat(DEMO_EXTENDED_SPECS, DEMO_BULK_SPECS).forEach((spec, idx) => {
     const [callsign, routeKey, progress0, cruiseAlt, speedKt, typeCode, reg, squawk] = spec;
     const route = DEMO_ROUTE_PREP[routeKey];
     if (!route) return;
@@ -1173,6 +1270,9 @@ const state = {
     lastDrawLabels: 0,
     lastDrawMatched: 0,
     maxDrawMs: 0,
+    corridorsDrawn: 0,
+    halosDrawn: 0,
+    contrailsDrawn: 0,
   },
 };
 
@@ -2002,6 +2102,19 @@ const CANVAS_SILHOUETTE_PATHS = Object.freeze({
   light: 'M16 5c1.1 0 1.8 2 1.9 4.5h9.2l.4 2.4h-9.5l-.3 6.5 3.4 2.6-.2 1.5-4.9-1.3-4.9 1.3-.2-1.5 3.4-2.6-.3-6.5H4.5l.4-2.4h9.2C14.2 7 14.9 5 16 5Z',
 });
 
+/* v2.3: 대륙 간 대권 국제 항로(코리도어) — zoom < 4.5 세계 뷰에서만 그리는 초박형 시안 점선 아크 */
+const GREAT_CIRCLE_CORRIDORS = Object.freeze([
+  ['ICN', 'LAX'], ['ICN', 'LHR'], ['ICN', 'JFK'], ['LHR', 'JFK'], ['CDG', 'JFK'], ['FRA', 'JFK'],
+  ['DXB', 'SIN'], ['DXB', 'LHR'], ['DXB', 'JFK'], ['SYD', 'NRT'], ['SYD', 'LAX'], ['SYD', 'SIN'],
+  ['SIN', 'LHR'], ['GRU', 'MAD'], ['JNB', 'DXB'], ['JNB', 'LHR'], ['HKG', 'LAX'], ['NRT', 'LAX'],
+]);
+const CORRIDOR_ROUTES = GREAT_CIRCLE_CORRIDORS.map(([fk, tk]) => {
+  const a = DEMO_ALL_AIRPORTS[fk];
+  const b = DEMO_ALL_AIRPORTS[tk];
+  if (!a || !b) return null;
+  return greatCircleWaypoints(a, b, 28);
+}).filter(Boolean);
+
 const AircraftCanvas = {
   canvas: null,
   ctx: null,
@@ -2026,6 +2139,10 @@ const AircraftCanvas = {
   _staticLabels: [],
   _reservedAirports: [],
   _reservedAt: 0,
+  _glowSprite: null,
+  _corridorsDrawn: 0,
+  _halosDrawn: 0,
+  _contrailsDrawn: 0,
 
   init() {
     this.canvas = document.getElementById('aircraftCanvas');
@@ -2034,8 +2151,145 @@ const AircraftCanvas = {
     this.ctx = this.canvas.getContext('2d', { alpha: true, desynchronized: true });
     if (this.labelCanvas) this.labelCtx = this.labelCanvas.getContext('2d', { alpha: true, desynchronized: true });
     this._buildPaths();
+    this._buildGlowSprite();
     this.resize();
     window.addEventListener('mousemove', (e) => this._onPointerMove(e), { passive: true });
+  },
+
+  /* v2.3: 공항 앰비언트 글로우 스프라이트(방사형 그라데이션 1장) — 매 프레임 drawImage 로 초저비용 */
+  _buildGlowSprite() {
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = 128; cv.height = 128;
+      const g = cv.getContext('2d');
+      const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      grd.addColorStop(0, 'rgba(255, 231, 184, 0.62)');
+      grd.addColorStop(0.26, 'rgba(255, 200, 128, 0.28)');
+      grd.addColorStop(0.58, 'rgba(120, 178, 255, 0.10)');
+      grd.addColorStop(1, 'rgba(56, 120, 255, 0)');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, 128, 128);
+      this._glowSprite = cv;
+    } catch (e) { this._glowSprite = null; }
+  },
+
+  /* v2.3: 주요 공항 주변 야간 앰비언트 글로우 — 어두운 콕핏에 깊이감을 주는 배경 레이어 */
+  _drawAirportGlow(ctx, cam, zoom, W, H) {
+    const sp = this._glowSprite;
+    if (!sp) { this._halosDrawn = 0; return; }
+    const worldW = 256 * Math.pow(2, zoom);
+    const yOff = H / 2 - cam.cy;
+    const cxFrac = (cam.centerLon + 180) / 360;
+    const baseR = clamp(9 + zoom * 3.6, 12, 46);
+    let drawn = 0;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < AIRPORTS.length; i++) {
+      const a = AIRPORTS[i];
+      let dx = (a.lon + 180) / 360 - cxFrac;
+      dx -= Math.round(dx);
+      const x = W / 2 + dx * worldW;
+      if (x < -baseR * 1.4 || x > W + baseR * 1.4) continue;
+      const y = latToWorldY(a.lat, zoom) + yOff;
+      if (y < -baseR * 1.4 || y > H + baseR * 1.4) continue;
+      const rr = baseR * (a.hub ? 1.22 : (a.home ? 1.1 : 0.9));
+      ctx.globalAlpha = zoom < 3 ? 0.86 : 0.62;
+      ctx.drawImage(sp, x - rr, y - rr, rr * 2, rr * 2);
+      drawn++;
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    this._halosDrawn = drawn;
+  },
+
+  /* v2.3: 대륙 간 대권 항로 아크 — 초박형 반투명 시안 점선(천천히 흐르는 dash), zoom < 4.5 에서만 */
+  _drawCorridors(ctx, cam, zoom, W, H, now) {
+    if (!CORRIDOR_ROUTES.length) return;
+    const worldW = 256 * Math.pow(2, zoom);
+    const yOff = H / 2 - cam.cy;
+    const cLon = cam.centerLon;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.setLineDash([4, 7]);
+    ctx.lineDashOffset = -((now / 150) % 11);
+    const pass = (width, alpha) => {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = `rgba(56, 189, 248, ${alpha})`;
+      ctx.beginPath();
+      for (let c = 0; c < CORRIDOR_ROUTES.length; c++) {
+        const pts = CORRIDOR_ROUTES[c];
+        let minX = Infinity, maxX = -Infinity;
+        for (let i = 0; i < pts.length; i++) {
+          const x = W / 2 + ((pts[i][1] - cLon) / 360) * worldW;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+        }
+        const kMin = Math.ceil((-30 - maxX) / worldW);
+        const kMax = Math.floor((W + 30 - minX) / worldW);
+        for (let k = kMin; k <= kMax; k++) {
+          const shift = k * worldW;
+          for (let i = 0; i < pts.length; i++) {
+            const x = W / 2 + ((pts[i][1] - cLon) / 360) * worldW + shift;
+            const y = latToWorldY(pts[i][0], zoom) + yOff;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+        }
+      }
+      ctx.stroke();
+    };
+    pass(2.8, 0.05);
+    pass(0.85, 0.22);
+    ctx.setLineDash([]);
+    ctx.restore();
+    this._corridorsDrawn = CORRIDOR_ROUTES.length;
+  },
+
+  /* v2.3: 이동 실루엣 뒤로 짧고 선명한 콘트레일 꼬리 — 고도 색상별 2패스(먼지게+진하게) 배치 스트로크 */
+  _drawContrails(ctx, list, hx, hy, hi, hc, hitCount, zoom, selectedId, hoverId) {
+    if (!hitCount || hitCount > 1600) { this._contrailsDrawn = 0; return; }
+    const baseLen = zoom < 5.2 ? 11 : (zoom < 7.0 ? 15 : 20);
+    const dpr = this.dpr;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    let drawn = 0;
+    for (let ci = 0; ci < 5; ci++) {
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.beginPath();
+        let count = 0;
+        for (let k = 0; k < hitCount; k++) {
+          if (hc[k] !== ci) continue;
+          const ac = list[hi[k]];
+          if (ac.id === selectedId || ac.id === hoverId) continue;
+          const kind = getAircraftKind(ac);
+          const spd = Number.isFinite(ac.speedKt) ? ac.speedKt : 440;
+          const L = baseLen * clamp(spd / 450, 0.55, 1.35) * (kind === 'heavy' ? 1.12 : (kind === 'light' ? 0.8 : 1));
+          const h = (Number.isFinite(ac.heading) ? ac.heading : 0) * Math.PI / 180;
+          const bx = Math.sin(h), by = -Math.cos(h);
+          const x = hx[k], y = hy[k];
+          if (pass === 0) {
+            ctx.moveTo(x - bx * L, y - by * L);
+            ctx.lineTo(x - bx * L * 0.42, y - by * L * 0.42);
+          } else {
+            ctx.moveTo(x - bx * L * 0.42, y - by * L * 0.42);
+            ctx.lineTo(x - bx * 2.6, y - by * 2.6);
+          }
+          count++;
+        }
+        if (count) {
+          ctx.strokeStyle = CANVAS_BAND_COLORS[ci];
+          ctx.globalAlpha = pass === 0 ? 0.26 : 0.68;
+          ctx.lineWidth = pass === 0 ? 1.6 : 1.15;
+          ctx.stroke();
+          if (pass === 1) drawn += count;
+        }
+      }
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this._contrailsDrawn = drawn;
   },
 
   _buildPaths() {
@@ -2376,6 +2630,13 @@ const AircraftCanvas = {
     }
     this._labelRects = [];
 
+    /* v2.3: 공항 앰비언트 글로우 + 대륙 간 대권 항로 아크(zoom<4.5) — 항공기·궤적 아래 배경 레이어 */
+    this._drawAirportGlow(ctx, cam, zoom, W, H);
+    this._corridorsDrawn = 0;
+    if (zoom < 4.5) this._drawCorridors(ctx, cam, zoom, W, H, now);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = 1;
+
     const list = state.aircraft;
     const n = list.length;
     if (this._hx === null || this._hx.length < n) {
@@ -2430,11 +2691,28 @@ const AircraftCanvas = {
 
     if (dotMode) {
       /* 고해상도 DPR 캔버스에서 둥근 안티앨리어싱 원형 점 — 한 점당 1회 arc+fill로 12,000대 60fps 유지 */
-      const lowCount = n <= 600; /* v2.2: DEMO(120대)는 점을 살짝 크게 해 대륙별 회랑이 또렷하게 보이도록 */
+      this._contrailsDrawn = 0;
+      const lowCount = n <= 600; /* v2.2: DEMO(360대)는 점을 살짝 크게 해 대륙별 회랑이 또렷하게 보이도록 */
       const coreR = lowCount ? (zoom < 1.5 ? 1.8 : 2.2) : (zoom < 1.5 ? 1.35 : 1.6);
+      /* v2.3: DEMO 점들에 은은한 발광 헤일로(점당 halo arc 1회 추가) — 세계 뷰를 살아 있는 레이더처럼 */
+      if (lowCount) {
+        for (let ci = 0; ci < 5; ci++) {
+          ctx.fillStyle = CANVAS_BAND_COLORS[ci];
+          ctx.globalAlpha = ci === 4 ? 0.30 : 0.17;
+          const hr = (ci === 4 ? coreR + 0.7 : coreR) * 2.5;
+          for (let k = 0; k < hitCount; k++) {
+            if (hc[k] !== ci) continue;
+            const ac = list[hi[k]];
+            if (ac.id === selectedId || ac.id === hoverId) continue;
+            ctx.beginPath();
+            ctx.arc(hx[k], hy[k], hr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
       for (let ci = 0; ci < 5; ci++) {
         ctx.fillStyle = CANVAS_BAND_COLORS[ci];
-        ctx.globalAlpha = ci === 4 ? 1 : 0.88;
+        ctx.globalAlpha = ci === 4 ? 1 : 0.92;
         const r = ci === 4 ? coreR + 0.7 : coreR;
         for (let k = 0; k < hitCount; k++) {
           if (hc[k] !== ci) continue;
@@ -2447,6 +2725,10 @@ const AircraftCanvas = {
       }
       ctx.globalAlpha = 1;
     } else {
+      /* v2.3: 이동 실루엣 뒤로 짧고 선명한 고도 색상 콘트레일 꼬리 (고도별 배치 스트로크 2패스) */
+      this._drawContrails(ctx, list, hx, hy, hi, hc, hitCount, zoom, selectedId, hoverId);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalAlpha = 1;
       const sizeBase = zoom < 5.2 ? 12.5 : (zoom < 7.0 ? 16 : 19);
       for (let k = 0; k < hitCount; k++) {
         const ac = list[hi[k]];
@@ -2492,6 +2774,9 @@ const AircraftCanvas = {
     perf.lastDrawMode = this._mode;
     perf.lastDrawZoom = zoom;
     perf.lastDrawLabels = labelsShown;
+    perf.corridorsDrawn = this._corridorsDrawn;
+    perf.halosDrawn = this._halosDrawn;
+    perf.contrailsDrawn = this._contrailsDrawn;
     if (perf.snapshotAt && perf.firstFrameAfterSnapshotMs === null) {
       perf.firstFrameAfterSnapshotMs = performance.now() - perf.snapshotAt;
     }
@@ -2514,11 +2799,11 @@ function getPresetZoom(name) {
 function updateMapCredit(mode) {
   const el = document.getElementById('mapCredit');
   if (!el) return;
-  const data = '<span>|</span> 데이터 adsb.fi / adsb.lol / OpenSky — 비상업 개인용';
+  /* v2.3: 데이터 출처·비상업 안내는 하단 면책 바(safety-bar) 한 곳에만 — 여기는 지도 저작자만 표기 */
   if (mode === 'tiles_custom') {
-    el.innerHTML = `지도 © 사용자 지정 타일 ${data}`;
+    el.innerHTML = '지도 © 사용자 지정 타일';
   } else {
-    el.innerHTML = `내장 벡터 지도 © Natural Earth · OpenStreetMap contributors ${data}`;
+    el.innerHTML = '내장 벡터 지도 © Natural Earth';
   }
 }
 
@@ -2901,7 +3186,7 @@ function getUiReservedBoxes(force = false) {
   const now = performance.now();
   if (!force && state.uiBoxesCache && now - state.uiBoxesCache.at < 600) return state.uiBoxesCache.boxes;
   const boxes = [];
-  const sels = ['.hud', '.presets', '.map-controls', '.legend', '.bottom-dock', '.map-credit', '.safety-bar', '#flightCard', '#airportBoard', '#quickFilterPopover'];
+  const sels = ['.hud', '.presets', '.map-controls', '.bottom-dock', '.map-credit', '.safety-bar', '#flightCard', '#airportBoard', '#quickFilterPopover'];
   for (const sel of sels) {
     const el = document.querySelector(sel);
     if (!el) continue;
@@ -2968,6 +3253,31 @@ function syncLabelOverlay(camIn = null) {
     }
   }
 
+  /* 1b) v2.3: 항공기 화면 좌표 — 눈금·공항 배지·도시 라벨이 항공기 실루엣과 겹치지 않도록 선계산 */
+  const acPts = [];
+  {
+    const cxFrac = (cam.centerLon + 180) / 360;
+    const yOff = H / 2 - cam.cy;
+    for (const ac of state.aircraft) {
+      if (!matchesQuickFilter(ac)) continue;
+      let dx = ac._mx - cxFrac;
+      dx -= Math.round(dx);
+      const x = W / 2 + dx * worldW;
+      if (x < -16 || x > W + 16) continue;
+      const y = ac._my * worldW + yOff;
+      if (y < -16 || y > H + 16) continue;
+      acPts.push(x, y);
+    }
+  }
+  const countAircraftIn = (box, margin = 5) => {
+    let n = 0;
+    const x1 = box.x1 - margin, x2 = box.x2 + margin, y1 = box.y1 - margin, y2 = box.y2 + margin;
+    for (let i = 0; i < acPts.length; i += 2) {
+      if (acPts[i] >= x1 && acPts[i] <= x2 && acPts[i + 1] >= y1 && acPts[i + 1] <= y2) n++;
+    }
+    return n;
+  };
+
   /* 2) 위경도 눈금 — 경도 눈금은 하단 컨트롤 바(독) 위로 띄워 배치 */
   const step = graticuleStep(zoom);
   const worldMapH = 256 * Math.pow(2, zoom);
@@ -2993,6 +3303,7 @@ function syncLabelOverlay(camIn = null) {
     const baseline = y - 4;
     const box = textLabelBox(14, baseline, 'start', tw, gridFs);
     if (!labelBoxInside(box, bounds) || collides(box, 2)) continue;
+    if (countAircraftIn(box, 8) > 0) continue; /* v2.3: 항공기 실루엣이 위도 눈금을 덮지 않도록 회피 */
     reserve(box, 2);
     record('grid', text, box);
     html.push(`<text class="grid-label" data-kind="grid" data-label="${escapeAttr(text)}" x="14" y="${baseline.toFixed(1)}">${escapeHtml(text)}</text>`);
@@ -3006,6 +3317,7 @@ function syncLabelOverlay(camIn = null) {
       const tw = measureLabelWidth(text, gridFs, gridWeight, LABEL_FONTS.mono, gridLs);
       const box = textLabelBox(x, lonLabelY, 'middle', tw, gridFs);
       if (!labelBoxInside(box, bounds) || collides(box, 2)) continue;
+      if (countAircraftIn(box, 6) > 0) continue; /* v2.3: 항공기 실루엣이 경도 눈금을 덮지 않도록 회피 */
       reserve(box, 2);
       record('grid', text, box);
       html.push(`<text class="grid-label" data-kind="grid" data-label="${escapeAttr(text)}" x="${x.toFixed(1)}" y="${lonLabelY.toFixed(1)}" text-anchor="middle">${escapeHtml(text)}</text>`);
@@ -3037,12 +3349,17 @@ function syncLabelOverlay(camIn = null) {
         const prefs = (AIRPORT_PREF_SIDES[apt.code] || LABEL_SIDE_ORDER).slice();
         for (const side of LABEL_SIDE_ORDER) if (!prefs.includes(side)) prefs.push(side);
         let chosen = null;
-        for (const side of prefs) {
-          const box = sideAnchoredBox(side, p.x, p.y, w, h, 8);
-          if (!labelBoxInside(box, bounds)) continue;
-          if (collides(box, 3)) continue;
-          chosen = box;
-          break;
+        /* v2.3: 간격 8→16→26px 로 후보를 넓혀 항공기·다른 배지와 겹치지 않는 자리를 먼저 찾음 */
+        for (const gap of [8, 16, 26]) {
+          for (const side of prefs) {
+            const box = sideAnchoredBox(side, p.x, p.y, w, h, gap);
+            if (!labelBoxInside(box, bounds)) continue;
+            if (collides(box, 3)) continue;
+            if (countAircraftIn(box, 9) > 0) continue; /* v2.3: 항공기 실루엣 위에 공항 배지가 깔리지 않도록 */
+            chosen = box;
+            break;
+          }
+          if (chosen) break;
         }
         if (!chosen) {
           /* 배지가 들어갈 자리가 없으면 점만 표시 */
@@ -3069,29 +3386,6 @@ function syncLabelOverlay(camIn = null) {
 
   /* 4) 한반도 상세(zoom ≥ 5.2): RDR · KUV / 50·100·150 NM 동심원 라벨 / KOREA FIR · 개략 */
   const kuvPt = camProject(KUV_ORIGIN.lat, KUV_ORIGIN.lon, cam);
-  const acPts = [];
-  if (detail) {
-    const cxFrac = (cam.centerLon + 180) / 360;
-    const yOff = H / 2 - cam.cy;
-    for (const ac of state.aircraft) {
-      if (!matchesQuickFilter(ac)) continue;
-      let dx = ac._mx - cxFrac;
-      dx -= Math.round(dx);
-      const x = W / 2 + dx * worldW;
-      if (x < -16 || x > W + 16) continue;
-      const y = ac._my * worldW + yOff;
-      if (y < -16 || y > H + 16) continue;
-      acPts.push(x, y);
-    }
-  }
-  const countAircraftIn = (box, margin = 5) => {
-    let n = 0;
-    const x1 = box.x1 - margin, x2 = box.x2 + margin, y1 = box.y1 - margin, y2 = box.y2 + margin;
-    for (let i = 0; i < acPts.length; i += 2) {
-      if (acPts[i] >= x1 && acPts[i] <= x2 && acPts[i + 1] >= y1 && acPts[i + 1] <= y2) n++;
-    }
-    return n;
-  };
 
   if (showRings && kuvPt.x > -200 && kuvPt.x < W + 200 && kuvPt.y > -200 && kuvPt.y < H + 200) {
     /* RDR · KUV */
@@ -3104,6 +3398,7 @@ function syncLabelOverlay(camIn = null) {
       for (const side of ['right', 'top-right', 'bottom-right', 'top', 'bottom', 'left', 'top-left', 'bottom-left']) {
         const box = sideAnchoredBox(side, kuvPt.x, kuvPt.y, rdrW, rdrH, gap);
         if (!labelBoxInside(box, bounds) || collides(box, 3)) continue;
+        if (countAircraftIn(box, 6) > 0) continue; /* v2.3: 항공기 실루엣 위에 RDR·KUV 태그가 깔리지 않도록 */
         rdrBox = box;
         break;
       }
@@ -3224,11 +3519,17 @@ function syncLabelOverlay(camIn = null) {
       { anchor: 'start', x: p.x + 4, baseline: p.y + 3 + fs * 0.84 },
       { anchor: 'end', x: p.x - 4, baseline: p.y - 3 },
       { anchor: 'end', x: p.x - 4, baseline: p.y + 3 + fs * 0.84 },
+      /* v2.3: 항공기·배지를 피해 조금 더 멀리 붙는 후보 (12px 바깥 · 상하 14px) */
+      { anchor: 'start', x: p.x + 12, baseline: p.y + fs * 0.32 },
+      { anchor: 'end', x: p.x - 12, baseline: p.y + fs * 0.32 },
+      { anchor: 'middle', x: p.x, baseline: p.y - 14 },
+      { anchor: 'middle', x: p.x, baseline: p.y + 14 + fs * 0.84 },
     ];
     let placedCity = null;
     for (const cand of candidates) {
       const box = textLabelBox(cand.x, cand.baseline, cand.anchor, tw, fs);
       if (!labelBoxInside(box, bounds) || collides(box, 2)) continue;
+      if (!worldMode && countAircraftIn(box, 5) > 0) continue; /* v2.3: 상세 뷰에서 항공기 위 도시 라벨 회피 */
       placedCity = { ...cand, box };
       break;
     }
@@ -5114,8 +5415,25 @@ function updatePresetScrollHint() {
   const bar = document.querySelector('.presets');
   if (!bar) return;
   const max = Math.max(0, bar.scrollWidth - bar.clientWidth);
-  bar.classList.toggle('can-scroll-left', bar.scrollLeft > 2);
-  bar.classList.toggle('can-scroll-right', bar.scrollLeft < max - 2);
+  const canLeft = bar.scrollLeft > 2;
+  const canRight = bar.scrollLeft < max - 2;
+  bar.classList.toggle('can-scroll-left', canLeft);
+  bar.classList.toggle('can-scroll-right', canRight);
+  /* v2.3: 프리셋 스트립 좌/우 끝 페이드 오버레이 — 가로 스크롤 가능 신호(오른쪽 ›, 왼쪽 ‹) */
+  const rect = bar.getBoundingClientRect();
+  const fades = [
+    [document.getElementById('presetsFadeLeft'), canLeft && rect.width > 0, 'left', 44],
+    [document.getElementById('presetsFadeRight'), canRight && rect.width > 0, 'right', 58],
+  ];
+  for (const [el, show, side, maxW] of fades) {
+    if (!el) continue;
+    el.classList.toggle('show', Boolean(show));
+    const width = Math.min(maxW, rect.width * 0.36);
+    el.style.top = `${rect.top}px`;
+    el.style.height = `${rect.height}px`;
+    el.style.width = `${width}px`;
+    el.style.left = `${side === 'left' ? rect.left : rect.right - width}px`;
+  }
 }
 
 function centerActivePreset(behavior = 'auto') {
@@ -5492,6 +5810,11 @@ function frame(now) {
   /* v2.2: 선택 기체 배지 위치가 움직여도 정적 라벨이 겹치지 않도록 주기적으로 재배치(저비용 HTML 재생성) */
   if (state.selectedId && now - state.lastLabelOverlaySync > 650) {
     syncLabelOverlay();
+  }
+  /* v2.3: DEMO 상세 뷰에서 기체가 이동해도 공항 배지·지명·눈금이 실루엣 아래로 들어가지 않도록 주기 재배치 */
+  if (state.mode === 'demo' && !state.selectedId && now - state.lastLabelOverlaySync > 2800) {
+    if (MapEngine.getZoom() >= CONFIG.AIRPORT_TAG_MIN_ZOOM) syncLabelOverlay();
+    else state.lastLabelOverlaySync = now;
   }
 }
 
