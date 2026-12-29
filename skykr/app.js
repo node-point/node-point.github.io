@@ -2,7 +2,7 @@
 
 /* ==========================================================================
    SKYKR — 글로벌 하늘 레이더
-   Dark cockpit PWA · 전 세계 지도 이동(Leaflet/CartoDB·Stadia) + 내장 벡터 폴백
+   Dark cockpit PWA · 내장 Natural Earth 벡터 지도 기본(외부 타일 요청 0) + 선택적 사용자 타일 + Leaflet/자체 엔진
    데이터: adsb.fi / adsb.lol / OpenSky Network — 비상업 개인용
    ========================================================================== */
 
@@ -28,9 +28,13 @@ const CONFIG = Object.freeze({
   GLOBAL_BACKOFF_MAX_SEC: 120,        // 429 등 실패 시 자동 백오프(최대)
   HIT_RADIUS_PX: 16,                  // 항공기 클릭·호버 판정 반경(px)
   STORAGE_KEY: 'skykr-settings-v1',
-  VERSION: '2.1.0',
+  VERSION: '2.2.0',
   MIN_ZOOM: 0.5,
   MAX_ZOOM: 10.6,
+  /* v2.2: 이 줌 미만(세계·대륙 뷰)에서는 한반도 전용 KOREA FIR · 동심원 · RDR · NM 라벨을 자동 숨김 */
+  DETAIL_ZOOM: 5.2,
+  AIRPORT_TAG_MIN_ZOOM: 4.0,   // 이 줌 이상에서 공항 배지(코드+이름) 표시
+  AIRPORT_DOT_MIN_ZOOM: 3.4,   // 3.4~4.0 미만은 허브 공항 점만 표시(그 미만은 숨김)
 });
 window.SKYKR_CONFIG = CONFIG;
 
@@ -46,6 +50,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   sweep: true,
   rings: true,
   airspace: true,
+  tileUrl: '',          // 비어 있으면 내장 벡터 지도(기본) · 사용자가 직접 넣은 타일 URL 템플릿만 외부 요청
 });
 
 const EMERGENCY_SQUAWKS = ['7500', '7600', '7700'];
@@ -115,6 +120,34 @@ const AIRLINES = Object.freeze({
   AAL: { ko: '아메리칸항공', en: 'American Airlines', color: '#94A3B8' },
   UAL: { ko: '유나이티드항공', en: 'United Airlines', color: '#38BDF8' },
   UAE: { ko: '에미레이트항공', en: 'Emirates', color: '#F97316' },
+  /* v2.2: 글로벌 DEMO 확장 항공사 */
+  IBE: { ko: '이베리아항공', en: 'Iberia', color: '#F87171' },
+  ITY: { ko: 'ITA항공', en: 'ITA Airways', color: '#60A5FA' },
+  KLM: { ko: 'KLM', en: 'KLM Royal Dutch Airlines', color: '#38BDF8' },
+  THY: { ko: '터키항공', en: 'Turkish Airlines', color: '#EF4444' },
+  ACA: { ko: '에어캐나다', en: 'Air Canada', color: '#F87171' },
+  AMX: { ko: '아에로멕시코', en: 'Aeromexico', color: '#FBBF24' },
+  TAM: { ko: 'LATAM 브라질', en: 'LATAM Brasil', color: '#F472B6' },
+  ARG: { ko: '아르헨티나항공', en: 'Aerolineas Argentinas', color: '#60A5FA' },
+  LAN: { ko: 'LATAM 칠레', en: 'LATAM Chile', color: '#818CF8' },
+  SAA: { ko: '남아프리카항공', en: 'South African Airways', color: '#FBBF24' },
+  KQA: { ko: '케냐항공', en: 'Kenya Airways', color: '#EF4444' },
+  ETH: { ko: '에티오피아항공', en: 'Ethiopian Airlines', color: '#34D399' },
+  MSR: { ko: '이집트항공', en: 'EgyptAir', color: '#38BDF8' },
+  RAM: { ko: '로얄에어모로코', en: 'Royal Air Maroc', color: '#F87171' },
+  QTR: { ko: '카타르항공', en: 'Qatar Airways', color: '#A78BFA' },
+  SVA: { ko: '사우디아항공', en: 'Saudia', color: '#34D399' },
+  AIC: { ko: '에어인디아', en: 'Air India', color: '#FB7185' },
+  IGO: { ko: '인디고', en: 'IndiGo', color: '#60A5FA' },
+  MAS: { ko: '말레이시아항공', en: 'Malaysia Airlines', color: '#38BDF8' },
+  GIA: { ko: '가루다인도네시아', en: 'Garuda Indonesia', color: '#2DD4BF' },
+  PAL: { ko: '필리핀항공', en: 'Philippine Airlines', color: '#818CF8' },
+  EVA: { ko: '에바항공', en: 'EVA Air', color: '#34D399' },
+  CES: { ko: '중국동방항공', en: 'China Eastern', color: '#60A5FA' },
+  CCA: { ko: '중국국제항공', en: 'Air China', color: '#F87171' },
+  CSN: { ko: '중국남방항공', en: 'China Southern', color: '#38BDF8' },
+  QFA: { ko: '콴타스', en: 'Qantas', color: '#F87171' },
+  ANZ: { ko: '에어뉴질랜드', en: 'Air New Zealand', color: '#2DD4BF' },
 });
 
 const AIRCRAFT_TYPES = Object.freeze({
@@ -161,8 +194,8 @@ const MAP_LABELS = Object.freeze([
   { text: '동해', lat: 36.95, lon: 131.85, cls: 'map-sea-label', base: 0.8 },
   { text: '남해', lat: 33.95, lon: 128.75, cls: 'map-sea-label', base: 0.68 },
   { text: '제주해협', lat: 33.97, lon: 126.95, cls: 'map-sea-label', base: 0.5 },
-  { text: 'KOREA FIR · 개략', lat: 39.02, lon: 130.25, cls: 'map-fir-label', base: 0.55 },
 ]);
+/* v2.2: KOREA FIR · 개략 라벨은 라벨 레이아웃 엔진이 후보 위치 AABB 검사 후 별도 배치 (zoom ≥ 5.2) */
 
 /* 도시 라벨 — 타일 없이 내장 벡터 지도만으로도 지리 맥락이 읽히도록 */
 const MAP_CITIES = Object.freeze([
@@ -363,6 +396,143 @@ const DEMO_SPECS = Object.freeze([
   ['UAE201', 'DXB_LHR', 0.280, 38000, 470, 'B77W', 'A6-EVA', '9101'],
   ['SIA801', 'SIN_SYD', 0.400, 37000, 470, 'A359', '9V-SMA', '9102'],
 ]);
+
+/* ── v2.2: 글로벌 DEMO 확장 — 대륙별 주요 회랑 63대 추가 (한반도 34 + 글로벌 86 = 총 120대) ──
+   전부 DEMO 시뮬레이션(실제 항공 데이터 아님). 대권 항로(great-circle)를 따라 이동합니다. */
+const DEMO_EXTRA_AIRPORTS = Object.freeze({
+  AMS: [52.3105, 4.7683], FRA: [50.0379, 8.5622], CDG: [49.0097, 2.5479], LHR: [51.4700, -0.4543],
+  MAD: [40.4936, -3.5670], FCO: [41.8003, 12.2389], IST: [41.2753, 28.7519], DXB: [25.2532, 55.3657],
+  DOH: [25.2731, 51.6081], RUH: [24.9576, 46.6988], JED: [21.6796, 39.1565], CAI: [30.1219, 31.4056],
+  CMN: [33.3675, -7.5898], JNB: [-26.1392, 28.2460], CPT: [-33.9715, 18.6021], DUR: [-29.6144, 31.1197],
+  NBO: [-1.3192, 36.9278], ADD: [8.9779, 38.7993],
+  JFK: [40.6413, -73.7781], EWR: [40.6895, -74.1745], ORD: [41.9742, -87.9073], ATL: [33.6407, -84.4277],
+  DFW: [32.8998, -97.0403], LAX: [33.9416, -118.4085], SFO: [37.6213, -122.3790], SEA: [47.4502, -122.3088],
+  DEN: [39.8561, -104.6737], MIA: [25.7959, -80.2870], YYZ: [43.6777, -79.6248], MEX: [19.4363, -99.0721],
+  GRU: [-23.4356, -46.4731], GIG: [-22.8100, -43.2506], EZE: [-34.8222, -58.5358], SCL: [-33.3930, -70.7858],
+  LIM: [-12.0219, -77.1143], DEL: [28.5562, 77.1000], BOM: [19.0896, 72.8656], BLR: [13.1986, 77.7066],
+  SIN: [1.3644, 103.9915], KUL: [2.7456, 101.7099], CGK: [-6.1256, 106.6559], DPS: [-8.7482, 115.1672],
+  MNL: [14.5086, 121.0198], HKG: [22.3080, 113.9185], TPE: [25.0777, 121.2328], PEK: [40.0799, 116.6031],
+  PVG: [31.1443, 121.8083], CAN: [23.3924, 113.2988], HND: [35.5494, 139.7798], NRT: [35.7720, 140.3929],
+  KIX: [34.4347, 135.2329], ICN: [37.4602, 126.4407], GMP: [37.5583, 126.7906], BKK: [13.6900, 100.7501],
+  SYD: [-33.9399, 151.1753], MEL: [-37.6690, 144.8410], BNE: [-27.3842, 153.1175], PER: [-31.9403, 115.9669],
+  AKL: [-37.0082, 174.7850],
+});
+
+/* [callsign, routeKey(EX_시작_도착), progress, cruiseAltFt, speedKt, typeCode, reg, squawk] */
+const DEMO_EXTENDED_SPECS = Object.freeze([
+  /* 유럽 10 */
+  ['BAW451', 'EX_LHR_AMS', 0.420, 26000, 410, 'A20N', 'G-TTNB', '7201'],
+  ['BAW512', 'EX_LHR_FRA', 0.580, 28000, 420, 'A320', 'G-EUYC', '7202'],
+  ['AFR221', 'EX_CDG_FRA', 0.060, 24000, 405, 'A320', 'F-GKXB', '7203'],
+  ['AFR332', 'EX_CDG_MAD', 0.500, 33000, 440, 'A321', 'F-GTAE', '7204'],
+  ['ITY611', 'EX_LHR_FCO', 0.550, 35000, 450, 'A20N', 'EI-EBA', '7206'],
+  ['KLM112', 'EX_AMS_FRA', 0.950, 23000, 400, 'B738', 'PH-BXA', '7207'],
+  ['THY501', 'EX_LHR_IST', 0.460, 37000, 460, 'A333', 'TC-JNA', '7209'],
+  ['UAE421', 'EX_LHR_DXB', 0.620, 39000, 480, 'B77W', 'A6-EVB', '7210'],
+  ['AFR060', 'EX_CDG_JFK', 0.340, 38000, 470, 'B77W', 'F-GSQD', '7211'],
+  ['DLH400', 'EX_FRA_JFK', 0.400, 38000, 470, 'A359', 'D-AIXA', '7212'],
+  /* 북미 10 */
+  ['AAL101', 'EX_JFK_ORD', 0.550, 34000, 445, 'B738', 'N921NN', '8106'],
+  ['DAL221', 'EX_ATL_JFK', 0.400, 32000, 440, 'A321', 'N101DN', '8107'],
+  ['UAL112', 'EX_ORD_SFO', 0.450, 37000, 465, 'B789', 'N27958', '8108'],
+  ['AAL332', 'EX_DFW_LAX', 0.520, 33000, 445, 'A321', 'N902AA', '8109'],
+  ['DAL415', 'EX_SEA_LAX', 0.420, 29000, 430, 'B739', 'N815DN', '8110'],
+  ['UAL502', 'EX_DEN_ORD', 0.050, 32000, 440, 'B739', 'N37268', '8111'],
+  ['AAL520', 'EX_MIA_JFK', 0.480, 30000, 435, 'A321', 'N603AA', '8112'],
+  ['ACA101', 'EX_YYZ_ORD', 0.580, 27000, 415, 'A20N', 'C-GJXA', '8113'],
+  ['AMX021', 'EX_MEX_LAX', 0.960, 34000, 445, 'B738', 'XA-AMX', '8115'],
+  ['UAL912', 'EX_EWR_LAX', 0.450, 38000, 470, 'B772', 'N794UA', '8120'],
+  /* 남미 5 */
+  ['TAM301', 'EX_GRU_GIG', 0.550, 21000, 390, 'A320', 'PR-MYA', '8201'],
+  ['TAM812', 'EX_GRU_EZE', 0.420, 33000, 440, 'A321', 'PT-MXA', '8202'],
+  ['ARG611', 'EX_EZE_SCL', 0.500, 29000, 420, 'B738', 'LV-GYA', '8203'],
+  ['LAN512', 'EX_SCL_LIM', 0.470, 32000, 435, 'A320', 'CC-BAA', '8204'],
+  ['TAM900', 'EX_GRU_MAD', 0.320, 38000, 470, 'B77W', 'PT-MUA', '8206'],
+  /* 아프리카 6 */
+  ['SAA301', 'EX_JNB_CPT', 0.520, 33000, 445, 'A333', 'ZS-SXA', '8301'],
+  ['SAA422', 'EX_JNB_DUR', 0.040, 26000, 415, 'A320', 'ZS-SYA', '8302'],
+  ['KQA112', 'EX_NBO_ADD', 0.110, 29000, 420, 'B738', '5Y-KYA', '8303'],
+  ['ETH512', 'EX_ADD_DXB', 0.550, 35000, 450, 'B789', 'ET-AOS', '8304'],
+  ['MSR612', 'EX_CAI_DXB', 0.440, 36000, 455, 'A333', 'SU-GDA', '8305'],
+  ['RAM220', 'EX_CMN_CDG', 0.090, 32000, 440, 'B738', 'CN-RNA', '8306'],
+  /* 중동 5 */
+  ['QTR101', 'EX_DOH_DXB', 0.580, 23000, 400, 'A320', 'A7-AHA', '9103'],
+  ['SVA221', 'EX_RUH_JED', 0.420, 28000, 420, 'A333', 'HZ-AQA', '9104'],
+  ['THY801', 'EX_IST_FRA', 0.130, 34000, 450, 'A321', 'TC-JRA', '9105'],
+  ['UAE901', 'EX_DXB_IST', 0.480, 36000, 460, 'B77W', 'A6-EVC', '9106'],
+  ['QTR202', 'EX_DOH_LHR', 0.520, 39000, 475, 'A359', 'A7-ALA', '9107'],
+  /* 남아시아 4 */
+  ['AIC101', 'EX_DEL_BOM', 0.520, 32000, 440, 'A20N', 'VT-EXA', '9201'],
+  ['IGO212', 'EX_DEL_BLR', 0.500, 31000, 435, 'A20N', 'VT-IVA', '9203'],
+  ['AIC512', 'EX_DEL_DXB', 0.560, 37000, 460, 'B789', 'VT-ANA', '9204'],
+  ['AIC611', 'EX_DEL_LHR', 0.400, 39000, 475, 'B77W', 'VT-AEA', '9205'],
+  /* 동남아시아 6 */
+  ['SIA112', 'EX_SIN_KUL', 0.040, 22000, 390, 'A320', '9V-SKA', '6106'],
+  ['SIA201', 'EX_SIN_CGK', 0.480, 30000, 430, 'A359', '9V-SCA', '6107'],
+  ['MAS221', 'EX_KUL_SIN', 0.450, 23000, 395, 'B738', '9M-MXA', '6108'],
+  ['GIA301', 'EX_CGK_DPS', 0.940, 29000, 425, 'A333', 'PK-GIA', '6109'],
+  ['THA402', 'EX_BKK_SIN', 0.550, 33000, 440, 'A333', 'HS-TBB', '6110'],
+  ['PAL312', 'EX_MNL_HKG', 0.460, 32000, 440, 'A333', 'RP-C8780', '6111'],
+  /* 오세아니아 4 */
+  ['QFA401', 'EX_SYD_MEL', 0.520, 32000, 440, 'B738', 'VH-VXA', '9301'],
+  ['QFA512', 'EX_SYD_BNE', 0.120, 30000, 430, 'A321', 'VH-VXB', '9302'],
+  ['QFA621', 'EX_SYD_PER', 0.420, 37000, 465, 'A333', 'VH-QPA', '9304'],
+  ['ANZ221', 'EX_AKL_SYD', 0.500, 36000, 455, 'B789', 'ZK-NZA', '9305'],
+  /* 동아시아 6 */
+  ['KAL1711', 'EX_ICN_HKG', 0.420, 37000, 460, 'B789', 'HL8086', '4513'],
+  ['ANA221', 'EX_HND_GMP', 0.100, 30000, 430, 'A321', 'JA101A', '5206'],
+  ['JAL231', 'EX_NRT_KIX', 0.550, 23000, 395, 'B738', 'JA302J', '5207'],
+  ['CES512', 'EX_PVG_PEK', 0.480, 31000, 435, 'A321', 'B-6321', '9401'],
+  ['EVA312', 'EX_TPE_HKG', 0.500, 27000, 415, 'A333', 'B-16311', '9403'],
+  ['CSN501', 'EX_CAN_PEK', 0.450, 35000, 450, 'A359', 'B-30A1', '9404'],
+  /* 장거리·대양 횡단 7 */
+  ['UAL951', 'EX_SFO_HND', 0.550, 39000, 475, 'B77W', 'N213UA', '9501'],
+  ['QFA811', 'EX_SYD_LAX', 0.580, 40000, 480, 'A359', 'VH-VZA', '9502'],
+  ['KLM601', 'EX_AMS_JFK', 0.480, 38000, 470, 'B789', 'PH-KLA', '9503'],
+  ['SIA802', 'EX_SIN_LHR', 0.520, 39000, 475, 'A359', '9V-SMB', '9504'],
+  ['UAE202', 'EX_DXB_JFK', 0.550, 38000, 470, 'A359', 'A6-EVD', '9505'],
+  ['ETH302', 'EX_ADD_LHR', 0.460, 37000, 460, 'A359', 'ET-AUB', '9506'],
+  ['ANZ112', 'EX_AKL_SFO', 0.090, 38000, 465, 'B789', 'ZK-NZB', '9507'],
+]);
+
+const DEMO_TOTAL_COUNT = DEMO_SPECS.length + DEMO_EXTENDED_SPECS.length;
+
+/* 대권 항로(great-circle) 웨이포인트 — 날짜변경선을 넘는 항로도 경도가 연속되도록 이어 붙입니다 */
+function greatCircleWaypoints(from, to, segments = 16) {
+  const rad = Math.PI / 180;
+  const p1 = from[0] * rad, l1 = from[1] * rad, p2 = to[0] * rad, l2 = to[1] * rad;
+  const d = 2 * Math.asin(Math.min(1, Math.sqrt(Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin((l2 - l1) / 2) ** 2)));
+  if (!Number.isFinite(d) || d < 1e-6) return [[from[0], from[1]], [to[0], to[1]]];
+  const pts = [];
+  let prevLon = from[1];
+  for (let i = 0; i <= segments; i++) {
+    const f = i / segments;
+    const A = Math.sin((1 - f) * d) / Math.sin(d);
+    const B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(p1) * Math.cos(l1) + B * Math.cos(p2) * Math.cos(l2);
+    const y = A * Math.cos(p1) * Math.sin(l1) + B * Math.cos(p2) * Math.sin(l2);
+    const z = A * Math.sin(p1) + B * Math.sin(p2);
+    const lat = Math.atan2(z, Math.sqrt(x * x + y * y)) / rad;
+    let lon = Math.atan2(y, x) / rad;
+    while (lon - prevLon > 180) lon -= 360;
+    while (lon - prevLon < -180) lon += 360;
+    prevLon = lon;
+    pts.push([Number(lat.toFixed(3)), Number(lon.toFixed(3))]);
+  }
+  return pts;
+}
+
+(function buildExtendedDemoRoutes() {
+  for (const spec of DEMO_EXTENDED_SPECS) {
+    const key = spec[1];
+    if (DEMO_ROUTES[key]) continue;
+    const [fk, tk] = key.slice(3).split('_');
+    const a = DEMO_EXTRA_AIRPORTS[fk];
+    const b = DEMO_EXTRA_AIRPORTS[tk];
+    if (!a || !b) continue;
+    DEMO_ROUTES[key] = greatCircleWaypoints(a, b, 16);
+  }
+})();
 
 /* --------------------------------------------------------------------------
    3. 내장 벡터 지도 데이터
@@ -862,7 +1032,7 @@ function normalizeServerAircraft(raw, idx, sourceFallback) {
 
 function createDemoAircraft() {
   const list = [];
-  DEMO_SPECS.forEach((spec, idx) => {
+  DEMO_SPECS.concat(DEMO_EXTENDED_SPECS).forEach((spec, idx) => {
     const [callsign, routeKey, progress0, cruiseAlt, speedKt, typeCode, reg, squawk] = spec;
     const route = DEMO_ROUTE_PREP[routeKey];
     if (!route) return;
@@ -881,7 +1051,7 @@ function createDemoAircraft() {
       typeName: AIRCRAFT_TYPES[typeCode] || null,
       reg,
       lat: pos.lat,
-      lon: pos.lon,
+      lon: normalizeLon(pos.lon),
       altFt,
       speedKt,
       heading,
@@ -922,6 +1092,7 @@ function loadSettings() {
         if (typeof s.sweep === 'boolean') out.sweep = s.sweep;
         if (typeof s.rings === 'boolean') out.rings = s.rings;
         if (typeof s.airspace === 'boolean') out.airspace = s.airspace;
+        if (typeof s.tileUrl === 'string') out.tileUrl = s.tileUrl.trim();
       }
     }
   } catch (e) { /* localStorage may be unavailable */ }
@@ -974,8 +1145,11 @@ const state = {
   mapReady: false,
   booted: false,
   tileFallback: false,
-  tileMode: 'probing',
+  tileMode: 'vector',
+  tileProvider: 'builtin',
   tileFallbackReason: '',
+  lastLabelOverlaySync: 0,
+  uiBoxesCache: null,
   lastFocusBeforeModal: null,
   pickupOptionsKey: '',
   lastTrailPoints: [],
@@ -1024,6 +1198,7 @@ function cacheDom() {
     'closeQuickFilter', 'airlineFilterSelect', 'countryFilterSelect', 'airlineQuickPicks', 'countryQuickPicks',
     'quickFilterSummary', 'clearQuickFilters', 'airportBoard', 'closeAirportBoard', 'airportBoardCode',
     'airportBoardName', 'airportTotal', 'airportLow', 'airportOver', 'airportBoardList',
+    'tileUrlInput', 'clearTileUrl', 'tileError',
   ];
   ids.forEach((id) => { els[id] = document.getElementById(id); });
   els.presetBtns = $$('.preset-btn');
@@ -1045,6 +1220,7 @@ function saveSettingsQuiet() {
     sweep: settings.sweep,
     rings: settings.rings,
     airspace: settings.airspace,
+    tileUrl: settings.tileUrl || '',
   });
 }
 
@@ -1123,7 +1299,7 @@ const MapEngine = {
     }
 
     map.on('move zoom viewreset resize moveend zoomend', () => this._emitMove());
-    map.on('moveend zoomend viewreset resize', () => this._updateAirportZoomVisibility());
+    map.on('moveend zoomend viewreset resize', () => this._applyLayerZoomVisibility());
     map.on('dragstart', () => this._emitDrag());
     map.on('zoomstart', () => document.body.classList.add('zooming'));
     map.on('zoomend', () => {
@@ -1145,103 +1321,75 @@ const MapEngine = {
     });
   },
 
-  async _setupBaseTiles(map) {
-    state.tileMode = 'probing';
-    updateMapCredit('probing');
-    const cartoProbe = await probeCartoDarkTile();
-    if (this.mode !== 'leaflet' || this.map !== map) return;
-    if (cartoProbe.usable) {
-      this._activateCartoTiles(map);
-      return;
-    }
-    /* CartoDB가 API 키 안내 타일을 주면 Stadia Alidade Smooth Dark(로컬/무료 도메인 인증)를 시도하고,
-       그것도 안 되면 내장 벡터 지도를 기본 베이스로 사용합니다. */
-    const stadiaProbe = await probeStadiaDarkTile();
-    if (this.mode !== 'leaflet' || this.map !== map) return;
-    if (stadiaProbe.usable) {
-      this._activateStadiaTiles(map);
-    } else {
-      this._activateVectorBase(cartoProbe.reason || stadiaProbe.reason || 'unavailable');
-    }
-  },
-
-  _activateStadiaTiles(map) {
-    if (this.layers.tiles) return;
-    const tiles = L.tileLayer('https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png', {
-      maxZoom: 20,
-      minZoom: 0,
-      opacity: 1,
-      className: 'cockpit-tile-layer',
-      keepBuffer: 2,
-    });
-    let tileErrorCount = 0;
-    let fallbackAnnounced = false;
-    tiles.on('tileerror', () => {
-      tileErrorCount++;
-      if (tileErrorCount >= 6 && !fallbackAnnounced) {
-        fallbackAnnounced = true;
-        if (this.layers.tiles && map.hasLayer(this.layers.tiles)) map.removeLayer(this.layers.tiles);
-        this.layers.tiles = null;
-        this._activateVectorBase('tile_errors');
-        showToast('지도 타일 연결 실패 — 내장 벡터 지도로 표시합니다', 'amber');
-      }
-    });
-    tiles.on('tileload', () => { tileErrorCount = Math.max(0, tileErrorCount - 1); });
-    tiles.addTo(map);
-    this.layers.tiles = tiles;
-    state.tileMode = 'tiles_stadia';
-    state.tileProvider = 'stadia';
-    state.tileFallback = false;
-    document.body.classList.remove('tile-fallback');
-    updateMapCredit('tiles_stadia');
-  },
-
-  _activateCartoTiles(map) {
-    if (this.layers.tiles) return;
-    const tiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd',
-      maxZoom: 19,
-      minZoom: 0,
-      opacity: 1,
-      className: 'cockpit-tile-layer',
-      keepBuffer: 2,
-    });
-    let tileErrorCount = 0;
-    let fallbackAnnounced = false;
-    tiles.on('tileerror', () => {
-      tileErrorCount++;
-      if (tileErrorCount >= 6 && !fallbackAnnounced) {
-        fallbackAnnounced = true;
-        if (this.layers.tiles && map.hasLayer(this.layers.tiles)) map.removeLayer(this.layers.tiles);
-        this.layers.tiles = null;
-        this._activateVectorBase('tile_errors');
-        showToast('지도 타일 연결 실패 — 내장 벡터 지도로 표시합니다', 'amber');
-      }
-    });
-    tiles.on('tileload', () => {
-      tileErrorCount = Math.max(0, tileErrorCount - 1);
-    });
-    tiles.addTo(map);
-    this.layers.tiles = tiles;
-    state.tileMode = 'tiles_carto';
-    state.tileProvider = 'carto';
-    state.tileFallback = false;
-    document.body.classList.remove('tile-fallback');
-    updateMapCredit('tiles_carto');
-  },
-
-  _activateVectorBase(reason) {
+  /* v2.2: 내장 Natural Earth 벡터 지도를 즉시 기본 베이스로 사용합니다.
+     외부 타일은 기본으로 요청하지 않습니다(0 requests, 0 HTTP 401).
+     사용자가 설정에서 직접 넣은 타일 URL 템플릿이 있을 때만 외부 타일을 시도합니다. */
+  _setupBaseTiles(map) {
     state.tileMode = 'vector';
+    state.tileProvider = 'builtin';
     state.tileFallback = true;
-    state.tileFallbackReason = reason || 'unavailable';
+    state.tileFallbackReason = 'builtin_default';
     document.body.classList.add('tile-fallback');
     updateMapCredit('vector');
+    if (settings.tileUrl) this.applyCustomTiles(settings.tileUrl);
+  },
+
+  /* 사용자가 명시적으로 입력한 타일 URL 템플릿({z}/{x}/{y})만 적용 */
+  applyCustomTiles(url) {
+    if (this.mode !== 'leaflet' || !this.map || !this.layers || !window.L) return false;
+    const prev = this.layers.tiles;
+    if (prev) {
+      try { this.map.removeLayer(prev); } catch (e) { /* ignore */ }
+      this.layers.tiles = null;
+    }
+    const tmpl = String(url || '').trim();
+    if (!tmpl) {
+      state.tileMode = 'vector';
+      state.tileProvider = 'builtin';
+      state.tileFallback = true;
+      state.tileFallbackReason = 'custom_cleared';
+      document.body.classList.add('tile-fallback');
+      updateMapCredit('vector');
+      return true;
+    }
+    let tiles;
+    try {
+      tiles = L.tileLayer(tmpl, { maxZoom: 19, minZoom: 0, opacity: 1, className: 'cockpit-tile-layer', keepBuffer: 2 });
+    } catch (e) {
+      return false;
+    }
+    let tileErrorCount = 0;
+    tiles.on('tileerror', () => {
+      tileErrorCount++;
+      if (tileErrorCount >= 6 && this.layers && this.layers.tiles === tiles) {
+        try { this.map.removeLayer(tiles); } catch (e) { /* ignore */ }
+        this.layers.tiles = null;
+        state.tileMode = 'vector';
+        state.tileProvider = 'builtin';
+        state.tileFallback = true;
+        state.tileFallbackReason = 'tile_errors';
+        document.body.classList.add('tile-fallback');
+        updateMapCredit('vector');
+        showToast('외부 타일 연결 실패 — 내장 벡터 지도로 표시합니다', 'amber');
+      }
+    });
+    tiles.addTo(this.map);
+    this.layers.tiles = tiles;
+    state.tileMode = 'tiles_custom';
+    state.tileProvider = 'custom';
+    state.tileFallback = false;
+    document.body.classList.remove('tile-fallback');
+    updateMapCredit('tiles_custom');
+    return true;
   },
 
   _tagIcon(html, cls) {
     return L.divIcon({ className: cls || 'ring-tag-wrap', html, iconSize: [0, 0], iconAnchor: [0, 0] });
   },
 
+  /* v2.2: Leaflet 레이어에는 도형(공역 폴리곤·TMA·항로 점선·동심원 원)만 둡니다.
+     모든 텍스트 라벨(공항 배지·동심원/RDR/FIR·지명·도시·눈금)은 #mapLabelOverlay SVG 하나에서
+     AABB 충돌 검사를 거쳐 배치합니다. (Leaflet 모드와 자체 엔진 모드가 동일한 레이아웃을 공유) */
   _buildLeafletStaticLayers() {
     const air = this.layers.airspace;
     air.clearLayers();
@@ -1264,11 +1412,6 @@ const MapEngine = {
       L.polyline(pts, { color: '#7DD3FC', weight: 0.9, opacity: 0.1, dashArray: '2 9', interactive: false }).addTo(air);
     });
 
-    air.addLayer(L.marker([39.02, 130.25], {
-      icon: this._tagIcon('<span class="airspace-label">KOREA FIR · 개략</span>', 'airspace-label-wrap'),
-      interactive: false, keyboard: false,
-    }));
-
     const rings = this.layers.rings;
     rings.clearLayers();
     [50, 100, 150].forEach((nm) => {
@@ -1277,54 +1420,27 @@ const MapEngine = {
         radius: rM, color: '#38BDF8', weight: 1, opacity: 0.27, dashArray: '2 8',
         fill: false, interactive: false, className: 'range-ring',
       }).addTo(rings);
-      const labelLat = KUV_ORIGIN.lat + (rM / 111320) * 0.96;
-      const labelLon = KUV_ORIGIN.lon + 0.06;
-      rings.addLayer(L.marker([labelLat, labelLon], {
-        icon: this._tagIcon(`<span class="ring-label">${nm} NM <em>· ${Math.round(rM / 1000)} km</em></span>`),
-        interactive: false, keyboard: false,
-      }));
     });
-    rings.addLayer(L.marker([KUV_ORIGIN.lat, KUV_ORIGIN.lon], {
-      icon: this._tagIcon('<span class="radar-origin"><i></i><b>RDR · KUV</b></span>'),
-      interactive: false, keyboard: false,
-    }));
 
-    const aps = this.layers.airports;
-    aps.clearLayers();
-    this._airportRefs = [];
-    AIRPORTS.forEach((apt) => {
-      const marker = L.marker([apt.lat, apt.lon], {
-        icon: this._tagIcon(airportTagHtml(apt), 'airport-wrap'),
-        interactive: false, keyboard: false,
-      });
-      marker.addTo(aps);
-      const root = marker.getElement ? marker.getElement() : null;
-      const tag = root ? root.querySelector('.airport-tag') : null;
-      if (tag) {
-        tag.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          openAirportBoard(apt.code);
-        });
-      }
-      this._airportRefs.push({ apt, marker });
-    });
-    this._updateAirportZoomVisibility();
+    this._applyLayerZoomVisibility();
   },
 
-  /* 축소(세계 전체)에서는 허브 공항을 작은 점(compact)으로만, 확대하면 이름까지 표시 */
-  _updateAirportZoomVisibility() {
-    if (this.mode !== 'leaflet' || !this._airportRefs) return;
-    const z = this.getZoom();
-    const compact = z < 4.0;
-    for (const ref of this._airportRefs) {
-      const root = ref.marker.getElement ? ref.marker.getElement() : null;
-      if (!root) continue;
-      const apt = ref.apt;
-      const visible = compact ? Boolean(apt.hub) : true;
-      root.classList.toggle('is-hidden', !visible);
-      const tag = root.querySelector('.airport-tag');
-      if (tag) tag.classList.toggle('compact', compact);
+  /* v2.2: 줌 5.2 미만(세계·대륙 뷰)에서는 한반도 전용 FIR·TMA·항로·동심원 레이어를 자동으로 숨깁니다.
+     공항 배지·지명·도시 라벨은 라벨 오버레이가 같은 기준(CONFIG.DETAIL_ZOOM)으로 자동 숨김/복원합니다. */
+  _applyLayerZoomVisibility() {
+    const detail = this.getZoom() >= CONFIG.DETAIL_ZOOM;
+    if (this.mode === 'leaflet' && this.layers && this.map) {
+      const showRings = Boolean(settings.rings) && detail;
+      const showAir = Boolean(settings.airspace) && detail;
+      const rings = this.layers.rings;
+      const air = this.layers.airspace;
+      if (showRings) { if (!this.map.hasLayer(rings)) rings.addTo(this.map); }
+      else if (this.map.hasLayer(rings)) this.map.removeLayer(rings);
+      if (showAir) { if (!this.map.hasLayer(air)) air.addTo(this.map); }
+      else if (this.map.hasLayer(air)) this.map.removeLayer(air);
     }
+    this.updateRadarFx();
+    scheduleLabelOverlaySync();
   },
 
   _initFallback() {
@@ -1346,33 +1462,9 @@ const MapEngine = {
       pinch: null,
       animId: null,
     };
-    this._buildFallbackAirports();
     this._bindFallbackControls();
     this.renderFallbackOverlay();
-  },
-
-  _buildFallbackAirports() {
-    const wrap = document.getElementById('fallbackAirports');
-    if (!wrap) return;
-    wrap.innerHTML = '';
-    AIRPORTS.forEach((apt) => {
-      const el = document.createElement('div');
-      el.className = 'airport-wrap fallback-airport';
-      el.dataset.lat = String(apt.lat);
-      el.dataset.lon = String(apt.lon);
-      el.dataset.code = apt.code;
-      el.dataset.region = apt.region || 'kr';
-      el.dataset.hub = apt.hub ? '1' : '0';
-      el.innerHTML = airportTagHtml(apt);
-      wrap.appendChild(el);
-      const tag = el.firstElementChild;
-      if (tag) {
-        tag.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          openAirportBoard(apt.code);
-        });
-      }
-    });
+    scheduleLabelOverlaySync();
   },
 
   _bindFallbackControls() {
@@ -1633,7 +1725,8 @@ const MapEngine = {
     const size = radius * 2;
     sweep.style.width = `${size.toFixed(1)}px`;
     sweep.style.height = `${size.toFixed(1)}px`;
-    sweep.classList.toggle('off', !settings.sweep);
+    const detail = this.getZoom() >= CONFIG.DETAIL_ZOOM;
+    sweep.classList.toggle('off', !settings.sweep || !detail);
     if (this.mode === 'leaflet' && this.map && window.L) {
       const lp = this.map.latLngToLayerPoint([c.lat, c.lon]);
       L.DomUtil.setPosition(sweep, L.point(lp.x - radius, lp.y - radius));
@@ -1644,36 +1737,27 @@ const MapEngine = {
 
   /* ---- static layer toggles ---- */
   setRingsVisible(on) {
-    if (this.mode === 'leaflet' && this.layers && this.map) {
-      const group = this.layers.rings;
-      if (on) { if (!this.map.hasLayer(group)) group.addTo(this.map); }
-      else if (this.map.hasLayer(group)) this.map.removeLayer(group);
-    } else if (this.mode === 'fallback') {
-      this.renderFallbackOverlay();
-    }
+    settings.rings = Boolean(on);
+    this._applyLayerZoomVisibility();
+    if (this.mode === 'fallback') this.renderFallbackOverlay();
   },
   setAirspaceVisible(on) {
-    if (this.mode === 'leaflet' && this.layers && this.map) {
-      [this.layers.airspace, this.layers.airports].forEach((group) => {
-        if (on) { if (!this.map.hasLayer(group)) group.addTo(this.map); }
-        else if (this.map.hasLayer(group)) this.map.removeLayer(group);
-      });
-      this._updateAirportZoomVisibility();
-    } else if (this.mode === 'fallback') {
-      this.renderFallbackOverlay();
-    }
+    settings.airspace = Boolean(on);
+    this._applyLayerZoomVisibility();
+    if (this.mode === 'fallback') this.renderFallbackOverlay();
   },
 
-  /* ---- fallback overlay drawing ---- */
+  /* ---- fallback overlay drawing ----
+     v2.2: 텍스트 라벨은 모두 #mapLabelOverlay(SVG)가 담당 — 여기서는 도형(동심원·FIR·TMA·항로 점선)만 그립니다.
+     줌 5.2 미만(세계·대륙 뷰)에서는 한반도 전용 레이어를 자동 숨김. */
   renderFallbackOverlay() {
     if (this.mode !== 'fallback') return;
     const ringsSvg = document.getElementById('fallbackRingsSvg');
     const airSvg = document.getElementById('fallbackAirspaceSvg');
-    const airports = document.getElementById('fallbackAirports');
     const W = window.innerWidth;
     const H = window.innerHeight;
     const zoom = this.getZoom();
-    const detailZoom = zoom >= 3.4; /* 세계 전체처럼 축소하면 한반도 전용 동심원·공역은 생략 */
+    const detailZoom = zoom >= CONFIG.DETAIL_ZOOM;
     if (ringsSvg) {
       ringsSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       ringsSvg.innerHTML = (settings.rings && detailZoom) ? buildFallbackRingsSVG() : '';
@@ -1681,24 +1765,6 @@ const MapEngine = {
     if (airSvg) {
       airSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       airSvg.innerHTML = (settings.airspace && detailZoom) ? buildFallbackAirspaceSVG() : '';
-    }
-    if (airports) {
-      airports.style.display = settings.airspace ? '' : 'none';
-      if (settings.airspace) {
-        const compact = zoom < 4.0;
-        for (const child of airports.children) {
-          const lat = Number(child.dataset.lat);
-          const lon = Number(child.dataset.lon);
-          const p = this.project(lat, lon);
-          const hub = child.dataset.hub === '1';
-          const visible = compact ? hub : true;
-          const onScreen = p.x > -60 && p.x < W + 60 && p.y > -30 && p.y < H + 30;
-          child.style.display = (visible && onScreen) ? '' : 'none';
-          if (visible && onScreen) child.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
-          const tag = child.firstElementChild;
-          if (tag) tag.classList.toggle('compact', compact);
-        }
-      }
     }
   },
 
@@ -1956,6 +2022,8 @@ const AircraftCanvas = {
   lastDrawMs: 0,
   _mode: 'idle',
   _labelRects: [],
+  _reservedStatic: [],
+  _staticLabels: [],
   _reservedAirports: [],
   _reservedAt: 0,
 
@@ -2119,33 +2187,25 @@ const AircraftCanvas = {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       lctx.globalAlpha = 1;
-      this._drawLabelPill(lctx, pos.x, pos.y + 26, ac.callsign, color, false, true);
+      /* v2.2: 호버 라벨도 정적 라벨(공항 배지·지명·동심원·눈금)과 겹치면 콜사인 배지 생략 */
+      const hovRect = this._labelRect(lctx, pos.x, pos.y + 26, ac.callsign, false);
+      let hovBlocked = false;
+      const statics = this._reservedStatic || [];
+      for (let i = 0; i < statics.length; i++) {
+        const r = statics[i];
+        if (hovRect.x1 < r.x2 && hovRect.x2 > r.x1 && hovRect.y1 < r.y2 && hovRect.y2 > r.y1) { hovBlocked = true; break; }
+      }
+      if (!hovBlocked) this._drawLabelPill(lctx, pos.x, pos.y + 26, ac.callsign, color, false, true);
     }
     ctx.globalAlpha = 1;
     ctx.shadowBlur = 0;
     lctx.globalAlpha = 1;
   },
 
-  /* v2.1: 공항 배지·선택 배지의 화면 AABB를 콜사인 라벨 충돌 검사에 함께 예약 */
+  /* v2.2: 정적 라벨(공항 배지·지명·도시·동심원/RDR/FIR·위경도 눈금)의 화면 AABB를
+     콜사인 라벨(z=7) 충돌 예약에 함께 사용합니다. 정적 라벨 배치는 syncLabelOverlay가 담당. */
   _collectReservedRects(ctx, selPos, hovPos) {
-    const now = performance.now();
-    if (!this._reservedAirports.length || now - this._reservedAt > 180) {
-      this._reservedAt = now;
-      const out = [];
-      const tags = document.querySelectorAll('.airport-tag');
-      for (const tag of tags) {
-        const wrap = tag.parentElement;
-        if (!wrap) continue;
-        if (wrap.classList.contains('is-hidden') || wrap.style.display === 'none') continue;
-        if (tag.classList.contains('compact')) continue;
-        const r = tag.getBoundingClientRect();
-        if (r.width < 2 || r.height < 2) continue;
-        if (r.right < -20 || r.left > this.W + 20 || r.bottom < 72 || r.top > this.H - 36) continue;
-        out.push({ x1: r.left - 4, y1: r.top - 4, x2: r.right + 4, y2: r.bottom + 4, kind: 'airport' });
-      }
-      this._reservedAirports = out;
-    }
-    const reserved = this._reservedAirports.slice();
+    const reserved = (this._reservedStatic || []).slice();
     if (selPos) {
       const r = this._labelRect(ctx, selPos.x, selPos.y + 30, `${selPos.ac.callsign} · ${getAltLabel(selPos.ac)}`, true);
       reserved.push({ x1: r.x1 - 2, y1: r.y1 - 2, x2: r.x2 + 2, y2: r.y2 + 2, kind: 'selected' });
@@ -2270,23 +2330,29 @@ const AircraftCanvas = {
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     const labelDrop = zoom >= 7 ? 20 : 15;
+    const labelDropAlt = zoom >= 7 ? -21 : -18;
     for (let c = 0; c < maxCands && shown < maxLabels; c++) {
       const k = cands[c].k;
       const x = hx[k], y = hy[k];
       const text = list[hi[k]].callsign;
-      const labelY = y + labelDrop;
       const w = ctx.measureText(text).width + 10;
-      const rect = { x1: x - w / 2, x2: x + w / 2, y1: labelY - 7.5, y2: labelY + 7.5 };
-      if (rect.x1 < 4 || rect.x2 > W - 4 || rect.y1 < 74 || rect.y2 > H - 46) continue;
-      let collide = false;
-      for (let p = 0; p < placed.length; p++) {
-        const r = placed[p];
-        if (!(rect.x2 < r.x1 || rect.x1 > r.x2 || rect.y2 < r.y1 || rect.y1 > r.y2)) { collide = true; break; }
+      let placedHere = false;
+      for (const d of [labelDrop, labelDropAlt]) {
+        const labelY = y + d;
+        const rect = { x1: x - w / 2, x2: x + w / 2, y1: labelY - 7.5, y2: labelY + 7.5 };
+        if (rect.x1 < 4 || rect.x2 > W - 4 || rect.y1 < 74 || rect.y2 > H - 46) continue;
+        let collide = false;
+        for (let p = 0; p < placed.length; p++) {
+          const r = placed[p];
+          if (!(rect.x2 < r.x1 || rect.x1 > r.x2 || rect.y2 < r.y1 || rect.y1 > r.y2)) { collide = true; break; }
+        }
+        if (collide) continue;
+        placed.push(rect);
+        this._drawLabelPill(ctx, x, labelY, text, CANVAS_BAND_COLORS[hc[k]], false, false);
+        placedHere = true;
+        break;
       }
-      if (collide) continue;
-      placed.push(rect);
-      this._drawLabelPill(ctx, x, labelY, text, CANVAS_BAND_COLORS[hc[k]], false, false);
-      shown++;
+      if (placedHere) shown++;
     }
     return shown;
   },
@@ -2364,7 +2430,8 @@ const AircraftCanvas = {
 
     if (dotMode) {
       /* 고해상도 DPR 캔버스에서 둥근 안티앨리어싱 원형 점 — 한 점당 1회 arc+fill로 12,000대 60fps 유지 */
-      const coreR = zoom < 1.5 ? 1.35 : 1.6;
+      const lowCount = n <= 600; /* v2.2: DEMO(120대)는 점을 살짝 크게 해 대륙별 회랑이 또렷하게 보이도록 */
+      const coreR = lowCount ? (zoom < 1.5 ? 1.8 : 2.2) : (zoom < 1.5 ? 1.35 : 1.6);
       for (let ci = 0; ci < 5; ci++) {
         ctx.fillStyle = CANVAS_BAND_COLORS[ci];
         ctx.globalAlpha = ci === 4 ? 1 : 0.88;
@@ -2448,142 +2515,14 @@ function updateMapCredit(mode) {
   const el = document.getElementById('mapCredit');
   if (!el) return;
   const data = '<span>|</span> 데이터 adsb.fi / adsb.lol / OpenSky — 비상업 개인용';
-  if (mode === 'tiles_carto') {
-    el.innerHTML = `지도 © OpenStreetMap · CARTO ${data}`;
-  } else if (mode === 'tiles_stadia') {
-    el.innerHTML = `지도 © Stadia Maps · OpenMapTiles · OpenStreetMap ${data}`;
-  } else if (mode === 'probing') {
-    el.innerHTML = `지도 확인 중… ${data}`;
+  if (mode === 'tiles_custom') {
+    el.innerHTML = `지도 © 사용자 지정 타일 ${data}`;
   } else {
     el.innerHTML = `내장 벡터 지도 © Natural Earth · OpenStreetMap contributors ${data}`;
   }
 }
 
-/**
- * CartoDB Dark Matter 타일이 실제 지도인지 1장으로 검사합니다.
- * 2026-12 기준 Carto는 API 키 없이 요청하면 2513바이트짜리
- * "API KEY REQUIRED" 안내 타일(배경 RGB 40,40,40)을 반환합니다.
- * 그런 안내 타일이면 false를 돌려주어 내장 벡터 지도를 베이스로 씁니다.
- */
-async function probeStadiaDarkTile() {
-  const z = 6;
-  const n = 2 ** z;
-  const lat = 36.10;
-  const lon = 127.55;
-  const x = Math.floor((lon + 180) / 360 * n);
-  const latRad = lat * Math.PI / 180;
-  const y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
-  const url = `https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/${z}/${x}/${y}.png`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => { try { controller.abort(); } catch (e) { /* ignore */ } }, 3200);
-  try {
-    const res = await fetch(url, {
-      method: 'GET',
-      mode: 'cors',
-      cache: 'no-store',
-      referrerPolicy: 'no-referrer',
-      signal: controller.signal,
-    });
-    if (!res.ok) return { usable: false, reason: `stadia_http_${res.status}` };
-    const ct = res.headers.get('content-type') || '';
-    if (!ct.toLowerCase().startsWith('image/')) return { usable: false, reason: 'stadia_not_image' };
-    const blob = await res.blob();
-    if (!blob || blob.size < 900) return { usable: false, reason: 'stadia_empty_tile' };
-    const canvas = document.createElement('canvas');
-    canvas.width = 32;
-    canvas.height = 32;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return { usable: false, reason: 'stadia_no_canvas' };
-    if (typeof createImageBitmap === 'function') {
-      const bmp = await createImageBitmap(blob);
-      ctx.drawImage(bmp, 0, 0, 32, 32);
-      if (typeof bmp.close === 'function') bmp.close();
-    } else {
-      await new Promise((resolve, reject) => {
-        const img = new Image();
-        const objectUrl = URL.createObjectURL(blob);
-        img.onload = () => { ctx.drawImage(img, 0, 0, 32, 32); URL.revokeObjectURL(objectUrl); resolve(); };
-        img.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error('stadia_decode_failed')); };
-        img.src = objectUrl;
-      });
-    }
-    const data = ctx.getImageData(0, 0, 32, 32).data;
-    let near40 = 0;
-    const total = 32 * 32;
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      if (r >= 36 && r <= 44 && g >= 36 && g <= 44 && b >= 36 && b <= 44) near40++;
-    }
-    if (near40 / total > 0.72) return { usable: false, reason: 'stadia_placeholder' };
-    return { usable: true, bytes: blob.size };
-  } catch (err) {
-    return { usable: false, reason: err && err.name === 'AbortError' ? 'stadia_timeout' : 'stadia_network_error' };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function probeCartoDarkTile() {
-  const z = 6;
-  const n = 2 ** z;
-  const lat = 36.10;
-  const lon = 127.55;
-  const x = Math.floor((lon + 180) / 360 * n);
-  const latRad = lat * Math.PI / 180;
-  const y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
-  const url = `https://a.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => { try { controller.abort(); } catch (e) { /* ignore */ } }, 3200);
-  try {
-    const res = await fetch(url, {
-      method: 'GET',
-      mode: 'cors',
-      cache: 'no-store',
-      referrerPolicy: 'no-referrer',
-      signal: controller.signal,
-    });
-    if (!res.ok) return { usable: false, reason: `http_${res.status}` };
-    const blob = await res.blob();
-    if (!blob || blob.size < 600) return { usable: false, reason: 'empty_tile' };
-    const canvas = document.createElement('canvas');
-    canvas.width = 32;
-    canvas.height = 32;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return { usable: false, reason: 'no_canvas' };
-    if (typeof createImageBitmap === 'function') {
-      const bmp = await createImageBitmap(blob);
-      ctx.drawImage(bmp, 0, 0, 32, 32);
-      if (typeof bmp.close === 'function') bmp.close();
-    } else {
-      await new Promise((resolve, reject) => {
-        const img = new Image();
-        const objectUrl = URL.createObjectURL(blob);
-        img.onload = () => {
-          ctx.drawImage(img, 0, 0, 32, 32);
-          URL.revokeObjectURL(objectUrl);
-          resolve();
-        };
-        img.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error('image_decode_failed')); };
-        img.src = objectUrl;
-      });
-    }
-    const data = ctx.getImageData(0, 0, 32, 32).data;
-    let near40 = 0;
-    const total = 32 * 32;
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      if (r >= 36 && r <= 44 && g >= 36 && g <= 44 && b >= 36 && b <= 44) near40++;
-    }
-    const ratio = near40 / total;
-    if (ratio > 0.72) return { usable: false, reason: 'api_key_placeholder', ratio };
-    return { usable: true, ratio, bytes: blob.size };
-  } catch (err) {
-    return { usable: false, reason: err && err.name === 'AbortError' ? 'timeout' : 'network_error' };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
+/* v2.2: 동심원은 도형만 — NM/RDR 텍스트 라벨은 #mapLabelOverlay 레이아웃 엔진이 배치합니다. */
 function buildFallbackRingsSVG() {
   let out = '';
   const cosLat = Math.cos(KUV_ORIGIN.lat * Math.PI / 180) || 1;
@@ -2598,12 +2537,7 @@ function buildFallbackRingsSVG() {
       pts.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`);
     }
     out += `<polyline points="${pts.join(' ')}" fill="none" stroke="rgba(56,189,248,.28)" stroke-width="1" stroke-dasharray="2 8"/>`;
-    const lp = MapEngine.project(KUV_ORIGIN.lat + (rKm / 111.32) * 0.96, KUV_ORIGIN.lon + 0.05);
-    out += `<text x="${lp.x.toFixed(1)}" y="${lp.y.toFixed(1)}" text-anchor="middle" fill="rgba(125,211,252,.7)" font-size="8" paint-order="stroke" stroke="rgba(4,9,18,.78)" stroke-width="3">${nm} NM · ${Math.round(rKm)} km</text>`;
   });
-  const c = MapEngine.project(KUV_ORIGIN.lat, KUV_ORIGIN.lon);
-  out += `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="2.6" fill="#34D399"/>`;
-  out += `<text x="${(c.x + 8).toFixed(1)}" y="${(c.y - 7).toFixed(1)}" fill="#A7F3D0" font-size="8" paint-order="stroke" stroke="rgba(4,12,18,.85)" stroke-width="3">RDR · KUV</text>`;
   return out;
 }
 
@@ -2638,8 +2572,6 @@ function buildFallbackAirspaceSVG() {
     out += `<polyline points="${str}" fill="none" stroke="rgba(125,211,252,.11)" stroke-width=".9" stroke-dasharray="2 9"/>`;
   });
 
-  const lp = MapEngine.project(39.02, 130.25);
-  out += `<text x="${lp.x.toFixed(1)}" y="${lp.y.toFixed(1)}" text-anchor="middle" fill="rgba(125,211,252,.34)" font-size="8" letter-spacing=".14em" paint-order="stroke" stroke="rgba(4,9,18,.74)" stroke-width="3">KOREA FIR · 개략</text>`;
   return out;
 }
 
@@ -2705,7 +2637,6 @@ function syncBackupMap() {
   const glow = document.getElementById('mapCoastGlow');
   const borders = document.getElementById('mapBorders');
   const labels = document.getElementById('mapLabels');
-  const labelOverlay = document.getElementById('mapLabelOverlay');
   if (!grid || !land || !glow || !labels) return;
 
   const cam = getCamState();
@@ -2720,28 +2651,22 @@ function syncBackupMap() {
   const minLon = tl.lon - 0.8;
   const maxLon = br.lon + 0.8;
 
-  /* Graticule (전 세계 뷰에서도 깔끔한 위경도 그리드) */
+  /* Graticule — 격자선만 여기(z=1)에 그리고, 읽기 쉬운 경도·위도 눈금 텍스트는
+     v2.2부터 z=6 라벨 오버레이가 하단 컨트롤 바 위로 띄워 배치합니다. */
   const step = graticuleStep(zoom);
   const gridLines = [];
-  const gridLabels = [];
   const startLat = Math.ceil(minLat / step) * step;
   for (let lat = startLat; lat <= maxLat + 1e-6; lat += step) {
     if (lat < -78 || lat > 80) continue;
     const y = latToWorldY(lat, zoom) - cam.cy + H / 2;
     if (y < -20 || y > H + 20) continue;
     gridLines.push(`<line x1="0" y1="${y.toFixed(1)}" x2="${W}" y2="${y.toFixed(1)}"/>`);
-    if (y > 84 && y < H - 46) {
-      gridLabels.push(`<text x="14" y="${(y - 4).toFixed(1)}">${formatLatLabel(lat, step)}</text>`);
-    }
   }
   const startLon = Math.ceil((centerLon - halfLonSpan) / step) * step;
   for (let lon = startLon; lon <= centerLon + halfLonSpan + 1e-6; lon += step) {
     const x = W / 2 + (wrapLonDelta(centerLon, lon) / 360) * worldW;
     if (x < 24 || x > W - 16) continue;
     gridLines.push(`<line x1="${x.toFixed(1)}" y1="0" x2="${x.toFixed(1)}" y2="${H}"/>`);
-    if (x > 24 && x < W - 60 && zoom < 7.6) {
-      gridLabels.push(`<text x="${(x + 4).toFixed(1)}" y="${(H - 40).toFixed(1)}">${formatLonLabel(lon, step)}</text>`);
-    }
   }
   grid.innerHTML = gridLines.join('');
 
@@ -2868,39 +2793,458 @@ function syncBackupMap() {
     borders.innerHTML = borderPaths.join('');
   }
 
-  /* Geographic labels — 축소 시 세계 대륙·해양 라벨, 확대 시 한반도 주변 라벨 */
+  /* v2.2: 지명·도시·공항 배지·동심원/RDR/FIR·위경도 눈금 텍스트는 모두
+     단일 SVG 오버레이(#mapLabelOverlay, z=6)에서 AABB 충돌 검사를 거쳐 배치합니다. */
+  labels.innerHTML = '';
+  syncLabelOverlay(cam);
+}
+
+/* --------------------------------------------------------------------------
+   10b. v2.2 정적 지도 라벨 레이아웃 엔진 (단일 SVG 오버레이 · AABB 충돌 0)
+   - 공항 배지 · 동심원 NM / RDR · KUV · KOREA FIR · 지명 · 도시 · 위경도 눈금을
+     모두 #mapLabelOverlay(z=6) 한 곳에서 화면 좌표 AABB 충돌 검사를 거쳐 배치합니다.
+   - Leaflet 모드와 자체 벡터 엔진(fallback) 모드가 완전히 동일한 라벨 레이아웃을 공유합니다.
+   - 배치 결과(AircraftCanvas._reservedStatic)는 콜사인 라벨(z=7) 배치가 예약 영역으로
+     사용하므로 콜사인 ↔ 공항 배지 / 지명 / 동심원 라벨 충돌이 0이 됩니다.
+   -------------------------------------------------------------------------- */
+const LABEL_FONTS = {
+  sans: '"Pretendard", "Noto Sans CJK KR", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif',
+  mono: '"Noto Sans Mono CJK KR", "JetBrains Mono", "SFMono-Regular", "Cascadia Code", "Roboto Mono", ui-monospace, monospace',
+};
+const _labelMeasureCtx = { ctx: null };
+function measureLabelWidth(text, size, weight, family, letterSpacingEm = 0) {
+  if (!_labelMeasureCtx.ctx) {
+    _labelMeasureCtx.ctx = document.createElement('canvas').getContext('2d');
+  }
+  const mctx = _labelMeasureCtx.ctx;
+  mctx.font = `${weight} ${size}px ${family}`;
+  const str = String(text);
+  let w = mctx.measureText(str).width;
+  if (letterSpacingEm && str.length > 1) w += letterSpacingEm * size * (str.length - 1);
+  return w;
+}
+
+const LABEL_SIDE_ORDER = ['right', 'left', 'top', 'bottom', 'top-right', 'top-left', 'bottom-right', 'bottom-left'];
+const AIRPORT_TAG_ORDER = ['ICN', 'GMP', 'CJU', 'PUS', 'KUV', 'TAE', 'KWJ', 'HND', 'NRT', 'KIX', 'PEK', 'PVG', 'HKG', 'TPE', 'BKK', 'SIN', 'DXB', 'LHR', 'CDG', 'FRA', 'JFK', 'LAX', 'SFO', 'ORD', 'SYD'];
+/* 공항별 선호 방향(첫 후보). 충돌하면 LABEL_SIDE_ORDER의 나머지 방향을 차례로 시도합니다. */
+const AIRPORT_PREF_SIDES = {
+  ICN: ['left', 'top-left', 'bottom-left', 'top', 'bottom'],
+  GMP: ['top', 'left', 'top-left', 'right', 'bottom'],
+  CJU: ['bottom', 'left', 'right', 'bottom-left', 'bottom-right', 'top'],
+  PUS: ['bottom-right', 'bottom', 'right', 'top-right', 'left'],
+  KUV: ['left', 'bottom-left', 'bottom', 'top-left', 'top'],
+  TAE: ['right', 'top-right', 'bottom-right', 'top', 'left'],
+  KWJ: ['left', 'bottom-left', 'bottom', 'top-left', 'top'],
+  HND: ['right', 'top-right', 'bottom-right', 'top', 'left'],
+  NRT: ['right', 'top-right', 'bottom-right', 'top', 'left'],
+  KIX: ['bottom', 'left', 'right', 'bottom-left', 'bottom-right'],
+  PEK: ['left', 'top-left', 'top', 'right', 'bottom'],
+  PVG: ['right', 'top-right', 'bottom-right', 'top', 'left'],
+  HKG: ['left', 'bottom-left', 'bottom', 'right', 'top'],
+  TPE: ['right', 'top-right', 'bottom-right', 'top', 'left'],
+  BKK: ['right', 'bottom-right', 'top-right', 'left', 'top'],
+  SIN: ['right', 'bottom-right', 'top-right', 'left', 'top'],
+  DXB: ['left', 'top-left', 'bottom-left', 'right', 'bottom'],
+  LHR: ['left', 'top-left', 'bottom-left', 'top', 'right'],
+  CDG: ['right', 'bottom-right', 'top-right', 'left', 'top'],
+  FRA: ['right', 'bottom-right', 'top-right', 'left', 'top'],
+  JFK: ['right', 'top-right', 'bottom-right', 'left', 'top'],
+  LAX: ['left', 'bottom-left', 'top-left', 'right', 'bottom'],
+  SFO: ['left', 'top-left', 'bottom-left', 'right', 'bottom'],
+  ORD: ['left', 'bottom-left', 'top-left', 'right', 'top'],
+  SYD: ['right', 'top-right', 'bottom-right', 'left', 'top'],
+};
+/* 동심원 라벨 후보 각도(도): 북쪽(90°)에서 시작해 좌우로 번갈아 10° 간격 — 어느 각도에서든 빈 자리를 찾도록 36개 */
+const RING_LABEL_ANGLES = (() => {
+  const out = [];
+  for (let i = 0; i < 36; i++) {
+    const step = Math.ceil(i / 2) * 10;
+    out.push(((90 + (i % 2 ? step : -step)) % 360 + 360) % 360);
+  }
+  return out;
+})();
+const FIR_LABEL_ANCHORS = [[39.02, 130.25], [38.25, 131.15], [37.35, 131.75], [36.35, 132.25], [38.65, 128.85], [37.1, 130.95]];
+
+function labelBox(x1, y1, x2, y2) { return { x1, y1, x2, y2 }; }
+function labelBoxesOverlap(a, b, pad = 0) {
+  return a.x1 < b.x2 + pad && a.x2 > b.x1 - pad && a.y1 < b.y2 + pad && a.y2 > b.y1 - pad;
+}
+function labelBoxInside(box, bounds) {
+  return box.x1 >= bounds.x1 && box.x2 <= bounds.x2 && box.y1 >= bounds.y1 && box.y2 <= bounds.y2;
+}
+function labelBoxPad(box, pad) { return { x1: box.x1 - pad, y1: box.y1 - pad, x2: box.x2 + pad, y2: box.y2 + pad }; }
+
+/* 텍스트 앵커 기준 AABB (baseline 기준 ascent/descent 근사) */
+function textLabelBox(x, baseline, anchor, width, fontSize) {
+  const x1 = anchor === 'middle' ? x - width / 2 : (anchor === 'end' ? x - width : x);
+  return { x1, y1: baseline - fontSize * 0.84, x2: x1 + width, y2: baseline + fontSize * 0.26 };
+}
+
+/* 공항 배지 위치 후보: 공항 좌표점에서 gap px 띄운 side 방향의 박스를 반환 */
+function sideAnchoredBox(side, px, py, w, h, gap = 8) {
+  const corner = gap * 0.55;
+  switch (side) {
+    case 'left': return labelBox(px - gap - w, py - h / 2, px - gap, py + h / 2);
+    case 'top': return labelBox(px - w / 2, py - gap - h, px + w / 2, py - gap);
+    case 'bottom': return labelBox(px - w / 2, py + gap, px + w / 2, py + gap + h);
+    case 'top-right': return labelBox(px + corner, py - corner - h, px + corner + w, py - corner);
+    case 'top-left': return labelBox(px - corner - w, py - corner - h, px - corner, py - corner);
+    case 'bottom-right': return labelBox(px + corner, py + corner, px + corner + w, py + corner + h);
+    case 'bottom-left': return labelBox(px - corner - w, py + corner, px - corner, py + corner + h);
+    case 'right':
+    default: return labelBox(px + gap, py - h / 2, px + gap + w, py + h / 2);
+  }
+}
+
+/* 화면 UI 패널(허드·프리셋·하단 독·카드·모달 등)이 차지하는 영역 — 라벨이 그 뒤로 들어가지 않게 예약 */
+function getUiReservedBoxes(force = false) {
+  const now = performance.now();
+  if (!force && state.uiBoxesCache && now - state.uiBoxesCache.at < 600) return state.uiBoxesCache.boxes;
+  const boxes = [];
+  const sels = ['.hud', '.presets', '.map-controls', '.legend', '.bottom-dock', '.map-credit', '.safety-bar', '#flightCard', '#airportBoard', '#quickFilterPopover'];
+  for (const sel of sels) {
+    const el = document.querySelector(sel);
+    if (!el) continue;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) continue;
+    boxes.push({ x1: r.left - 4, y1: r.top - 4, x2: r.right + 4, y2: r.bottom + 4, ui: sel });
+  }
+  state.uiBoxesCache = { at: now, boxes };
+  return boxes;
+}
+
+let _labelOverlayScheduled = false;
+function scheduleLabelOverlaySync() {
+  if (_labelOverlayScheduled) return;
+  _labelOverlayScheduled = true;
+  requestAnimationFrame(() => {
+    _labelOverlayScheduled = false;
+    if (!state.booted && !state.mapReady) return;
+    syncLabelOverlay();
+  });
+}
+
+function syncLabelOverlay(camIn = null) {
+  const overlay = document.getElementById('mapLabelOverlay');
+  if (!overlay) return;
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const cam = camIn || getCamState();
+  const zoom = cam.zoom;
+  const worldW = 256 * Math.pow(2, zoom);
   const worldMode = zoom < 4.6;
-  const labelFont = worldMode ? clamp(9.5 + (zoom - 1.5) * 1.9, 9.5, 15) : clamp(8.5 + (zoom - 5.0) * 1.65, 8, 18);
-  const labelHtml = [];
-  const geoLabelHtml = [];
-  for (const item of (worldMode ? MAP_WORLD_LABELS : MAP_LABELS)) {
-    const p = camProject(item.lat, item.lon, cam);
-    if (p.x < -30 || p.x > W + 30 || p.y < 80 || p.y > H - 40) continue;
-    const size = labelFont * item.base;
-    geoLabelHtml.push(`<text x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" class="${item.cls}" style="font-size:${size.toFixed(1)}px">${escapeHtml(item.text)}</text>`);
+  const detail = zoom >= CONFIG.DETAIL_ZOOM;
+  const showAirports = Boolean(settings.airspace);
+  const showRings = Boolean(settings.rings) && detail;
+  const showAir = Boolean(settings.airspace) && detail;
+  const bounds = { x1: 6, x2: W - 6, y1: 82, y2: H - 34 };
+
+  const placed = [];        /* 패딩 포함 충돌 판정 박스 */
+  const outRects = [];      /* 원본 지오메트리 박스 {kind,text,x1,y1,x2,y2} — 콜사인 예약 + QA */
+  const html = [];
+
+  const collides = (box, pad = 0) => {
+    for (let i = 0; i < placed.length; i++) {
+      if (labelBoxesOverlap(box, placed[i], pad)) return true;
+    }
+    return false;
+  };
+  const reserve = (box, pad = 2) => { placed.push(labelBoxPad(box, pad)); };
+  const record = (kind, text, box) => { outRects.push({ kind, text, x1: box.x1, y1: box.y1, x2: box.x2, y2: box.y2 }); };
+
+  /* 0) UI 패널 예약 */
+  for (const ui of getUiReservedBoxes()) placed.push({ x1: ui.x1, y1: ui.y1, x2: ui.x2, y2: ui.y2 });
+
+  /* 1) 선택 기체 라벨(z=7 콜사인 캔버스)이 차지할 영역을 먼저 예약 — 정적 라벨이 겹치지 않게 */
+  const selAc = getSelectedAircraft();
+  if (selAc && Number.isFinite(selAc.lat) && Number.isFinite(selAc.lon)) {
+    const sp = camProject(selAc.lat, selAc.lon, cam);
+    if (sp.x > -90 && sp.x < W + 90 && sp.y > -90 && sp.y < H + 90) {
+      const selText = `${selAc.callsign} · ${getAltLabel(selAc)}`;
+      const selW = measureLabelWidth(selText, 12, 700, LABEL_FONTS.mono) + 14;
+      reserve(labelBox(sp.x - selW / 2, sp.y + 30 - 9, sp.x + selW / 2, sp.y + 30 + 9), 2);
+    }
   }
 
-  /* City dots & names */
+  /* 2) 위경도 눈금 — 경도 눈금은 하단 컨트롤 바(독) 위로 띄워 배치 */
+  const step = graticuleStep(zoom);
+  const worldMapH = 256 * Math.pow(2, zoom);
+  const halfLonSpan = (W / 2) / worldW * 360;
+  const centerLon = normalizeLon(cam.centerLon);
+  const tlLat = worldYToLat(cam.cy - H / 2, zoom);
+  const brLat = worldYToLat(cam.cy + H / 2, zoom);
+  const minLat = Math.min(tlLat, brLat) - 0.8;
+  const maxLat = Math.max(tlLat, brLat) + 0.8;
+  const dockEl = document.querySelector('.bottom-dock');
+  const dockRect = dockEl ? dockEl.getBoundingClientRect() : null;
+  const lonLabelY = Math.max(132, (dockRect && dockRect.height > 2 ? dockRect.top : H - 60) - 10);
+  const gridFs = 9.5;
+  const gridWeight = 500;
+  const gridLs = 0.04;
+  const startLat = Math.ceil(minLat / step) * step;
+  for (let lat = startLat; lat <= maxLat + 1e-6; lat += step) {
+    if (lat < -78 || lat > 80) continue;
+    const y = latToWorldY(lat, zoom) - cam.cy + H / 2;
+    if (y < bounds.y1 + 14 || y > bounds.y2 - 4) continue;
+    const text = formatLatLabel(lat, step);
+    const tw = measureLabelWidth(text, gridFs, gridWeight, LABEL_FONTS.mono, gridLs);
+    const baseline = y - 4;
+    const box = textLabelBox(14, baseline, 'start', tw, gridFs);
+    if (!labelBoxInside(box, bounds) || collides(box, 2)) continue;
+    reserve(box, 2);
+    record('grid', text, box);
+    html.push(`<text class="grid-label" data-kind="grid" data-label="${escapeAttr(text)}" x="14" y="${baseline.toFixed(1)}">${escapeHtml(text)}</text>`);
+  }
+  if (zoom < 7.6) {
+    const startLon = Math.ceil((centerLon - halfLonSpan) / step) * step;
+    for (let lon = startLon; lon <= centerLon + halfLonSpan + 1e-6; lon += step) {
+      const x = W / 2 + (wrapLonDelta(centerLon, lon) / 360) * worldW;
+      if (x < 30 || x > W - 30) continue;
+      const text = formatLonLabel(lon, step);
+      const tw = measureLabelWidth(text, gridFs, gridWeight, LABEL_FONTS.mono, gridLs);
+      const box = textLabelBox(x, lonLabelY, 'middle', tw, gridFs);
+      if (!labelBoxInside(box, bounds) || collides(box, 2)) continue;
+      reserve(box, 2);
+      record('grid', text, box);
+      html.push(`<text class="grid-label" data-kind="grid" data-label="${escapeAttr(text)}" x="${x.toFixed(1)}" y="${lonLabelY.toFixed(1)}" text-anchor="middle">${escapeHtml(text)}</text>`);
+    }
+  }
+
+  /* 3) 공항 배지 (공역·공항 토글 켜진 상태)
+        zoom ≥ 4.0: 코드+이름 배지 / 3.4~4.0: 허브 공항 점만 / 그 미만: 숨김 */
+  if (showAirports) {
+    const tagZoom = zoom >= CONFIG.AIRPORT_TAG_MIN_ZOOM;
+    const dotZoom = zoom >= CONFIG.AIRPORT_DOT_MIN_ZOOM && !tagZoom;
+    if (tagZoom || dotZoom) {
+      const ordered = [];
+      for (const code of AIRPORT_TAG_ORDER) if (AIRPORTS_BY_CODE[code]) ordered.push(AIRPORTS_BY_CODE[code]);
+      for (const apt of AIRPORTS) if (!AIRPORT_TAG_ORDER.includes(apt.code)) ordered.push(apt);
+      for (const apt of ordered) {
+        const p = camProject(apt.lat, apt.lon, cam);
+        if (p.x < -70 || p.x > W + 70 || p.y < 60 || p.y > H + 20) continue;
+        if (dotZoom) {
+          if (!apt.hub) continue;
+          const cls = `apt-dot ${apt.region === 'global' ? 'global-apt' : 'kr-apt'} ${apt.home ? 'home' : ''}`;
+          html.push(`<circle class="${cls}" data-kind="aptdot" data-label="${escapeAttr(apt.code)}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.2"/>`);
+          continue;
+        }
+        const codeW = measureLabelWidth(apt.code, 8.5, 700, LABEL_FONTS.mono, 0.04);
+        const nameW = measureLabelWidth(apt.name, 8, 500, LABEL_FONTS.sans, 0);
+        const w = Math.ceil(24 + codeW + nameW);
+        const h = 16;
+        const prefs = (AIRPORT_PREF_SIDES[apt.code] || LABEL_SIDE_ORDER).slice();
+        for (const side of LABEL_SIDE_ORDER) if (!prefs.includes(side)) prefs.push(side);
+        let chosen = null;
+        for (const side of prefs) {
+          const box = sideAnchoredBox(side, p.x, p.y, w, h, 8);
+          if (!labelBoxInside(box, bounds)) continue;
+          if (collides(box, 3)) continue;
+          chosen = box;
+          break;
+        }
+        if (!chosen) {
+          /* 배지가 들어갈 자리가 없으면 점만 표시 */
+          html.push(`<circle class="apt-dot ${apt.region === 'global' ? 'global-apt' : 'kr-apt'} ${apt.home ? 'home' : ''}" data-kind="aptdot" data-label="${escapeAttr(apt.code)}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.2"/>`);
+          reserve(labelBox(p.x - 3, p.y - 3, p.x + 3, p.y + 3), 1);
+          continue;
+        }
+        const tx = chosen.x1;
+        const ty = chosen.y1;
+        const regionCls = apt.region === 'global' ? 'global-apt' : 'kr-apt';
+        const cls = `airport-tag apt-${apt.code} ${regionCls} ${apt.home ? 'home' : ''}`;
+        const labelText = `${apt.code} ${apt.name}`;
+        html.push(`<g class="${cls}" data-code="${escapeAttr(apt.code)}" data-kind="airport" data-label="${escapeAttr(labelText)}" data-testid="airport-tag-${escapeAttr(apt.code)}" role="button" tabindex="0" aria-label="${escapeAttr(labelText)} 공항 주변 교통 보기">`
+          + `<rect class="airport-tag-bg" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" width="${w}" height="${h}" rx="${h / 2}"/>`
+          + `<circle class="airport-pip" cx="${(tx + 10).toFixed(1)}" cy="${(ty + h / 2).toFixed(1)}" r="2.5"/>`
+          + `<text class="apt-code" x="${(tx + 17).toFixed(1)}" y="${(ty + h / 2 + 3.0).toFixed(1)}">${escapeHtml(apt.code)}</text>`
+          + `<text class="apt-name" x="${(tx + 17 + codeW + 4).toFixed(1)}" y="${(ty + h / 2 + 2.85).toFixed(1)}">${escapeHtml(apt.name)}</text>`
+          + `</g>`);
+        reserve(chosen, 2);
+        record('airport', labelText, chosen);
+      }
+    }
+  }
+
+  /* 4) 한반도 상세(zoom ≥ 5.2): RDR · KUV / 50·100·150 NM 동심원 라벨 / KOREA FIR · 개략 */
+  const kuvPt = camProject(KUV_ORIGIN.lat, KUV_ORIGIN.lon, cam);
+  const acPts = [];
+  if (detail) {
+    const cxFrac = (cam.centerLon + 180) / 360;
+    const yOff = H / 2 - cam.cy;
+    for (const ac of state.aircraft) {
+      if (!matchesQuickFilter(ac)) continue;
+      let dx = ac._mx - cxFrac;
+      dx -= Math.round(dx);
+      const x = W / 2 + dx * worldW;
+      if (x < -16 || x > W + 16) continue;
+      const y = ac._my * worldW + yOff;
+      if (y < -16 || y > H + 16) continue;
+      acPts.push(x, y);
+    }
+  }
+  const countAircraftIn = (box, margin = 5) => {
+    let n = 0;
+    const x1 = box.x1 - margin, x2 = box.x2 + margin, y1 = box.y1 - margin, y2 = box.y2 + margin;
+    for (let i = 0; i < acPts.length; i += 2) {
+      if (acPts[i] >= x1 && acPts[i] <= x2 && acPts[i + 1] >= y1 && acPts[i + 1] <= y2) n++;
+    }
+    return n;
+  };
+
+  if (showRings && kuvPt.x > -200 && kuvPt.x < W + 200 && kuvPt.y > -200 && kuvPt.y < H + 200) {
+    /* RDR · KUV */
+    const rdrText = 'RDR · KUV';
+    const rdrTw = measureLabelWidth(rdrText, 8, 600, LABEL_FONTS.mono, 0.03);
+    const rdrW = Math.ceil(22.5 + rdrTw);
+    const rdrH = 14;
+    let rdrBox = null;
+    for (const gap of [7, 18, 30]) {
+      for (const side of ['right', 'top-right', 'bottom-right', 'top', 'bottom', 'left', 'top-left', 'bottom-left']) {
+        const box = sideAnchoredBox(side, kuvPt.x, kuvPt.y, rdrW, rdrH, gap);
+        if (!labelBoxInside(box, bounds) || collides(box, 3)) continue;
+        rdrBox = box;
+        break;
+      }
+      if (rdrBox) break;
+    }
+    if (rdrBox) {
+      const rx0 = rdrBox.x1, ry0 = rdrBox.y1;
+      html.push(`<g class="radar-origin-tag" data-kind="origin" data-label="RDR · KUV">`
+        + `<rect class="radar-origin-bg" x="${rx0.toFixed(1)}" y="${ry0.toFixed(1)}" width="${rdrW}" height="${rdrH}" rx="${rdrH / 2}"/>`
+        + `<circle class="radar-origin-dot" cx="${(rx0 + 10).toFixed(1)}" cy="${(ry0 + rdrH / 2).toFixed(1)}" r="2.5"/>`
+        + `<text class="radar-origin-text" x="${(rx0 + 16.5).toFixed(1)}" y="${(ry0 + rdrH / 2 + 2.9).toFixed(1)}">RDR · KUV</text>`
+        + `</g>`);
+      reserve(rdrBox, 2);
+      record('origin', rdrText, rdrBox);
+    }
+    /* 50 / 100 / 150 NM — 동심원 위 후보 각도(36개) × 반경 방향 오프셋 중 충돌 0 · 항공기 아이콘과
+       겹치지 않는 자리를 선택. 화면상 반지름이 40px 미만(축소 뷰)이면 중심부 혼잡을 피해 라벨을 생략합니다. */
+    const cosLatKuv = Math.cos(KUV_ORIGIN.lat * Math.PI / 180) || 1;
+    [150, 100, 50].forEach((nm) => {
+      const rKm = nm * 1.852;
+      const text = `${nm} NM · ${Math.round(rKm)} km`;
+      const tw = measureLabelWidth(text, 8, 500, LABEL_FONTS.mono, 0.04);
+      const w = Math.ceil(tw + 12);
+      const h = 14;
+      const northP = camProject(KUV_ORIGIN.lat + rKm / 111.32, KUV_ORIGIN.lon, cam);
+      const pxRadius = Math.abs(northP.y - kuvPt.y);
+      if (pxRadius < 40) return;
+      const candidates = [];
+      for (let ai = 0; ai < RING_LABEL_ANGLES.length; ai++) {
+        const a = RING_LABEL_ANGLES[ai] * Math.PI / 180;
+        const lat = KUV_ORIGIN.lat + (rKm / 111.32) * Math.sin(a);
+        const lon = KUV_ORIGIN.lon + (rKm / (111.32 * cosLatKuv)) * Math.cos(a);
+        const p = camProject(lat, lon, cam);
+        const vx = p.x - kuvPt.x, vy = p.y - kuvPt.y;
+        const vn = Math.hypot(vx, vy) || 1;
+        for (const shift of [0, 13, -13]) {
+          const cx = p.x + (vx / vn) * shift;
+          const cy = p.y + (vy / vn) * shift;
+          const box = labelBox(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
+          if (!labelBoxInside(box, bounds) || collides(box, 2)) continue;
+          const acHits = countAircraftIn(box, 6);
+          candidates.push({ box, acHits, order: ai * 3 + (shift === 0 ? 0 : (shift > 0 ? 1 : 2)) });
+          break;
+        }
+        if (candidates.length && candidates[candidates.length - 1].acHits === 0 && candidates[candidates.length - 1].order === ai * 3) break;
+      }
+      if (!candidates.length) return;
+      candidates.sort((a, b) => (a.acHits - b.acHits) || (a.order - b.order));
+      const pick = candidates[0];
+      const bx0 = pick.box.x1, by0 = pick.box.y1;
+      html.push(`<g class="ring-label-tag" data-kind="ring" data-label="${escapeAttr(text)}">`
+        + `<rect class="ring-label-bg" x="${bx0.toFixed(1)}" y="${by0.toFixed(1)}" width="${w}" height="${h}" rx="${h / 2}"/>`
+        + `<text class="ring-label-text" x="${(bx0 + w / 2).toFixed(1)}" y="${(by0 + h / 2 + 2.85).toFixed(1)}" text-anchor="middle">${escapeHtml(text)}</text>`
+        + `</g>`);
+      reserve(pick.box, 2);
+      record('ring', text, pick.box);
+    });
+  }
+
+  if (showAir) {
+    const firText = 'KOREA FIR · 개략';
+    const firFs = 8;
+    const firW = measureLabelWidth(firText, firFs, 500, LABEL_FONTS.mono, 0.16) + 4;
+    let placedFir = false;
+    for (const [lat, lon] of FIR_LABEL_ANCHORS) {
+      const p = camProject(lat, lon, cam);
+      const box = textLabelBox(p.x, p.y, 'middle', firW, firFs);
+      if (!labelBoxInside(box, bounds) || collides(box, 3)) continue;
+      if (countAircraftIn(box, 4) > 0) continue;
+      reserve(box, 2);
+      record('fir', firText, box);
+      html.push(`<text class="map-fir-label" data-kind="fir" data-label="${escapeAttr(firText)}" x="${p.x.toFixed(1)}" y="${(p.y + firFs * 0.3).toFixed(1)}" text-anchor="middle" style="font-size:${firFs}px">${escapeHtml(firText)}</text>`);
+      placedFir = true;
+      break;
+    }
+    if (!placedFir) { /* 자리가 없으면 생략 (라벨 충돌 0 우선) */ }
+  }
+
+  /* 5) 지명(대륙·국가·바다) → 도시 라벨 */
+  const geoItems = worldMode ? MAP_WORLD_LABELS : MAP_LABELS;
+  const labelFont = worldMode ? clamp(9.5 + (zoom - 1.5) * 1.9, 9.5, 15) : clamp(8.5 + (zoom - 5.0) * 1.65, 8, 18);
+  for (const item of geoItems) {
+    const p = camProject(item.lat, item.lon, cam);
+    if (p.x < -40 || p.x > W + 40 || p.y < 60 || p.y > H - 20) continue;
+    const size = labelFont * item.base;
+    const isLand = item.cls.indexOf('land') >= 0;
+    const isSmall = item.cls.indexOf('small') >= 0;
+    const ls = isLand ? (isSmall ? 0.12 : 0.2) : 0.22;
+    const weight = isLand ? 700 : 500;
+    const tw = measureLabelWidth(item.text, size, weight, LABEL_FONTS.sans, ls);
+    const box = textLabelBox(p.x, p.y, 'middle', tw, size);
+    if (!labelBoxInside(box, bounds) || collides(box, 3)) continue;
+    reserve(box, 3);
+    record(isLand ? 'land' : 'sea', item.text, box);
+    html.push(`<text x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" class="${item.cls}" data-kind="${isLand ? 'land' : 'sea'}" data-label="${escapeAttr(item.text)}" style="font-size:${size.toFixed(1)}px">${escapeHtml(item.text)}</text>`);
+  }
+
   const citySize = worldMode ? clamp(8.2 + (zoom - 0.8) * 1.5, 8.2, 11) : clamp(7.8 + (zoom - 6.0) * 1.55, 7.8, 12.5);
-  for (const city of (worldMode ? MAP_WORLD_CITIES : MAP_CITIES)) {
+  const cityList = worldMode ? MAP_WORLD_CITIES : MAP_CITIES;
+  for (const city of cityList) {
     if (!worldMode) {
       if (city.rank === 1 && zoom < 6.0) continue;
       if (city.rank === 2 && zoom < 6.85) continue;
       if (city.rank === 3 && zoom < 7.6) continue;
     }
     const p = camProject(city.lat, city.lon, cam);
-    if (p.x < 8 || p.x > W - 8 || p.y < 88 || p.y > H - 42) continue;
+    if (p.x < 8 || p.x > W - 8 || p.y < bounds.y1 + 4 || p.y > bounds.y2 - 4) continue;
     const fs = worldMode ? citySize : (city.major ? citySize + 0.8 : (city.rank === 1 ? citySize : citySize - 0.5));
-    const r = worldMode ? 1.8 : (city.major ? 2.1 : 1.5);
-    geoLabelHtml.push(`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" class="map-city-dot"/>`);
-    geoLabelHtml.push(`<text x="${(p.x + 5).toFixed(1)}" y="${(p.y + 2.6).toFixed(1)}" class="map-city-label ${city.major ? 'major' : ''}" style="font-size:${fs.toFixed(1)}px">${escapeHtml(city.name)}</text>`);
+    const weight = city.major ? 700 : 500;
+    const dotR = worldMode ? 1.8 : (city.major ? 2.1 : 1.5);
+    const tw = measureLabelWidth(city.name, fs, weight, LABEL_FONTS.sans, 0.01) + 1;
+    const candidates = [
+      { anchor: 'start', x: p.x + 5, baseline: p.y + fs * 0.32 },
+      { anchor: 'end', x: p.x - 5, baseline: p.y + fs * 0.32 },
+      { anchor: 'middle', x: p.x, baseline: p.y - 4 },
+      { anchor: 'middle', x: p.x, baseline: p.y + 4 + fs * 0.84 },
+      { anchor: 'start', x: p.x + 4, baseline: p.y - 3 },
+      { anchor: 'start', x: p.x + 4, baseline: p.y + 3 + fs * 0.84 },
+      { anchor: 'end', x: p.x - 4, baseline: p.y - 3 },
+      { anchor: 'end', x: p.x - 4, baseline: p.y + 3 + fs * 0.84 },
+    ];
+    let placedCity = null;
+    for (const cand of candidates) {
+      const box = textLabelBox(cand.x, cand.baseline, cand.anchor, tw, fs);
+      if (!labelBoxInside(box, bounds) || collides(box, 2)) continue;
+      placedCity = { ...cand, box };
+      break;
+    }
+    html.push(`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${dotR}" class="map-city-dot" data-kind="citydot" data-label="${escapeAttr(city.name)}"/>`);
+    if (!placedCity) continue;
+    reserve(placedCity.box, 2);
+    record('city', city.name, placedCity.box);
+    html.push(`<text x="${placedCity.x.toFixed(1)}" y="${placedCity.baseline.toFixed(1)}" text-anchor="${placedCity.anchor}" class="map-city-label ${city.major ? 'major' : ''}" data-kind="city" data-label="${escapeAttr(city.name)}" style="font-size:${fs.toFixed(1)}px">${escapeHtml(city.name)}</text>`);
   }
-  /* v2.1: 지명은 항공기 캔버스 위(z=6)의 전용 오버레이에, 위경도 눈금은 지도 아래에 유지 */
-  labels.innerHTML = labelHtml.join('') + gridLabels.join('');
-  if (labelOverlay) {
-    labelOverlay.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    labelOverlay.innerHTML = geoLabelHtml.join('');
-  }
+
+  overlay.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  overlay.innerHTML = html.join('');
+  AircraftCanvas._reservedStatic = outRects.map((r) => ({ x1: r.x1 - 3, y1: r.y1 - 3, x2: r.x2 + 3, y2: r.y2 + 3, kind: r.kind, text: r.text }));
+  AircraftCanvas._staticLabels = outRects;
+  AircraftCanvas._reservedAirports = outRects.filter((r) => r.kind === 'airport');
+  state.lastLabelOverlaySync = performance.now();
 }
 
 /* --------------------------------------------------------------------------
@@ -3091,6 +3435,9 @@ function selectAircraft(id, opts = {}) {
     requestAnimationFrame(ensureSelectedVisible);
   }
   declutterLabels();
+  /* v2.2: 선택 배지(z=7) 영역을 피해 정적 라벨을 다시 배치 */
+  state.uiBoxesCache = null;
+  scheduleLabelOverlaySync();
   if (source === 'search') hideSearchResults();
 }
 
@@ -3133,6 +3480,8 @@ function deselectAircraft() {
   }
   MapEngine.clearTrail();
   declutterLabels();
+  state.uiBoxesCache = null;
+  scheduleLabelOverlaySync();
 }
 
 function updateTrackUi() {
@@ -4283,6 +4632,7 @@ function applyLiveSnapshot(data, viewCenter = null, meta = {}) {
   updateModeUi();
   updateLiveStatusUi();
   updateTimeHud();
+  scheduleLabelOverlaySync();
   state.perf.snapshotApplyMs = performance.now() - t0;
   state.perf.snapshotAt = performance.now();
   state.perf.firstFrameAfterSnapshotMs = null;
@@ -4329,7 +4679,7 @@ function updateDemo(dtSec) {
     ac.progress = p;
     const pos = positionOnRoute(route, p);
     ac.lat = pos.lat;
-    ac.lon = pos.lon;
+    ac.lon = normalizeLon(pos.lon);
     ac.heading = headingOnRoute(route, p);
     ac.altFt = demoAlt(p, ac.cruiseAlt);
     ac.verticalFpm = demoVerticalFpm(p, route, ac.speedKt, ac.cruiseAlt);
@@ -4369,6 +4719,7 @@ function startDemo() {
   updateModeUi();
   updateLiveStatusUi();
   updateTimeHud();
+  scheduleLabelOverlaySync();
 }
 
 async function connectToSource(opts = {}) {
@@ -4544,6 +4895,39 @@ function validateWorkerUrl(rawInput) {
   return { url: `${u.origin}${path}`, error: null };
 }
 
+/* v2.2: 사용자가 직접 입력한 타일 URL 템플릿 검증 — {z}/{x}/{y} 필수, https(로컬은 http 허용) */
+function validateTileUrl(rawInput) {
+  const input = String(rawInput || '').trim();
+  if (!input) return { url: '', error: null };
+  if (!/\{z\}/.test(input) || !/\{x\}/.test(input) || !/\{y\}/.test(input)) {
+    return { url: null, error: '타일 URL 템플릿에는 {z}, {x}, {y} 가 모두 포함되어야 합니다. 예: https://타일서버/{z}/{x}/{y}.png' };
+  }
+  let u;
+  try { u = new URL(input.replace(/\{z\}/g, '0').replace(/\{x\}/g, '0').replace(/\{y\}/g, '0').replace(/\{s\}/g, 'a').replace(/\{r\}/g, '')); } catch (e) {
+    return { url: null, error: '올바른 타일 URL 형식이 아닙니다.' };
+  }
+  if (!['https:', 'http:'].includes(u.protocol)) return { url: null, error: 'https 타일 URL만 사용할 수 있습니다.' };
+  const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  if (u.protocol === 'http:' && !localHost) return { url: null, error: '외부 타일은 https:// 주소만 허용합니다. (로컬 테스트는 localhost만 허용)' };
+  if (u.username || u.password) return { url: null, error: '주소에 아이디나 비밀번호를 포함할 수 없습니다.' };
+  return { url: input, error: null };
+}
+
+function setTileError(message) {
+  if (!els.tileError || !els.tileUrlInput) return;
+  if (message) {
+    els.tileError.textContent = message;
+    els.tileError.hidden = false;
+    els.tileUrlInput.classList.add('invalid');
+    els.tileUrlInput.setAttribute('aria-invalid', 'true');
+  } else {
+    els.tileError.hidden = true;
+    els.tileError.textContent = '';
+    els.tileUrlInput.classList.remove('invalid');
+    els.tileUrlInput.removeAttribute('aria-invalid');
+  }
+}
+
 function setWorkerError(message) {
   if (!els.workerError || !els.workerUrlInput) return;
   if (message) {
@@ -4576,7 +4960,9 @@ function syncSettingsForm() {
     });
   }
   if (els.refreshSelect) els.refreshSelect.value = String(settings.refreshSec);
+  if (els.tileUrlInput) els.tileUrlInput.value = settings.tileUrl || '';
   setWorkerError('');
+  setTileError('');
   updateLiveStatusUi();
 }
 
@@ -4645,6 +5031,12 @@ function saveSettingsFromModal() {
     setWorkerError(validated.error);
     return;
   }
+  const rawTile = els.tileUrlInput ? els.tileUrlInput.value.trim() : '';
+  const tileValidated = validateTileUrl(rawTile);
+  if (tileValidated.error) {
+    setTileError(tileValidated.error);
+    return;
+  }
   const unitBtn = els.unitBtns.find((b) => b.classList.contains('active'));
   const nextUnit = unitBtn && unitBtn.dataset.unit === 'kmh' ? 'kmh' : 'kt';
   const modeBtn = els.liveModeBtns ? els.liveModeBtns.find((b) => b.classList.contains('active')) : null;
@@ -4656,8 +5048,13 @@ function saveSettingsFromModal() {
   const prevRefresh = settings.refreshSec;
   const prevUnit = settings.unit;
   const prevLiveMode = settings.liveMode;
-  settings = { ...settings, workerUrl: validated.url, unit: nextUnit, refreshSec, liveMode: nextLiveMode };
+  const prevTileUrl = settings.tileUrl || '';
+  settings = { ...settings, workerUrl: validated.url, unit: nextUnit, refreshSec, liveMode: nextLiveMode, tileUrl: tileValidated.url };
   saveSettingsQuiet();
+  if (state.mapReady && prevTileUrl !== settings.tileUrl) {
+    /* 사용자가 명시적으로 입력/삭제했을 때만 외부 타일 레이어를 바꿉니다 (기본은 외부 요청 0) */
+    MapEngine.applyCustomTiles(settings.tileUrl);
+  }
   applySettingsToUi();
   closeSettingsModal();
 
@@ -4686,6 +5083,7 @@ function saveSettingsFromModal() {
 function resetAllSettings() {
   settings = { ...DEFAULT_SETTINGS };
   try { localStorage.removeItem(CONFIG.STORAGE_KEY); } catch (e) { /* ignore */ }
+  if (state.mapReady && MapEngine.mode === 'leaflet') MapEngine.applyCustomTiles('');
   syncSettingsForm();
   applySettingsToUi();
   if (state.mode !== 'demo') startDemo();
@@ -4982,6 +5380,33 @@ function bindUiEvents() {
   if (els.workerUrlInput) {
     els.workerUrlInput.addEventListener('input', () => setWorkerError(''));
   }
+  if (els.tileUrlInput) {
+    els.tileUrlInput.addEventListener('input', () => setTileError(''));
+  }
+  if (els.clearTileUrl) {
+    els.clearTileUrl.addEventListener('click', () => {
+      if (!els.tileUrlInput) return;
+      els.tileUrlInput.value = '';
+      setTileError('');
+      els.tileUrlInput.focus();
+    });
+  }
+  /* v2.2: 공항 배지·지명·동심원 라벨 오버레이(SVG)의 공항 배지 클릭 → 공항 교통 보드 */
+  if (els.mapLabelOverlay) {
+    els.mapLabelOverlay.addEventListener('click', (e) => {
+      const tag = e.target && e.target.closest ? e.target.closest('.airport-tag') : null;
+      if (!tag || !tag.dataset || !tag.dataset.code) return;
+      e.stopPropagation();
+      openAirportBoard(tag.dataset.code);
+    });
+    els.mapLabelOverlay.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const tag = e.target && e.target.closest ? e.target.closest('.airport-tag') : null;
+      if (!tag || !tag.dataset || !tag.dataset.code) return;
+      e.preventDefault();
+      openAirportBoard(tag.dataset.code);
+    });
+  }
   if (els.clearWorker) {
     els.clearWorker.addEventListener('click', () => {
       if (!els.workerUrlInput) return;
@@ -5064,6 +5489,10 @@ function frame(now) {
     state.lastTrailUpdate = now;
     updateTrailForSelection(false);
   }
+  /* v2.2: 선택 기체 배지 위치가 움직여도 정적 라벨이 겹치지 않도록 주기적으로 재배치(저비용 HTML 재생성) */
+  if (state.selectedId && now - state.lastLabelOverlaySync > 650) {
+    syncLabelOverlay();
+  }
 }
 
 function applyUrlPreset() {
@@ -5102,6 +5531,10 @@ function exposeDebugHooks() {
     computeAirportTraffic,
     getLabelRects: () => AircraftCanvas._labelRects.slice(),
     getReservedAirports: () => AircraftCanvas._reservedAirports.slice(),
+    getStaticLabelRects: () => (AircraftCanvas._staticLabels || []).slice(),
+    getReservedStatic: () => (AircraftCanvas._reservedStatic || []).slice(),
+    getUiBoxes: () => getUiReservedBoxes(true),
+    syncLabelOverlay: () => syncLabelOverlay(),
     goPreset,
     applyLiveSnapshot,
     normalizeServerAircraft,

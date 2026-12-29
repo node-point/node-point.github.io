@@ -115,7 +115,7 @@
       </div>
 
       <div class="count-pill" title="현재 필터에 표시되는 항공기 수">
-        <b id="countNum">57</b><span id="countLabel">대 표시</span>
+        <b id="countNum">120</b><span id="countLabel">대 표시</span>
       </div>
 
       <div class="hud-actions">
@@ -203,15 +203,15 @@
     <!-- 하단 도구: 고도 필터 · 빠른 필터(비상/항공사/국가) · 오버레이 토글 -->
     <section class="bottom-dock glass" aria-label="항공기 필터 및 레이어" data-testid="bottomDock">
       <div class="filter-group" role="group" aria-label="고도 필터">
-        <button class="filter-chip active" type="button" data-filter="all" aria-pressed="true" data-testid="filter-all">전체 <span class="filter-count">57</span></button>
-        <button class="filter-chip" type="button" data-filter="low" aria-pressed="false" data-testid="filter-low"><i class="fdot low"></i>저고도 <span class="filter-count">7</span></button>
-        <button class="filter-chip" type="button" data-filter="mid" aria-pressed="false" data-testid="filter-mid"><i class="fdot mid"></i>중고도 <span class="filter-count">13</span></button>
-        <button class="filter-chip" type="button" data-filter="cruise" aria-pressed="false" data-testid="filter-cruise"><i class="fdot cruise"></i>순항 <span class="filter-count">37</span></button>
+        <button class="filter-chip active" type="button" data-filter="all" aria-pressed="true" data-testid="filter-all">전체 <span class="filter-count">120</span></button>
+        <button class="filter-chip" type="button" data-filter="low" aria-pressed="false" data-testid="filter-low"><i class="fdot low"></i>저고도 <span class="filter-count">14</span></button>
+        <button class="filter-chip" type="button" data-filter="mid" aria-pressed="false" data-testid="filter-mid"><i class="fdot mid"></i>중고도 <span class="filter-count">23</span></button>
+        <button class="filter-chip" type="button" data-filter="cruise" aria-pressed="false" data-testid="filter-cruise"><i class="fdot cruise"></i>순항 <span class="filter-count">83</span></button>
       </div>
       <span class="dock-sep" aria-hidden="true"></span>
       <div class="quick-filters" role="group" aria-label="빠른 필터">
         <button class="filter-chip quick-chip emergency-chip" id="emergencyFilterBtn" type="button" aria-pressed="false" title="비상 스쿼크 7500·7600·7700만 표시" data-testid="emergencyFilterBtn">
-          <i class="fdot emergency"></i>비상 <span class="filter-count" id="emergencyCount">0</span>
+          <i class="fdot emergency"></i>비상 <span class="filter-count" id="emergencyCount">1</span>
         </button>
         <button class="filter-chip quick-chip quick-open-btn" id="quickFilterBtn" type="button" aria-expanded="false" aria-controls="quickFilterPopover" data-testid="quickFilterBtn">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
@@ -281,7 +281,7 @@
     </aside>
 
     <div class="map-credit" id="mapCredit" aria-hidden="true">
-      지도 불러오는 중 <span>|</span> 데이터 adsb.fi / adsb.lol / OpenSky — 비상업 개인용
+      내장 벡터 지도 © Natural Earth · OpenStreetMap contributors <span>|</span> 데이터 adsb.fi / adsb.lol / OpenSky — 비상업 개인용
     </div>
 
     <!-- 항공기 선택 계기판 카드 (데스크톱 좌측 플로팅 / 모바일 하단 시트) -->
@@ -460,8 +460,18 @@
               <input id="workerUrlInput" type="url" inputmode="url" placeholder="https://skykr-radar.xxxxx.workers.dev" autocomplete="off" spellcheck="false" aria-describedby="workerHint workerError">
               <button class="mini-btn" id="clearWorker" type="button" data-testid="clearWorker">비우기</button>
             </div>
-            <p class="hint" id="workerHint">비워 두면 고밀도 DEMO 시뮬레이션(57대)으로 동작합니다. Cloudflare Workers에 배포한 주소를 입력하면 실제 ADS-B 데이터(LIVE)를 불러옵니다. <b>전 세계 모드</b>는 OpenSky 전체(states/all)를 30초 캐시로 받아 전 세계 10,000대 이상을 한 화면에 그리고, <b>지역 250NM 모드</b>는 현재 지도 중심 반경 250NM(약 463km)을 15초 캐시로 조회하며 지도를 80km 이상 이동하면 자동으로 다시 조회합니다.</p>
+            <p class="hint" id="workerHint">비워 두면 고밀도 DEMO 시뮬레이션(120대)으로 동작합니다. Cloudflare Workers에 배포한 주소를 입력하면 실제 ADS-B 데이터(LIVE)를 불러옵니다. <b>전 세계 모드</b>는 OpenSky 전체(states/all)를 30초 캐시로 받아 전 세계 10,000대 이상을 한 화면에 그리고, <b>지역 250NM 모드</b>는 현재 지도 중심 반경 250NM(약 463km)을 15초 캐시로 조회하며 지도를 80km 이상 이동하면 자동으로 다시 조회합니다.</p>
             <p class="field-error" id="workerError" role="alert" hidden></p>
+          </section>
+
+          <section class="setting-group">
+            <label class="setting-label" for="tileUrlInput">지도 타일 (선택 · 기본은 내장 벡터 지도)</label>
+            <div class="input-with-action">
+              <input id="tileUrlInput" type="url" inputmode="url" placeholder="https://…/{z}/{x}/{y}.png · 비워 두면 내장 벡터" autocomplete="off" spellcheck="false" aria-describedby="tileHint tileError">
+              <button class="mini-btn" id="clearTileUrl" type="button" data-testid="clearTileUrl">비우기</button>
+            </div>
+            <p class="hint" id="tileHint">기본은 내장 Natural Earth 벡터 지도로 <b>외부 타일 요청 0건</b>으로 즉시 열립니다. 직접 API 키가 포함된 타일 URL 템플릿({z}/{x}/{y})을 입력하고 저장했을 때만 외부 타일을 불러옵니다.</p>
+            <p class="field-error" id="tileError" role="alert" hidden></p>
           </section>
 
           <section class="setting-row">
@@ -505,7 +515,7 @@
             <dl class="live-stats">
               <div><dt>소스</dt><dd id="liveStatSource">—</dd></div>
               <div><dt>캐시</dt><dd id="liveStatCache">—</dd></div>
-              <div><dt>항공기</dt><dd id="liveStatCount">57대</dd></div>
+              <div><dt>항공기</dt><dd id="liveStatCount">120대</dd></div>
               <div><dt>다음 갱신</dt><dd id="liveStatCountdown">—</dd></div>
               <div><dt>마지막 갱신</dt><dd id="liveStatUpdated">DEMO 시뮬레이션</dd></div>
             </dl>

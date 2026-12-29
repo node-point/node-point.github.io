@@ -1,5 +1,5 @@
 /* SKYKR Service Worker — app shell + 선택적 타일/CDN 런타임 캐시 */
-const VERSION = 'skykr-v2.1.0';
+const VERSION = 'skykr-v2.2.0';
 const APP_CACHE = `${VERSION}-app`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const TILE_CACHE = `${VERSION}-tiles`;
@@ -13,7 +13,6 @@ const APP_SHELL = [
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
-  './worker.js',
 ];
 
 const TILE_HOSTS = ['basemaps.cartocdn.com', 'a.basemaps.cartocdn.com', 'b.basemaps.cartocdn.com', 'c.basemaps.cartocdn.com', 'd.basemaps.cartocdn.com', 'tiles.stadiamaps.com'];

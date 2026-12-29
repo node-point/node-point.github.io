@@ -107,8 +107,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
   overflow: hidden;
 }
 .map-label-overlay text { pointer-events: none; }
-#mapGrid line { stroke: rgba(125, 211, 252, 0.075); stroke-width: 1; vector-effect: non-scaling-stroke; }
-#mapGrid text { fill: rgba(148, 163, 184, 0.3); font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.04em; }
+#mapGrid line { stroke: rgba(125, 211, 252, 0.09); stroke-width: 1; vector-effect: non-scaling-stroke; }
+#mapGrid text { fill: rgba(198, 222, 246, 0.8); font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.04em; }
 .land-shape {
   fill: url(#landGrad);
   fill-opacity: 0.96;
@@ -219,6 +219,83 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
 }
 .map-label-overlay .map-city-label.major { fill: rgba(240, 249, 255, 0.96); }
+
+/* v2.2: 라벨 오버레이(SVG) — 공항 배지 · 동심원 NM/RDR · KOREA FIR · 위경도 눈금 */
+/* 기존 HTML용 .airport-tag 스타일(position/transform 등)이 SVG <g>에 상속되지 않도록 초기화 */
+.map-label-overlay .airport-tag {
+  position: static !important; left: auto !important; top: auto !important; transform: none !important; display: inline !important;
+  padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; line-height: normal !important;
+  pointer-events: auto !important; cursor: pointer; outline: none;
+}
+.map-label-overlay .airport-tag:focus-visible .airport-tag-bg { stroke: rgba(125, 211, 252, 0.95); stroke-width: 1.6; }
+.map-label-overlay .airport-tag-bg {
+  fill: rgba(5, 11, 22, 0.86);
+  stroke: rgba(125, 211, 252, 0.3);
+  stroke-width: 1;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+}
+.map-label-overlay .airport-tag.global-apt .airport-tag-bg { stroke: rgba(167, 139, 250, 0.4); }
+.map-label-overlay .airport-tag.home .airport-tag-bg { fill: rgba(4, 16, 18, 0.9); stroke: rgba(52, 211, 153, 0.55); }
+.map-label-overlay .airport-tag:hover .airport-tag-bg { stroke: rgba(125, 211, 252, 0.8); stroke-width: 1.3; }
+.map-label-overlay .airport-tag .airport-pip { fill: #38BDF8; }
+.map-label-overlay .airport-tag.global-apt .airport-pip { fill: #A78BFA; }
+.map-label-overlay .airport-tag.home .airport-pip { fill: #34D399; }
+.map-label-overlay .airport-tag .apt-code { fill: #BAE6FD; font-family: var(--font-mono); font-weight: 700; font-size: 8.5px; letter-spacing: 0.04em; }
+.map-label-overlay .airport-tag.global-apt .apt-code { fill: #DDD6FE; }
+.map-label-overlay .airport-tag.home .apt-code { fill: #A7F3D0; }
+.map-label-overlay .airport-tag .apt-name { fill: #A3B4CA; font-family: var(--font-sans); font-weight: 500; font-size: 8px; }
+.map-label-overlay .apt-dot { fill: #38BDF8; }
+.map-label-overlay .apt-dot.global-apt { fill: #A78BFA; }
+.map-label-overlay .apt-dot.home { fill: #34D399; }
+.map-label-overlay .ring-label-bg {
+  fill: rgba(5, 10, 20, 0.74);
+  stroke: rgba(56, 189, 248, 0.26);
+  stroke-width: 1;
+}
+.map-label-overlay .ring-label-text {
+  fill: rgba(186, 230, 253, 0.92);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 8px;
+  letter-spacing: 0.04em;
+}
+.map-label-overlay .radar-origin-bg {
+  fill: rgba(4, 13, 18, 0.86);
+  stroke: rgba(52, 211, 153, 0.38);
+  stroke-width: 1;
+}
+.map-label-overlay .radar-origin-dot { fill: #34D399; }
+.map-label-overlay .radar-origin-text {
+  fill: #A7F3D0;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 8px;
+  letter-spacing: 0.03em;
+}
+.map-label-overlay .map-fir-label {
+  fill: rgba(125, 211, 252, 0.62);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  paint-order: stroke;
+  stroke: rgba(2, 7, 15, 0.9);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.map-label-overlay .grid-label {
+  fill: rgba(198, 222, 246, 0.82);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  paint-order: stroke;
+  stroke: rgba(3, 8, 17, 0.92);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
 
 #map {
   position: fixed;
